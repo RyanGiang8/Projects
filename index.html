@@ -146,7 +146,8 @@ img{max-width:100%;display:block;}
    ============================================================ */
 .hero{
   position:relative;overflow:hidden;
-  min-height:82vh;display:flex;flex-direction:column;
+  /* fill the first screen exactly: viewport minus the 64px nav + 1px border */
+  min-height:calc(100vh - 65px);display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;
   padding:80px 24px 64px;
 }
@@ -409,8 +410,8 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
     BCom Accounting (Honours) · Carleton University
   </p>
   <div class="hero-cta rv">
-    <a href="#experience" class="btn btn-solid">View Experience</a>
-    <a href="#contact" class="btn">Get in Touch</a>
+    <a href="#projects" class="btn btn-solid">View Projects</a>
+    <a href="/photography.html" class="btn">My Photography</a>
   </div>
   <div class="scroll-hint rv">
     Scroll
@@ -887,11 +888,11 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
     ctx.clearRect(0,0,w,h);
     var lo=Infinity,hi=-Infinity;
     for(var i=0;i<candles.length;i++){ lo=Math.min(lo,candles[i].l); hi=Math.max(hi,candles[i].h); }
-    var pad=(hi-lo)*0.12; lo-=pad; hi+=pad;
-    var top=h*0.10, bot=h*0.86;
+    var pad=(hi-lo)*0.10; lo-=pad; hi+=pad;
+    var top=h*0.03, bot=h*0.97;   // fill the hero edge to edge
     function Y(v){ return bot-((v-lo)/(hi-lo))*(bot-top); }
 
-    ctx.strokeStyle='rgba(255,255,255,.045)'; ctx.lineWidth=1;
+    ctx.strokeStyle='rgba(255,255,255,.065)'; ctx.lineWidth=1;
     for(var g=0;g<=5;g++){
       var gy=Math.round(top+(bot-top)*(g/5))+.5;
       ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(w,gy); ctx.stroke();
@@ -901,7 +902,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
     for(var k=0;k<candles.length;k++){
       var kk=candles[k], x=k*cw+cw/2;
       var col=kk.c>=kk.o?'rgba(74,214,160,':'rgba(224,104,95,';
-      var a=0.20+0.55*(k/candles.length);   // older bars recede
+      var a=0.32+0.60*(k/candles.length);   // older bars recede
       ctx.strokeStyle=col+(a*0.85).toFixed(3)+')'; ctx.lineWidth=1;
       ctx.beginPath(); ctx.moveTo(x,Y(kk.h)); ctx.lineTo(x,Y(kk.l)); ctx.stroke();
       ctx.fillStyle=col+a.toFixed(3)+')';
@@ -909,7 +910,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
       ctx.fillRect(x-bw/2,Math.min(yo,yc),bw,Math.max(1.5,Math.abs(yc-yo)));
     }
 
-    ctx.strokeStyle='rgba(139,124,246,.55)'; ctx.lineWidth=1.4; ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(139,124,246,.70)'; ctx.lineWidth=1.4; ctx.lineJoin='round';
     ctx.beginPath();
     for(var m=0;m<ma.length;m++){
       var mx=m*cw+cw/2, my=Y(ma[m]);
@@ -919,7 +920,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
 
     var ly=Y(candles[candles.length-1].c);
     ctx.setLineDash([4,5]);
-    ctx.strokeStyle='rgba(139,124,246,.35)'; ctx.lineWidth=1;
+    ctx.strokeStyle='rgba(139,124,246,.45)'; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(0,ly); ctx.lineTo(w,ly); ctx.stroke();
     ctx.setLineDash([]);
   }
