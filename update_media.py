@@ -18,16 +18,23 @@ To add a category: create a new Media/<NewFolder>/ directory with photos in it,
 """
 
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).parent
 GALLERIES = ROOT / "photography-galleries.html"
 LANDING = ROOT / "photography.html"
 THUMB_DIR = ROOT / "assets" / "gallery"
-THUMB_MAX = 800
-THUMB_QUALITY = 60
+# WebP at 1200px is visibly sharper than the old 800px JPEG for only ~18%
+# more bytes, and the 3D gallery loads textures lazily so the extra weight
+# is spread across the scroll rather than the first paint.
+THUMB_MAX = 1200
+THUMB_QUALITY = 70
+HAVE_CWEBP = shutil.which("cwebp") is not None
+THUMB_EXT = ".webp" if HAVE_CWEBP else ".jpg"
 MEDIA_DIR = ROOT / "Media"
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
@@ -113,8 +120,40 @@ def render_block(categories):
     return "\n".join(lines)
 
 
+def make_thumb(src: Path, thumb: Path):
+    """Downscale src to THUMB_MAX on its long edge and encode it.
+
+    sips can't write WebP, so it resizes into a high-quality temporary JPEG
+    and cwebp does the encoding. Without cwebp installed we fall back to a
+    plain JPEG thumbnail so the script still runs anywhere.
+    """
+    if not HAVE_CWEBP:
+        subprocess.run(
+            ["sips", "-Z", str(THUMB_MAX), "-s", "format", "jpeg",
+             "-s", "formatOptions", str(THUMB_QUALITY), str(src), "--out", str(thumb)],
+            capture_output=True
+        )
+        return
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
+        tmp = Path(tf.name)
+    try:
+        subprocess.run(
+            ["sips", "-Z", str(THUMB_MAX), "-s", "format", "jpeg",
+             "-s", "formatOptions", "92", str(src), "--out", str(tmp)],
+            capture_output=True
+        )
+        subprocess.run(
+            ["cwebp", "-quiet", "-q", str(THUMB_QUALITY), "-metadata", "none",
+             str(tmp), "-o", str(thumb)],
+            capture_output=True
+        )
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def sync_thumbnails(categories):
-    """Mirror Media/ into assets/gallery/ as small web-sized JPEGs.
+    """Mirror Media/ into assets/gallery/ as small web-sized WebP files.
 
     The 3D gallery uploads every image as a WebGL texture, so it needs
     small files — full-resolution originals would blow out VRAM and
@@ -125,7 +164,7 @@ def sync_thumbnails(categories):
     for folder, files in categories:
         for f in files:
             src = MEDIA_DIR / folder / f
-            thumb = THUMB_DIR / (Path(f).stem + ".jpg")
+            thumb = THUMB_DIR / (Path(f).stem + THUMB_EXT)
             expected[thumb.name] = (src, folder)
 
     made = 0
@@ -133,15 +172,11 @@ def sync_thumbnails(categories):
         thumb = THUMB_DIR / name
         if thumb.exists() and thumb.stat().st_mtime >= src.stat().st_mtime:
             continue
-        subprocess.run(
-            ["sips", "-Z", str(THUMB_MAX), "-s", "format", "jpeg",
-             "-s", "formatOptions", str(THUMB_QUALITY), str(src), "--out", str(thumb)],
-            capture_output=True
-        )
+        make_thumb(src, thumb)
         made += 1
 
     removed = 0
-    for existing in THUMB_DIR.glob("*.jpg"):
+    for existing in list(THUMB_DIR.glob("*.jpg")) + list(THUMB_DIR.glob("*.webp")):
         if existing.name not in expected:
             existing.unlink()
             removed += 1
