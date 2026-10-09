@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Ryan Giang | Software Projects &amp; Web Development</title>
 <meta name="description" content="A look at the software Ryan Giang builds with AI-assisted development: a photography portfolio, a personal finance tracker, and a workout &amp; nutrition app.">
 <meta name="robots" content="index, follow">
@@ -64,7 +65,7 @@
 <body>
 
 <div class="sitenav">
-  <a href="/" class="brand">Ryan Giang - Portfolio</a>
+  <a href="/" class="brand">Ryan Giang</a>
   <button type="button" class="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="siteNavLinks"><span></span></button>
   <div class="sitenav-links" id="siteNavLinks">
     <a href="/">About</a>
@@ -86,20 +87,18 @@
     <!-- ============ EDIT ME: project 1 ============ -->
     <div class="project-card reveal" data-tilt>
       <div class="project-media">
-        <img src="Media/Projects/photography-shot.jpg" alt="Screenshot of the Photography Portfolio site" loading="lazy">
+        <img src="Media/Projects/photography-3d-shot.jpg" alt="Screenshot of the 3D photography gallery" loading="lazy">
       </div>
       <div>
         <div class="meta">01 — Photography</div>
         <h2>Photography Portfolio</h2>
         <p>
-          A dark, editorial photography portfolio showcasing automotive, landscape,
-          astrophotography, portrait, street, and corporate work — with a masonry
-          grid, lightbox viewer, and category filtering.
+          A WebGL photo gallery you fly through — scroll, drag, or use the arrow keys — backed by category galleries for automotive, landscape, astrophotography, portrait, street, and corporate work.
         </p>
         <ul>
-          <li>Masonry photo grid with category tabs and lightbox</li>
-          <li>Auto-compressed, full-resolution images served from a Python build script</li>
-          <li>Functional contact form with mailto fallback</li>
+          <li>Hand-written WebGL gallery with momentum, depth blur, and lazy-loaded textures</li>
+          <li>Python build script regenerates both galleries and WebP previews from what's on disk</li>
+          <li>Masonry category galleries with a lightbox viewer</li>
         </ul>
         <div class="tag-row">
           <span class="tag">HTML</span>
@@ -182,10 +181,39 @@
     <!-- ============ EDIT ME: project 4 ============ -->
     <div class="project-card reveal" data-tilt>
       <div class="project-media">
+        <img src="/digital-growth/assets/chillo.jpg" alt="Chillō Café website homepage" loading="lazy">
+      </div>
+      <div>
+        <div class="meta">04 — Small Business</div>
+        <h2>Chillō Café — Website</h2>
+        <p>
+          The website for my café in Kanata, Ottawa — brand, menu, signature drinks,
+          and visit info, designed and built end to end.
+        </p>
+        <ul>
+          <li>Mobile-first layout with one-tap directions and ordering</li>
+          <li>Local SEO: LocalBusiness markup, per-page titles, and sitemap</li>
+          <li>Hosted on Cloudflare Pages</li>
+        </ul>
+        <div class="tag-row">
+          <span class="tag">HTML</span>
+          <span class="tag">CSS</span>
+          <span class="tag">JavaScript</span>
+          <span class="tag">Local SEO</span>
+        </div>
+        <div class="cta-row">
+          <a href="https://chillocafe.ca" class="btn btn-primary" target="_blank" rel="noopener">Visit Site</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ EDIT ME: project 5 ============ -->
+    <div class="project-card reveal" data-tilt>
+      <div class="project-media">
         <img src="Media/Projects/mineblock-shot.jpg" alt="Title screen of Mineblock, a browser voxel sandbox game" loading="lazy">
       </div>
       <div>
-        <div class="meta">04 — Game Development</div>
+        <div class="meta">05 — Game Development</div>
         <h2>Mineblock — Browser Voxel Sandbox</h2>
         <p>
           A first-person Minecraft-style sandbox that runs entirely in the
@@ -205,19 +233,19 @@
           <span class="tag">WebGL</span>
         </div>
         <div class="cta-row">
-          <a href="/mineblock" class="btn btn-primary">Play Game</a>
+          <a href="/mineblock/" class="btn btn-primary">Play Game</a>
           <a href="https://github.com/RyanGiang8/Mineblock" class="btn btn-secondary" target="_blank" rel="noopener">View Code</a>
         </div>
       </div>
     </div>
 
-    <!-- ============ EDIT ME: project 5 ============ -->
+    <!-- ============ EDIT ME: project 6 ============ -->
     <div class="project-card reveal" data-tilt>
       <div class="project-media">
         <img src="Media/Projects/vice-shores-shot.jpg" alt="Screenshot of Vice Shores, showing the player on foot near a car by the plaza fountain" loading="lazy">
       </div>
       <div>
-        <div class="meta">05 — Game Development</div>
+        <div class="meta">06 — Game Development</div>
         <h2>Vice Shores — Open-World Driving Sandbox</h2>
         <p>
           An original GTA-inspired sandbox built with Three.js — walk a
@@ -237,7 +265,7 @@
           <span class="tag">WebAudio</span>
         </div>
         <div class="cta-row">
-          <a href="/vice-shores" class="btn btn-primary">Play Game</a>
+          <a href="/vice-shores/" class="btn btn-primary">Play Game</a>
           <a href="https://github.com/RyanGiang8/vice-shores" class="btn btn-secondary" target="_blank" rel="noopener">View Code</a>
         </div>
       </div>

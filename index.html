@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Ryan Giang | Tax Analyst &amp; Accounting Professional in Ottawa</title>
 <meta name="description" content="Ryan Giang — Tax Analyst at Deloitte, BCom Accounting (Honours) at Carleton. Work experience, volunteer tax clinic leadership, and side projects.">
 <meta name="robots" content="index, follow">
@@ -297,6 +298,16 @@ section{padding:88px 0;}
 @media(hover:hover) and (pointer:fine){
   .card:hover{transform:translateY(-3px);border-color:var(--line-2);background:rgba(255,255,255,.055);}
 }
+/* screenshot bleeds to the card edges */
+.card-media{
+  margin:-28px -26px 22px;aspect-ratio:16/10;overflow:hidden;
+  border-radius:15px 15px 0 0;border-bottom:1px solid var(--line);background:#0d0d18;
+}
+.card-media img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;
+  transition:transform 400ms var(--ease-out);}
+.card-media.icon{display:flex;align-items:center;justify-content:center;background:#0d1117;}
+.card-media.icon img{width:34%;height:auto;border-radius:22%;}
+@media(hover:hover) and (pointer:fine){ a.card:hover .card-media img{transform:scale(1.03);} }
 .card-kicker{
   font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:11px;
 }
@@ -348,7 +359,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
   color:var(--dim);font-size:.85rem;
 }
 .foot-links{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;}
-.foot-links a{color:var(--muted);transition:color 160ms ease;}
+.foot-links a{color:var(--muted);transition:color 160ms ease;padding:10px 4px;}
 @media(hover:hover) and (pointer:fine){ .foot-links a:hover{color:var(--ink);} }
 @media(min-width:760px){ .foot{flex-direction:row;justify-content:space-between;text-align:left;} }
 
@@ -384,6 +395,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
         <a href="#experience">Experience</a>
         <a href="#leadership">Leadership</a>
         <a href="#projects">Projects</a>
+        <a href="/photography">Photography</a>
         <a href="#contact">Contact</a>
       </nav>
       <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navDrawer"><span></span></button>
@@ -393,6 +405,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
       <a href="#experience">Experience</a>
       <a href="#leadership">Leadership</a>
       <a href="#projects">Projects</a>
+      <a href="/photography">Photography</a>
       <a href="#contact">Contact</a>
     </div>
   </div>
@@ -630,6 +643,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
 
     <div class="cards">
       <a class="card rv" href="/finance-app">
+        <div class="card-media"><img src="/Media/Projects/finance-app-shot.jpg" alt="Finance &amp; Investments Tracker dashboard" loading="lazy" width="1100" height="653"></div>
         <span class="card-kicker">Personal Finance</span>
         <h3>Finance &amp; Investments Tracker</h3>
         <p class="role">HTML · JavaScript · Chart.js</p>
@@ -641,6 +655,7 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
       </a>
 
       <a class="card rv" href="/vantage/">
+        <div class="card-media icon"><img src="/Media/Projects/vantage-icon.png" alt="Vantage app icon" loading="lazy" width="512" height="512"></div>
         <span class="card-kicker">Health &amp; Fitness</span>
         <h3>Vantage — Workout &amp; Nutrition PWA</h3>
         <p class="role">React · TypeScript · Vite</p>
@@ -651,18 +666,20 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
         <span class="card-link">View project <span class="arw" aria-hidden="true">→</span></span>
       </a>
 
-      <a class="card rv" href="/photography">
-        <span class="card-kicker">Photography</span>
-        <h3>Photography Portfolio</h3>
-        <p class="role">HTML · CSS · Python</p>
+      <a class="card rv" href="https://chillocafe.ca" target="_blank" rel="noopener">
+        <div class="card-media"><img src="/digital-growth/assets/chillo.jpg" alt="Chillō Café website homepage" loading="lazy" width="1000" height="625"></div>
+        <span class="card-kicker">Small Business</span>
+        <h3>Chillō Café — Website</h3>
+        <p class="role">HTML · CSS · JavaScript · Local SEO</p>
         <p>
-          Six galleries with a masonry grid, lightbox, and a Python build script that
-          <b>auto-compresses and regenerates</b> the whole gallery from what's on disk.
+          Brand site for my café in Kanata — menu, signature drinks, and visit info, built
+          <b>mobile-first</b> with local search markup so it shows up on Google.
         </p>
-        <span class="card-link">View galleries <span class="arw" aria-hidden="true">→</span></span>
+        <span class="card-link">Visit site <span class="arw" aria-hidden="true">↗</span></span>
       </a>
 
       <a class="card rv" href="/projects">
+        <div class="card-media"><img src="/Media/Projects/mineblock-shot.jpg" alt="Mineblock, a browser voxel sandbox game" loading="lazy" width="1000" height="625"></div>
         <span class="card-kicker">More</span>
         <h3>Games &amp; Experiments</h3>
         <p class="role">Vanilla JavaScript</p>
@@ -696,15 +713,6 @@ footer{border-top:1px solid var(--line);padding:36px 0;}
       </div>
     </div>
 
-    <div class="skill-group rv">
-      <h3>Productivity</h3>
-      <div class="skill-row">
-        <span class="skill">Microsoft 365</span>
-        <span class="skill">Google Workspace</span>
-        <span class="skill">Notion</span>
-        <span class="skill">Zoom</span>
-      </div>
-    </div>
 
     <div class="skill-group rv">
       <h3>Technology &amp; AI</h3>

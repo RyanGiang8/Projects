@@ -37,7 +37,7 @@ h2{font-size:1.9rem;font-weight:600;letter-spacing:-0.01em;margin-bottom:20px;ma
 .nav-phone{color:var(--ink)!important;}
 .nav a.btn-primary{color:#fff;}
 .nav a.btn-primary:hover{color:#fff;}
-.nav-toggle{display:block;background:none;border:none;color:var(--ink);font-size:1.4rem;cursor:pointer;}
+.nav-toggle{display:block;background:none;border:none;color:var(--ink);font-size:1.4rem;cursor:pointer;min-width:44px;min-height:44px;}
 @media(min-width:900px){ .nav{display:flex;align-items:center;gap:24px;position:static;background:none;backdrop-filter:none;border:none;padding:0;} .nav.open{flex-direction:row;} .nav-toggle{display:none;} }
 
 /* buttons */

@@ -34,6 +34,16 @@
       "permanent": false
     },
     {
+      "source": "/mineblock",
+      "destination": "/mineblock/",
+      "permanent": true
+    },
+    {
+      "source": "/vice-shores",
+      "destination": "/vice-shores/",
+      "permanent": true
+    },
+    {
       "source": "/digital-consulting",
       "destination": "/digital-growth",
       "permanent": true
