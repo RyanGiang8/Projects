@@ -62,6 +62,10 @@ vec3 relight(vec3 c,vec3 w,vec3 n){ return relight(c,w,n,lamps(w,n)); }
 vec3 cloudHour(vec3 c,float near){ if(uClW<=0.)return c; float L=dot(c,vec3(.3,.5,.2)); vec3 r=mix(uCl0,uCl1,smoothstep(.44,.66,L)); r=mix(r,uCl2,smoothstep(.66,.86,L)); r=mix(r,uCl3,smoothstep(.86,.97,L)); return mix(c,r*(1.+near*smoothstep(.5,.95,L)),uClW); }
 float treeShade(vec3 w){if(uShadeOn<.5)return 1.;vec2 p=w.xz-uSun.xz/uSun.y*w.y;vec2 uv=(p-vec2(-48.,-64.))/vec2(96.,88.);if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.)return 1.;return texture2D(uShade,uv).r;}
 `;
+// One big mesh cut into square patches that share its points, so patches outside the picture are skipped. pad = how far the wind can carry it
+export function patches(mesh,cell=14,pad=.6){ const g=mesh.geometry,p=g.attributes.position.array,n=g.index?g.index.count:p.length/3,at=g.index?i=>g.index.array[i]:i=>i,C=new Map(),G=new THREE.Group(); G.name=mesh.name;
+  for(let i=0;i<n;i+=3){const a=at(i),k=Math.floor(p[a*3]/cell)+'_'+Math.floor(p[a*3+2]/cell);let c=C.get(k);if(!c)C.set(k,c={i:[],b:new THREE.Box3()});for(let j=0;j<3;j++){const v=at(i+j);c.i.push(v);c.b.expandByPoint(new THREE.Vector3(p[v*3],p[v*3+1],p[v*3+2]))}}
+  for(const c of C.values()){const h=new THREE.BufferGeometry();for(const k in g.attributes)h.setAttribute(k,g.attributes[k]);h.setIndex(c.i);c.b.expandByScalar(pad);h.boundingBox=c.b;h.boundingSphere=c.b.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(h,mesh.material);m.name=mesh.name;G.add(m)} return G }
 export const uniforms = (extra={}) => Object.assign({uTime:U.time,uWind:U.wind,uSun:U.sun,uHaze:U.haze,uHazeRange:U.hazeRange,uShade:U.shade,uShadeOn:U.shadeOn,uFade:U.fade,uNight:U.night,uTSh:U.tSh,uTMid:U.tMid,uTHi:U.tHi,uTLift:U.tLift,uKey:U.key,uCl0:U.cl0,uCl1:U.cl1,uCl2:U.cl2,uCl3:U.cl3,uClW:U.clW,uLamp:U.lamp,uLampC:U.lampC}, extra);
 const C=c=>({value:new THREE.Color(c)});
 // Painted material for solid things (rock, wood, walls, terrain): flat gouache tones with slightly wobbly brushed edges.

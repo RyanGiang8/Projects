@@ -1,103 +1,78 @@
-/* Paper sky lanterns for "What I work with": paints each lantern, then lights, bobs and nudges them. */
+/* "What I work with": two garlands. Each is a rope carried by a pair of folded-paper cranes, with the group's name on a small
+   wooden sign and five paper lanterns hung from it, every one with its own name tag. This paints them; the swaying is plain CSS. */
 (() => {
-  const lamps = [...document.querySelectorAll('#skills .lamp')], section = document.getElementById('skills');
-  if (!lamps.length) return;
+  const section = document.getElementById('skills'), flocks = [...document.querySelectorAll('#skills .flock')];
+  if (!flocks.length) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const TINT = { // crown, belly, foot, edge
-    ivory: ['#f6d9ae', '#fff1d4', '#fffbe4', '#c98a55'],
-    peach: ['#f0a982', '#ffd0a8', '#fff0c8', '#bd6c49'],
-    gold: ['#efb25a', '#ffd985', '#fff5c2', '#b7762c'],
-    vermilion: ['#e98a6c', '#ffb596', '#ffeabd', '#ad4f38']
+  const TINT = { // rim, belly, heart, edge
+    ivory: ['#efc994', '#ffedca', '#fffbe4', '#b8794a'],
+    peach: ['#ea9468', '#ffc79c', '#fff0c8', '#ad5a3a'],
+    gold: ['#e8a040', '#ffd277', '#fff5c2', '#a5681f'],
+    vermilion: ['#dd6f50', '#ffa585', '#ffeabd', '#9c3f2a']
   };
   const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
+  const DARK = '#4a2a2a', FRAME = '#8a5536', LINE = '#5a3226', RED = '#c8472f';
 
-  /* ---------- painting ---------- */
-  function paint(cv, w, h, tint, seed, emblem, lead) {
-    const d = Math.min(devicePixelRatio || 1, 2), r = seeded(seed * 7919 + 13), j = a => (r() - .5) * 2 * a;
-    cv.width = Math.round((w + 20) * d); cv.height = Math.round((h + 26) * d);
-    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 10 * d, 10 * d);
-    const [crown, belly, foot, edge] = TINT[tint];
-    const cx = w / 2 + j(w * .015), by = h * .93, bl = w * (.21 + j(.025)), br = w * (.79 + j(.025)),
-      sl = h * (.33 + j(.05)), sr = h * (.33 + j(.05)), top = h * .015;
-    const shape = new Path2D();
-    shape.moveTo(bl, by);
-    shape.bezierCurveTo(w * .11, h * .77, -w * .005, h * .57, w * .005, sl);
-    shape.bezierCurveTo(w * .015, h * .09, w * .23, top, cx, top);
-    shape.bezierCurveTo(w * .78, top + j(2), w * .985, h * .09, w * .995, sr);
-    shape.bezierCurveTo(w * 1.005, h * .57, w * .89, h * .77, br, by);
-    shape.quadraticCurveTo(w / 2, by + h * .045, bl, by); shape.closePath();
-
-    let f = g.createLinearGradient(0, 0, 0, h);
-    f.addColorStop(0, crown); f.addColorStop(.42, belly); f.addColorStop(.72, belly); f.addColorStop(1, foot);
-    g.fillStyle = f; g.fill(shape);
-    g.save(); g.clip(shape);
-    const blob = (x, y, rx, ry, c0, c1) => { g.save(); g.translate(x, y); g.scale(rx, ry); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
-    // watercolour pooling
-    for (let i = 0; i < 14; i++) blob(r() * w, r() * h * .8, w * (.1 + r() * .22), h * (.07 + r() * .16), i % 2 ? 'rgba(255,250,226,.3)' : edge + '24', 'rgba(255,240,210,0)');
-    // flame light from inside, strongest low down
-    blob(cx, h * .95, w * .62, h * .55, 'rgba(255,253,220,.98)', 'rgba(255,224,130,0)');
-    blob(cx, h * .5, w * .42, h * .42, 'rgba(255,248,215,.55)', 'rgba(255,240,200,0)');
-    // shaded flank, the hard-edged cel shadow of painted backgrounds
-    const side = r() < .5 ? -1 : 1, ex = side < 0 ? 0 : w;
-    g.beginPath(); g.moveTo(cx + side * w * .2, 0);
-    g.bezierCurveTo(cx + side * w * .46, h * .22, cx + side * w * .44, h * .6, cx + side * w * .2, h);
-    g.lineTo(ex + side * 20, h); g.lineTo(ex + side * 20, 0); g.closePath();
-    g.fillStyle = edge + '30'; g.fill();
-    // bamboo ribs showing through the paper
-    for (const k of [-.66 + j(.05), -.26 + j(.05), .27 + j(.05), .67 + j(.05)]) {
-      const rib = o => { g.beginPath(); g.moveTo(cx + o, top + 2); g.bezierCurveTo(cx + k * w * .58 + o, h * .1, cx + k * w * .6 + o + j(1), h * .55, cx + k * (br - bl) / 2 + o, by + 4); g.stroke(); };
-      g.lineWidth = 2.4; g.strokeStyle = edge + '30'; rib(0);
-      g.lineWidth = 1.1; g.strokeStyle = 'rgba(255,252,232,.6)'; rib(2);
-    }
-    // creases, fibres and grain
-    for (let i = 0; i < 16; i++) {
-      const x = r() * w, y = r() * h, L = 6 + r() * w * .22, a = j(.5);
-      g.lineWidth = .7; g.strokeStyle = i % 2 ? 'rgba(255,255,240,.55)' : edge + '2e';
-      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + L * .5, y + j(4), x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke();
-    }
-    for (let i = 0, n = w * h / 26; i < n; i++) { g.fillStyle = r() < .5 ? 'rgba(255,255,245,.4)' : edge + '24'; g.fillRect(r() * w, r() * h, .6 + r() * 1.3, .6 + r() * .8); }
-    // glued paper band near the foot
-    g.lineWidth = 1.2; g.strokeStyle = edge + '50'; g.beginPath(); g.moveTo(0, h * .775); g.quadraticCurveTo(cx, h * .81 + j(2), w, h * .775); g.stroke();
-    // rim light on the other flank
-    g.lineWidth = 7; g.strokeStyle = 'rgba(255,253,236,.5)'; g.translate(side * 4, 1); g.stroke(shape);
-    g.restore();
-    // painted outline: two loose passes
-    g.lineJoin = 'round'; g.lineWidth = 1.3; g.strokeStyle = edge + 'b0'; g.stroke(shape);
-    g.save(); g.translate(j(1.2), j(1)); g.lineWidth = .8; g.strokeStyle = edge + '55'; g.stroke(shape); g.restore();
-
-    // open mouth with bamboo hoop and flame
-    const mx = w / 2, my = by + h * .008, rx = (br - bl) / 2, ry = Math.max(4.5, h * .042);
-    g.beginPath(); g.ellipse(mx, my, rx, ry, 0, 0, 7);
-    f = g.createRadialGradient(mx, my + 1, 1, mx, my, rx); f.addColorStop(0, '#fffef0'); f.addColorStop(.45, '#ffe58a'); f.addColorStop(1, '#f08a3c');
-    g.fillStyle = f; g.fill();
-    g.lineWidth = 2.8; g.strokeStyle = '#8a5530'; g.stroke();
-    g.lineWidth = 1; g.strokeStyle = '#f2c27c'; g.beginPath(); g.ellipse(mx, my - .6, rx, ry, 0, .25, 2.9); g.stroke();
-    const fh = Math.max(9, h * .085), fy = my + ry * .5;
-    g.fillStyle = 'rgba(255,150,50,.9)'; g.beginPath(); g.moveTo(mx, fy - fh); g.bezierCurveTo(mx + fh * .55, fy - fh * .35, mx + fh * .4, fy + 2, mx, fy + 2); g.bezierCurveTo(mx - fh * .4, fy + 2, mx - fh * .55, fy - fh * .35, mx, fy - fh); g.fill();
-    g.fillStyle = '#fffbd8'; g.beginPath(); g.ellipse(mx, fy - fh * .2, fh * .16, fh * .3, 0, 0, 7); g.fill();
-    trim(g, shape, w, h, edge, seed, r);
-    if (emblem) crest(g, emblem, w / 2, h * (lead ? .31 : .3), w * (lead ? .16 : .145));
+  /* a canvas laid over an element, with room (pad) around it for whatever sticks out */
+  function sheet(cv, w, h, pad) {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    cv.width = Math.round((w + pad * 2) * d); cv.height = Math.round((h + pad * 2) * d);
+    cv.style.cssText = `left:${-pad}px;top:${-pad}px;width:${w + pad * 2}px;height:${h + pad * 2}px`;
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, pad * d, pad * d); g.lineCap = g.lineJoin = 'round'; return g;
   }
 
-  /* a different painted border and a few blossoms on every lantern */
-  function trim(g, shape, w, h, edge, seed, r) {
-    g.save(); g.clip(shape); g.lineCap = 'round';
-    const y = h * .835, kind = seed % 3, step = w / 11;
-    g.strokeStyle = edge + '99'; g.fillStyle = edge + '99'; g.lineWidth = 1.1;
-    for (let x = step * .5; x < w; x += step) {
-      const yy = y + Math.sin(x / w * Math.PI) * h * .022;
-      if (kind === 0) for (const R of [step * .5, step * .27]) { g.beginPath(); g.arc(x, yy, R, Math.PI, 0); g.stroke(); }
-      else if (kind === 1) { g.beginPath(); g.arc(x, yy, 1.7, 0, 7); g.fill(); g.beginPath(); g.arc(x + step / 2, yy - 4, 1, 0, 7); g.fill(); }
-      else { g.beginPath(); g.moveTo(x - 3, yy - 3); g.lineTo(x + 3, yy + 3); g.moveTo(x + 3, yy - 3); g.lineTo(x - 3, yy + 3); g.stroke(); }
-    }
-    const side = seed % 2 ? 1 : -1;
-    for (let i = 0; i < 4; i++) {
-      const x = w / 2 + side * w * (.27 + r() * .16), yy = h * (.1 + r() * .28), R = w * (.018 + r() * .016), a0 = r() * 7;
-      g.fillStyle = 'rgba(226,104,104,.5)';
-      for (let k = 0; k < 5; k++) { const a = a0 + k * 1.2566; g.beginPath(); g.ellipse(x + Math.cos(a) * R, yy + Math.sin(a) * R, R * .85, R * .55, a, 0, 7); g.fill(); }
-      g.fillStyle = 'rgba(255,240,190,.95)'; g.beginPath(); g.arc(x, yy, R * .4, 0, 7); g.fill();
-    }
+  /* ---------- one round paper lantern, w across and w tall ---------- */
+  function lantern(cv, w, tint, seed, emblem) {
+    const g = sheet(cv, w, w, 4), r = seeded(seed * 7919 + 13), j = a => (r() - .5) * 2 * a, [rim, belly, heart, edge] = TINT[tint];
+    const cx = w / 2, t = w * .09, b = w * .91, m = w / 2, shape = new Path2D();
+    shape.moveTo(w * .30, t); shape.bezierCurveTo(w * .10, t + w * .05, w * .005, w * .30, w * .01 + j(.5), m);
+    shape.bezierCurveTo(w * .015, w * .72, w * .12, b - w * .05, w * .31, b); shape.lineTo(w * .69, b);
+    shape.bezierCurveTo(w * .88, b - w * .05, w * .985, w * .72, w * .99 + j(.5), m); shape.bezierCurveTo(w * .995, w * .30, w * .90, t + w * .05, w * .70, t); shape.closePath();
+    let f = g.createRadialGradient(cx, w * .58, w * .05, cx, w * .52, w * .54);
+    f.addColorStop(0, heart); f.addColorStop(.45, belly); f.addColorStop(.8, belly); f.addColorStop(1, rim); g.fillStyle = f; g.fill(shape);
+    g.save(); g.clip(shape);
+    // pooled watercolour, then the hard-edged shade of painted backgrounds down one flank
+    for (let i = 0; i < 9; i++) { const x = r() * w, y = r() * w, R = w * (.1 + r() * .16), q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, i % 2 ? 'rgba(255,250,226,.34)' : edge + '26'); q.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2) }
+    g.fillStyle = edge + '34'; g.beginPath(); g.moveTo(w * .74, 0); g.bezierCurveTo(w * .92, w * .28, w * .92, w * .70, w * .72, w); g.lineTo(w, w); g.lineTo(w, 0); g.fill();
+    // bamboo hoops, seen a little from below
+    for (let i = 1; i < 8; i++) { const y = t + (b - t) * i / 8 + j(.4), k = (i - 4.6) * w * .012;
+      g.lineWidth = 1.3; g.strokeStyle = edge + '55'; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(cx, y + k * 2, w, y); g.stroke();
+      g.lineWidth = .8; g.strokeStyle = 'rgba(255,252,232,.55)'; g.beginPath(); g.moveTo(0, y + 1.3); g.quadraticCurveTo(cx, y + 1.3 + k * 2, w, y + 1.3); g.stroke() }
+    for (let i = 0, n = w * w / 22; i < n; i++) { g.fillStyle = r() < .5 ? 'rgba(255,255,245,.4)' : edge + '24'; g.fillRect(r() * w, r() * w, .6 + r() * 1.2, .6 + r() * .7) }
+    g.lineWidth = 4; g.strokeStyle = 'rgba(255,253,236,.5)'; g.beginPath(); g.moveTo(w * .22, w * .15); g.quadraticCurveTo(w * .01, w * .36, w * .06, w * .62); g.stroke();
     g.restore();
+    g.lineWidth = 1.4; g.strokeStyle = edge; g.stroke(shape);
+    // turned wooden caps with a line of gilt
+    for (const [y, q] of [[w * .015, 1], [w * .895, -1]]) { g.fillStyle = DARK; g.beginPath(); g.roundRect(w * .28, y, w * .44, w * .09, 2); g.fill(); g.strokeStyle = '#d79a57'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(w * .30, y + (q > 0 ? w * .065 : w * .025)); g.lineTo(w * .70, y + (q > 0 ? w * .065 : w * .025)); g.stroke() }
+    crest(g, emblem, cx, w * .5, w * .222);
+  }
+
+  /* ---------- the group's sign: the ship's board in small, a papered panel under a red roof beam ---------- */
+  function board(cv, w, h, seed) {
+    const g = sheet(cv, w, h, 8), r = seeded(seed * 977 + 5), y = h * .16;
+    g.fillStyle = FRAME; g.strokeStyle = LINE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(4, y); g.lineTo(w - 4, y); g.lineTo(w - 3.4, h - .4); g.lineTo(3.4, h); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fbdda6'; g.fillRect(8, y, w - 16, h - y - 4); g.fillStyle = '#f8d596'; g.fillRect(8, h * .56, w - 16, h * .44 - 4);
+    g.lineWidth = 1; g.strokeStyle = 'rgba(150,96,58,.38)'; g.beginPath(); g.moveTo(8, h * .56); g.lineTo(w - 8, h * .56); g.stroke();
+    g.fillStyle = 'rgba(220,174,116,.45)'; for (let i = 0; i < w / 26; i++) { const x = 12 + r() * (w - 70), yy = h * .3 + r() * h * .55, L = 20 + r() * 34; g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + L / 2, yy - 1.4, x + L, yy + .4); g.quadraticCurveTo(x + L / 2, yy + 1.6, x, yy); g.fill() }
+    const roof = (a, z) => { g.beginPath(); g.moveTo(-5, a); g.quadraticCurveTo(3, a + 5, 16, a + 5); g.lineTo(w - 16, a + 5); g.quadraticCurveTo(w - 3, a + 5, w + 5, a); if (z) { g.lineTo(w + 5.6, a + 6.4); g.quadraticCurveTo(w - 2, a + 11, w - 16, a + 11); g.lineTo(16, a + 11); g.quadraticCurveTo(2, a + 11, -5.6, a + 6.4); g.closePath() } };
+    roof(-3, 1); g.fillStyle = RED; g.fill(); g.strokeStyle = '#7c2a20'; g.lineWidth = 1.2; g.stroke(); roof(-4.4); g.strokeStyle = DARK; g.lineWidth = 2.6; g.stroke();
+    g.strokeStyle = '#d79a57'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-5, -3.4); g.lineTo(-5, 3); g.moveTo(w + 5, -3.4); g.lineTo(w + 5, 3); g.stroke();
+  }
+
+  /* ---------- the rope and the two cranes that carry it. Drawn on a 440-wide plan, u pixels to the unit ---------- */
+  function rope(cv, w) {
+    const u = w / 440, g = sheet(cv, w, 60 * u, 30); g.scale(u, u);
+    for (const [c, lw, dash] of [['#6b3f28', 4, 0], ['#c98f56', 2.4, 0], ['#8a5a36', 2.4, 1]]) { g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(dash ? [1.2, 4.6] : []); g.beginPath(); g.moveTo(22, 16); g.quadraticCurveTo(220, 68, 418, 16); g.stroke() }
+    g.setLineDash([]);
+    for (const s of [1, -1]) { g.save(); g.translate(s > 0 ? 22 : 418, 6); g.scale(s, 1); g.rotate(.06);
+      const facet = (c, ...q) => { g.fillStyle = c; g.strokeStyle = '#a5684a'; g.lineWidth = 1; g.beginPath(); q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.stroke() };
+      facet('#e9bf95', [2, 1], [12, 2], [15, -25]);                         // far wing
+      facet('#f4d9b2', [5, 9], [9, 2], [27, -9]);                           // tail
+      facet('#fff3da', [-6, 8], [-9, 2], [-21, -11], [-18, -12]);           // neck
+      facet(RED, [-21, -11], [-18, -12], [-28, -7]);                        // head
+      facet('#fff8e6', [-9, 3], [0, 12], [2, 0]); facet('#f0cfa4', [2, 0], [0, 12], [10, 3]);   // body
+      facet('#fffaf0', [-8, 3], [3, 4], [-6, -26]); facet('#f6dcb6', [3, 4], [9, 3], [-6, -26]); // near wing
+      g.restore() }
   }
 
   /* original brush emblems, drawn in a 40 x 40 box */
@@ -158,97 +133,27 @@
     g.restore();
   }
 
-  /* ---------- dressing each lantern ---------- */
-  const flocks = [...section.querySelectorAll('.flock')];
-  const L = lamps.map((el, i) => {
-    const text = el.firstElementChild, sway = document.createElement('span');
-    const halo = document.createElement('span'), art = document.createElement('canvas'), hot = document.createElement('span');
-    sway.className = 'sway'; halo.className = 'halo'; art.className = 'art'; hot.className = 'hot';
-    for (const n of [halo, art, hot]) n.setAttribute('aria-hidden', 'true');
-    sway.append(halo, art, hot, text); el.append(sway);
-    el.tabIndex = 0;
-    const r = seeded(i * 131 + 7), o = {
-      el, sway, halo, hot, art, flock: flocks.indexOf(el.closest('.flock')), lead: el.classList.contains('lead'),
-      ph: r() * 6.28, sp: .55 + r() * .5, depth: .35 + r() * .65, tilt: (r() - .5) * 11, seed: i + 1,
-      born: -1, tap: 0, hover: false, focus: false, flare: 0, want: 0, swing: 0, vs: 0, nx: 0, ny: 0, cx: 0, cy: 0, key: ''
-    };
-    return o;
-  });
-  const still = () => calm.matches;
-  const dark = () => window.__pondNight || 0;            // 0 by day, 1 at night: the paper glows more strongly after dark
-
-  function draw(o) {
-    const w = o.el.offsetWidth, h = o.el.offsetHeight, key = w + 'x' + h;
-    if (!w || o.key === key) return; o.key = key;
-    paint(o.art, w, h, o.el.dataset.tint, o.seed, o.el.dataset.emblem, o.lead);
-    o.el.classList.add('painted');
+  /* ---------- hanging them up ---------- */
+  const paintings = new Map(), add = (host, first, fn) => { const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true'); first ? host.prepend(cv) : host.append(cv); paintings.set(host, { cv, fn, key: '' }) };
+  let n = 0;
+  for (const flock of flocks) {
+    const line = document.createElement('div'), sign = flock.querySelector('h3'); line.className = 'rope'; flock.prepend(line);
+    add(line, true, (cv, w) => rope(cv, w)); add(sign, true, (cv, w, h) => board(cv, w, h, ++n));
+    flock.querySelectorAll('.lamp').forEach((el, i) => {
+      const seed = ++n, sway = document.createElement('div'), body = document.createElement('div'), tag = el.firstElementChild;
+      sway.className = 'sway'; body.className = 'body'; tag.className = 'tag'; sway.append(body, tag); el.append(sway);
+      el.style.setProperty('--i', i); sway.style.animationDuration = (3.6 + seed % 5 * .37) + 's'; sway.style.animationDelay = -(seed * 1.31 % 5) + 's';
+      add(body, true, (cv, w) => lantern(cv, w, el.dataset.tint, seed, el.dataset.emblem));
+      // a passing hand sets one swinging, and its flame flares
+      const nudge = () => { if (calm.matches) return; const k = seed % 2 ? 1 : -1; el.classList.add('lit'); el.animate([0, 7, -5, 3, -1.5, 0].map(a => ({ transform: `rotate(${a * k}deg)`, easing: 'ease-in-out' })), { duration: 2200 }).onfinish = () => el.classList.remove('lit') };
+      el.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') nudge() }); el.addEventListener('click', nudge);
+    });
   }
-  function measure() {
-    const s = section.getBoundingClientRect();
-    for (const o of L) { const r = o.el.getBoundingClientRect(); o.cx = r.left - s.left + r.width / 2; o.cy = r.top - s.top + r.height / 2; }
-    return s;
-  }
-  const ro = new ResizeObserver(es => { es.forEach(e => { const o = L.find(o => o.el === e.target); if (o) draw(o); }); measure(); rest(); });
-  L.forEach(o => ro.observe(o.el));
+  const ro = new ResizeObserver(es => { for (const { target } of es) { const p = paintings.get(target), w = target.offsetWidth, h = target.offsetHeight, key = w + 'x' + h + '@' + devicePixelRatio; if (w && p.key !== key) { p.key = key; p.fn(p.cv, w, h) } } });
+  for (const host of paintings.keys()) ro.observe(host);
+  section.classList.add('strung');
 
-  /* resting pose: used for reduced motion */
-  function rest() { if (still()) for (const o of L) { o.sway.style.transform = `rotate(${o.tilt * .5}deg)`; o.sway.style.opacity = 1; o.halo.style.opacity = .7 + .14 * dark(); o.halo.style.transform = `scale(${1 + .1 * dark()})`; o.hot.style.opacity = o.hover || o.focus ? 1 : .3 * dark(); } }
-
-  /* ---------- one loop ---------- */
-  let raf = 0, seen = false, last = 0, clock = 0, px = 0, spx = 0;
-  const next = flocks.map(() => 0);
-  const ease = t => 1 - Math.pow(1 - t, 3);
-  function frame(now) {
-    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; clock += dt;
-    const top = section.getBoundingClientRect().top, vh = innerHeight, dk = dark();
-    spx += (px - spx) * (1 - Math.exp(-dt * 3));
-    // each lantern is released as it comes into view, one after another, the lead first
-    for (const o of L) if (o.born < 0 && top + o.cy < vh * .98) {
-      o.born = Math.max(clock, next[o.flock]); next[o.flock] = o.born + (o.lead ? .32 : .1);
-    }
-    for (const o of L) {
-      const age = o.born < 0 ? 0 : Math.max(0, Math.min(1, (clock - o.born) / 1.25)), a = ease(age);
-      o.want = o.hover || o.focus || clock < o.tap ? 1 : 0;
-      o.flare += (o.want - o.flare) * (1 - Math.exp(-dt * 8));
-      o.vs += (-o.swing * 38 - o.vs * 3.2) * dt; o.swing += o.vs * dt;
-      let tx = 0, ty = 0;
-      for (const h of L) if (h !== o && h.flare > .02) {
-        const dx = o.cx - h.cx, dy = o.cy - h.cy, dist = Math.hypot(dx, dy) || 1;
-        if (dist < 250) { const push = (1 - dist / 250) * 16 * h.flare; tx += dx / dist * push; ty += dy / dist * push; }
-      }
-      const k = 1 - Math.exp(-dt * 6); o.nx += (tx - o.nx) * k; o.ny += (ty - o.ny) * k;
-      const off = (top + o.cy - vh * .55) / vh;                       // 0 at mid screen
-      const par = Math.max(-1, Math.min(1, off)) * 14 * o.depth - Math.max(0, -off - .1) * 34 * o.depth;
-      const x = o.nx + Math.sin(clock * o.sp * .6 + o.ph * 2) * 3 + spx * 7 * o.depth;
-      const y = (1 - a) * 70 + Math.sin(clock * o.sp + o.ph) * (o.lead ? 4 : 5) + par + o.ny - o.flare * 9;
-      const rot = o.tilt * .5 + Math.sin(clock * o.sp * .8 + o.ph) * 1.8 + o.swing;
-      o.sway.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) rotate(${rot.toFixed(2)}deg) scale(${(.86 + .14 * a + o.flare * .06).toFixed(3)})`;
-      o.sway.style.opacity = a.toFixed(3);
-      const flick = Math.sin(clock * 5.3 * o.sp + o.ph) * .04 + Math.sin(clock * 8.1 + o.ph * 3) * .025;
-      const ignite = Math.sin(age * Math.PI) * .8;
-      o.halo.style.opacity = Math.min(1, .68 + dk * .14 + flick + o.flare * .32 + ignite * .3).toFixed(3);
-      o.halo.style.transform = `scale(${(1 + o.flare * .14 + ignite * .12 + dk * .10).toFixed(3)})`;
-      o.hot.style.opacity = Math.min(1, dk * .34 + o.flare * .9 + ignite + Math.max(0, flick) * 2).toFixed(3);
-    }
-    raf = seen && !still() ? requestAnimationFrame(frame) : 0;
-  }
-  function run() {
-    if (still()) { cancelAnimationFrame(raf); raf = 0; rest(); }
-    else if (seen && !raf) { last = performance.now(); measure(); raf = requestAnimationFrame(frame); }
-  }
-  // hidden until released, so nothing flashes before it rises
-  if (!still()) L.forEach(o => o.sway.style.opacity = 0);
-  new IntersectionObserver(e => { seen = e[0].isIntersecting; if (!seen) { cancelAnimationFrame(raf); raf = 0; } else run(); }).observe(section);
-  calm.addEventListener('change', run);
-  addEventListener('pondhour', rest);
-
-  L.forEach(o => {
-    const kick = () => { if (!o.want && !still()) o.vs += (o.seed % 2 ? 1 : -1) * 34; };
-    o.el.addEventListener('pointerenter', e => { if (e.pointerType === 'touch') return; kick(); o.hover = true; rest(); });
-    o.el.addEventListener('pointerleave', () => { o.hover = false; o.want = 0; rest(); });
-    o.el.addEventListener('focus', () => { kick(); o.focus = true; if (o.born < 0 || o.born > clock) o.born = clock; o.want = 1; rest(); });
-    o.el.addEventListener('blur', () => { o.focus = false; o.want = 0; rest(); });
-    o.el.addEventListener('click', e => { e.stopPropagation(); kick(); o.tap = clock + 1.8; });
-  });
-  addEventListener('pointermove', e => { if (e.pointerType !== 'touch') px = e.clientX / innerWidth * 2 - 1; }, { passive: true });
+  /* each garland is let down once as it comes into view; nothing sways while it is out of sight */
+  const seen = new IntersectionObserver(es => es.forEach(e => { e.target.classList.toggle('on', e.isIntersecting); if (e.intersectionRatio > .25) e.target.classList.add('in') }), { threshold: [0, .3] });
+  flocks.forEach(f => seen.observe(f));
 })();

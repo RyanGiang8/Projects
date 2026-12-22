@@ -1,6 +1,6 @@
 /* The pond scene, v2: a real 3D world behind the page (three.js, no build step).
    Parts are modelled in ./parts; shared colours, terrain and light live in ./kit.js. */
-import { THREE, U, SUN, PAL, GLSL, uniforms, rng, clamp, lerp, smooth, shore, groundY, streamX } from './kit.js';
+import { THREE, U, SUN, PAL, GLSL, uniforms, patches, rng, clamp, lerp, smooth, shore, groundY, streamX } from './kit.js';
 import * as distance from './parts/distance.js'; import * as trees_ from './parts/trees.js'; import * as ground from './parts/ground.js'; import * as village from './parts/village.js';
 import { night as nightfall, moonlight } from './parts/night.js';
 import { createShip } from './parts/ship.js'; import { createSchool } from './parts/pond-koi.js'; import { createCreatures } from './parts/creatures.js';
@@ -15,7 +15,7 @@ function paintClouds(only){ if(!distanceMod) return; const small=innerWidth<700,
   hosts.forEach((h,i)=>{ if(only&&only!==h) return; const w=h.offsetWidth,hh=h.offsetHeight,key=w+'x'+hh,s=h.firstElementChild; if(s.dataset.k===key) return;
     s.dataset.k=key; const c=distanceMod.cloudPanel(w,hh,pad,i+3,d); c.style.cssText='display:block;width:100%;height:100%'; s.replaceChildren(c); s.style.cssText=`left:${-pad}px;top:${-pad}px;width:${w+pad*2}px;height:${hh+pad*2}px` }) }
 
-let R; try { R=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'}) } catch(e) { root.classList.add('no-gl','ready') }
+let R; try { R=new THREE.WebGLRenderer({canvas:cv,antialias:true,stencil:false,powerPreference:'high-performance'}) } catch(e) { root.classList.add('no-gl','ready') }
 
 const T = new THREE.TextureLoader(), tex = u => new Promise((res,rej)=>T.load(u,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;res(t)},0,rej));
 const scene=new THREE.Scene(), koiScene=new THREE.Scene(), over=new THREE.Scene();
@@ -26,7 +26,7 @@ let W=1,H=1,small=innerWidth<700,quality=1; const q=small?.5:1;
 const WIDE={x:0,y:3.3,z:16,yaw:0,pitch:-.035}, PHONE={x:1.0,y:4.7,z:17.4,yaw:-.045,pitch:-.045}, view=()=>small?PHONE:WIDE;
 
 async function start(){
-  const M={distance,trees:trees_,ground,village}; await document.fonts.ready;
+  const M={distance,trees:trees_,ground,village}; load(12); const koiImg=tex('/assets/pond/koi.webp'); koiImg.catch(()=>{}); await document.fonts.ready; load(16);
   distanceMod=M.distance; for(const h of hosts){paintClouds(h);await nap();moonlight(h.firstElementChild.firstElementChild);await nap()}
 
   /* ---------- the world ---------- */
@@ -35,12 +35,12 @@ async function start(){
   const put=(o,x,z,{s=1,ry=0,mir=false,dy=-.08,y=null,refl=true}={})=>{ o.position.set(x,y??groundY(x,z)+dy,z); o.rotation.y=ry; o.scale.set(mir?-s:s,s,s); near.add(o); o.updateMatrixWorld(true);
     for(const b of o.userData.shadow||[]){const v=new THREE.Vector3(b.x,b.y,b.z).applyMatrix4(o.matrixWorld);shadows.push([v.x,v.y,v.z,b.r*s,b.density??.8])} if(!refl)o.traverse(c=>c.layers.set(NOREFLECT)); return o };
   const G=M.ground, V=M.village, F=M.trees;
-  near.add(G.terrain(q)); await nap(); for(const k of['grass','flowers']){const o=G[k](q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o);await nap()} near.add(G.rocks(q)); const li=G.lilies(q); near.add(li); {const o=G.fence(q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o)} await nap();
-  put(V.bridge(q),0,-8,{y:0}); const hut=put(V.cottage(0,q),small?9.3:13.5,small?-15.4:-16,{ry:-.42}), farm=put(V.cottage(1,q),20.5,-25,{ry:-.5}); put(V.cottage(2,q),25,-14,{ry:-.7,refl:false}); const stone=put(V.stoneLantern(q),-6.9,-3.4,{ry:.3}); put(V.torii(q),-15,-31,{ry:.35,s:1.15,refl:false}); const pagoda=put(V.pagoda(q),27,-52,{s:.95,refl:false}); await nap();
+  load(26); near.add(patches(G.terrain(q),16,.1)); await nap(); for(const k of['grass','flowers']){const o=k==='flowers'?patches(G[k](q)):G[k](q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o);await nap()} near.add(patches(G.rocks(q),14,.1)); const li=G.lilies(q); near.add(li); {const o=G.fence(q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o)} await nap();
+  load(36); put(V.bridge(q),0,-8,{y:0}); const hut=put(V.cottage(0,q),small?9.3:13.5,small?-15.4:-16,{ry:-.42}), farm=put(V.cottage(1,q),20.5,-25,{ry:-.5}); put(V.cottage(2,q),25,-14,{ry:-.7,refl:false}); const stone=put(V.stoneLantern(q),-6.9,-3.4,{ry:.3}); put(V.torii(q),-15,-31,{ry:.35,s:1.15,refl:false}); const pagoda=put(V.pagoda(q),27,-52,{s:.95,refl:false}); await nap();
   // the trees that frame the view and part as you walk in
   const frame=(o,x,z,side)=>{trees.push({o,x,z,side,k:1});return put(o,x,z,{mir:side>0,refl:false})}; const fx=small?10.2:11.2;
-  frame(F.frameTree(1,q),small?-9.1:-fx,small?8.4:7.6,-1); await nap(); frame(F.frameTree(2,q),fx+(small?1.3:.4),small?7.6:6.6,1); await nap();
-  put(F.sakura(q),small?-8.3:-9.6,small?-9:-7.6,{ry:.2,s:1.02}); await nap();
+  load(44); frame(F.frameTree(1,q),small?-9.1:-fx,small?8.4:7.6,-1); await nap(); frame(F.frameTree(2,q),fx+(small?1.3:.4),small?7.6:6.6,1); await nap();
+  load(52); put(F.sakura(q),small?-8.3:-9.6,small?-9:-7.6,{ry:.2,s:1.02}); await nap();
   put(F.frameTree(3,q),17.5,-6.5,{mir:true,s:.8,ry:.5}); put(F.frameTree(4,q),-19,-15,{s:.82}); await nap();
   const r=rng(12), ROUND=[[-14,-24,1],[-20,-29,1.15],[-9.5,-33,.95],[9,-31,1],[14.5,-35,1.1],[22,-34,1.2],[30,-26,1.2],[-28,-20,1.25],[-33,-33,1.3],[-22,-42,1.2],[-10,-46,1],[8,-47,1.05],[18,-48,1.2],[31,-41,1.2]];
   ROUND.forEach(([x,z,s],i)=>put(F.roundTree(1+i%4,q),x,z,{s,ry:r()*TAU}));
@@ -53,7 +53,7 @@ async function start(){
   { const c=document.createElement('canvas'),S=1024;c.width=c.height=S;const g=c.getContext('2d'),k=rng(5);g.fillStyle='#fff';g.fillRect(0,0,S,S);
     for(const[x,y,z,rad,den]of shadows){ const px=x-SUN.x/SUN.y*y,pz=z-SUN.z/SUN.y*y,u=(px+48)/96*S,v=(pz+64)/88*S,ru=rad/96*S,rv=rad/88*S; if(u<-60||u>S+60||v<-60||v>S+60)continue;
       const n=Math.min(150,14+rad*rad*22)*den|0; g.fillStyle='rgba(0,0,0,.34)'; for(let i=0;i<n;i++){const a=k()*TAU,d=Math.sqrt(k())*1.02,e=Math.max(1.1,ru*k.range(.09,.24));g.beginPath();g.ellipse(u+Math.cos(a)*d*ru,v+Math.sin(a)*d*rv,e,e*.7,k()*3,0,TAU);g.fill()} }
-    const t=new THREE.CanvasTexture(c);t.flipY=false;t.anisotropy=4;U.shade.value=t;U.shadeOn.value=1 }
+    const t=new THREE.CanvasTexture(c);t.flipY=false;t.anisotropy=4;U.shade.value=t;U.shadeOn.value=1; G.bakeGrass(R) }
 
   /* ---------- water ---------- */
   const shoreTex=(()=>{const n=512,a=new Uint8Array(n*n*4);for(let j=0;j<n;j++)for(let i=0;i<n;i++){const s=shore(-48+96*(i+.5)/n,-64+88*(j+.5)/n),k=(j*n+i)*4;a[k]=clamp(s/8+.5)*255;a[k+3]=255}const t=new THREE.DataTexture(a,n,n);t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t})();
@@ -88,14 +88,18 @@ async function start(){
       c+=ring*.4*uW; float edge=sd+.05-.30+.05*sin(t*.8+P.x*1.3); c=mix(c,vec3(.93,1.,.97)*(uW+warm*.25),(1.-smoothstep(.03,.12,abs(edge+.10)))*.6); c=mix(c,vec3(.80,.97,.92)*(uW+warm*.25),smoothstep(-.8,.1,sd)*.25);
       gl_FragColor=vec4(aerial(c,dist),1.);
       #include <colorspace_fragment>
-    }`})); near.add(water); water.layers.set(NOREFLECT); const wu=water.material.uniforms;
+    }`})); near.add(water); water.layers.set(NOREFLECT);
+  /* what is mostly hidden is drawn after what hides it: water, then the ground under water and grass, then the far land, then the sky. Same picture, far less painted twice */
+  water.renderOrder=4; near.getObjectByName('terrain').children.forEach(o=>o.renderOrder=5); far.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.renderOrder=8}); const wu=water.material.uniforms;
 
   const vcam=new THREE.PerspectiveCamera(); const plane=new THREE.Plane(), cp=new THREE.Vector4(), qv=new THREE.Vector4();
+  /* the reflection and the fish are only ever seen in the water, so nothing is painted above its far edge (plus a little, for the ripples' reach) */
+  const edge=new THREE.Vector3(); function band(t){ let y=-1; for(const x of[-20,20])y=Math.max(y,edge.set(x,0,-62).project(cam).y); t.scissor.set(0,0,t.width,Math.max(1,Math.min(t.height,Math.ceil((y*.5+.62)*t.height)))); t.scissorTest=true; R.setRenderTarget(t); t.scissorTest=false }
   function reflect(){ const wp=cam.position, look=new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion).add(wp); vcam.position.set(wp.x,-wp.y,wp.z); vcam.up.set(0,1,0).applyQuaternion(cam.quaternion); vcam.up.y*=-1; vcam.lookAt(look.x,-look.y,look.z); vcam.updateMatrixWorld(); vcam.projectionMatrix.copy(cam.projectionMatrix);
     wu.mR.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse);
     plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),new THREE.Vector3(0,-.04,0)).applyMatrix4(vcam.matrixWorldInverse); cp.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant); const p=vcam.projectionMatrix,e=p.elements;
     qv.set((Math.sign(cp.x)+e[8])/e[0],(Math.sign(cp.y)+e[9])/e[5],-1,(1+e[10])/e[14]); cp.multiplyScalar(2/cp.dot(qv)); e[2]=cp.x;e[6]=cp.y;e[10]=cp.z+1;e[14]=cp.w; vcam.projectionMatrixInverse.copy(p).invert();
-    R.setRenderTarget(rRefl);R.clear();ship?.mirror(true);R.render(scene,vcam);ship?.mirror(false);R.setRenderTarget(null) }
+    R.setRenderTarget(rRefl);R.clear();band(rRefl);ship?.mirror(true);R.render(scene,vcam);ship?.mirror(false);R.setRenderTarget(null) }
 
   /* ---------- clouds you climb through ---------- */
   const CT=M.distance.cloudTextures(q), clouds=new THREE.Group(); scene.add(clouds); const VH=()=>Math.max(6,(root.scrollHeight-innerHeight)/innerHeight-1.7); const BASE=46; let TOP=30*VH();
@@ -123,7 +127,7 @@ async function start(){
     }`}),PN); { const a=new Float32Array(PN*4),z=rng(77);for(let i=0;i<PN*4;i++)a[i]=z();petals.geometry.setAttribute('seed',new THREE.InstancedBufferAttribute(a,4));petals.frustumCulled=false;petals.layers.set(NOREFLECT);near.add(petals) }
 
   /* ---------- the pond's fish: a drawn skin bent along a spine ---------- */
-  const koiT=await tex('/assets/pond/koi.webp');
+  load(62); const koiT=await koiImg;
   const SEG=64, X5=[-1,-.49,-.3,0,.3,.49,1], NX=X5.length;
   const skin=(map,v0,v1,o={})=>{const g=new THREE.BufferGeometry(),n=(SEG+1)*NX,ix=[];for(let i=0;i<SEG;i++)for(let j=0;j<NX-1;j++){const a=i*NX+j;ix.push(a,a+1,a+NX,a+1,a+NX+1,a+NX)}g.setIndex(ix);g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*2),2).setUsage(THREE.DynamicDrawUsage));
     const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,uniforms:{map:{value:map},tint:{value:new THREE.Vector4(1,1,1,0)},a:{value:1},wl:{value:new THREE.Vector2(-1e5,1)}},vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform sampler2D map;uniform vec4 tint;uniform float a;uniform vec2 wl;varying vec2 vU;void main(){vec4 c=texture2D(map,vU);gl_FragColor=vec4(mix(c.rgb,tint.rgb,tint.a),c.a*a*mix(wl.y,1.,smoothstep(wl.x-6.,wl.x+10.,gl_FragCoord.y)));
@@ -138,7 +142,7 @@ async function start(){
   /* koi in the pond */
   const koi=[],NK=small?8:12,kr=rng(3); for(let i=0;i<NK;i++){const a=kr()*TAU,x=kr.range(-3.6,3.6),z=kr.range(-1.5,7),L=kr.range(1.15,1.75),k={x,z,a,v:.4,L,ph:kr()*9,w:kr()*TAU,sw:kr()*9,s:[],kind:i%4};for(let j=0;j<12;j++)k.s.push([x-Math.cos(a)*L*j/11,z-Math.sin(a)*L*j/11]);
     k.shadow=skin(koiT,k.kind/4+.001,(k.kind+1)/4-.001);k.shadow.material.uniforms.tint.value.set(.03,.19,.29,1);k.shadow.material.uniforms.a.value=.24;k.shadow.renderOrder=0;k.m=skin(koiT,k.kind/4+.001,(k.kind+1)/4-.001);k.m.renderOrder=1+i;koiScene.add(k.shadow,k.m);koi.push(k)}
-  const food=[],fm=new THREE.InstancedMesh(new THREE.SphereGeometry(.045,6,5),new THREE.MeshBasicMaterial({color:'#f3c987'}),24);fm.frustumCulled=false;near.add(fm);const m4=new THREE.Matrix4(); let ptr=null,ri=0;
+  const food=[],fm=new THREE.InstancedMesh(new THREE.SphereGeometry(small?.07:.045,6,5),new THREE.MeshBasicMaterial({color:'#f3c987'}),24);fm.frustumCulled=false;near.add(fm);const m4=new THREE.Matrix4(); let ptr=null,ri=0;
   const ripple=(x,z,a)=>{ripples[ri].set(x,z,U.time.value,a);ri=(ri+1)%14};
   const school=createSchool({koi,food,ptr:()=>ptr,time:()=>U.time.value,ripple,shore,draw:(k,amp,al,on)=>{ k.m.visible=k.shadow.visible=on; if(!on)return; const o={k:4.5,ph:k.sw,amp,flat:true,dome:.075*k.L,y:-.2}; k.m.material.uniforms.a.value=al;k.shadow.material.uniforms.a.value=.24*al;
     bend(k.m,k.s,k.L*.372,o);for(let j=0;j<12;j++){k.q[j][0]=k.s[j][0]+.22;k.q[j][1]=k.s[j][1]-.16}o.dome=0;o.y=-.75;bend(k.shadow,k.q,k.L*.372,o) }}); koi.forEach(k=>{k.q=k.s.map(p=>[...p])});
@@ -274,10 +278,11 @@ async function start(){
   function overSign(){ const b=st.p<.025?ship.box(cam,W,H):null; root.classList.toggle('open',!!b); if(!b){hot=false;return} const k=b.map(Math.round).join(); if(k===was4)return; was4=k; const[l,t,r,d]=b.map(Math.round); more.style.setProperty('--x',l+'px');more.style.setProperty('--y',t+'px');more.style.setProperty('--w',r-l+'px');more.style.setProperty('--h',d-t+'px') }
   ship=await createShip({q,small,cam,calm}); scene.add(ship.o); root.classList.add('flown');   // it carries the name; the words in the page stay for screen readers and search
 
+  R.debug.checkShaderErrors=Q.has('check');   // asking for each shader's report makes the page wait for the graphics chip the first time it is used
   R.autoClear=false; let last=0,slow=0,fr=0,n=0,avg=.016,was=0,tries=0,from=1,fixed=false,redo=false; 
   /* solid things are drawn nearest first, so nothing is painted only to be covered (same picture, less work) */
   R.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id);
-  function draw(){ const pond=near.visible&&cam.position.y<60&&st.p<.98; R.info.reset(); if(pond){ if(n++%2===0)reflect(); R.setRenderTarget(rKoi);R.setClearColor(0,0);R.clear();R.render(koiScene,cam);R.setRenderTarget(null);R.setClearAlpha(1)} R.clear();R.render(scene,cam);R.clearDepth();R.render(over,ocam);if(sp.live)R.render(front,cam) }
+  function draw(){ const pond=near.visible&&cam.position.y<60&&st.p<.98; R.info.reset(); if(pond){ if(n++%2===0)reflect(); R.setRenderTarget(rKoi);R.setClearColor(0,0);R.clear();band(rKoi);R.render(koiScene,cam);R.setRenderTarget(null);R.setClearAlpha(1)} R.clear();R.render(scene,cam);R.clearDepth();R.render(over,ocam);if(sp.live)R.render(front,cam) }
   R.info.autoReset=false; R.setClearColor(PAL.skyMid,1);
   function tick(now){ if(held)tr.s=performance.now(); if(redo){redo=false;resize()}   // a new size wipes the canvas, so it happens just before drawing, never after
     const dt=Math.min(.05,(now-last)/1000||.016);last=now;if(!calm)U.time.value+=dt;scr+=(scrollY-scr)*(calm?1:1-Math.exp(-dt*7));if(Math.abs(scrollY-scr)<.05)scr=scrollY;cmx+=(mx-cmx)*(1-Math.exp(-dt*2.5));cmy+=(my-cmy)*(1-Math.exp(-dt*2.5));
@@ -286,30 +291,39 @@ async function start(){
     fr++;if(!calm&&!fixed&&document.visibilityState==='visible'&&fr>60){avg+=(dt-avg)*.04;slow=slow*.96+(dt>.024?1:0)*.04;if(was&&fr>150){if(avg>was*.97){if(tries++){quality=from;fixed=true;redo=true;was=0}else{quality*=.88;fr=0;redo=true}}else{was=0;tries=0;fr=0}}else if(!was&&(slow>.6&&quality>.45||fr>100&&avg>.0185&&quality>.78)){from=quality;was=avg;quality*=.88;slow=0;fr=0;redo=true}} requestAnimationFrame(tick) }
   /* while the loading picture is up: draw as usual out of sight and time what a picture really costs this device (the screen's own rhythm hides that), then
      keep the finest one that leaves room to spare. Only then does the curtain go up and the ship arrive */
-  let held=true; const T0=performance.now(), FIRST=(()=>{try{const s=sessionStorage.getItem('pond-seen');sessionStorage.setItem('pond-seen',1);return !s}catch(e){return true}})(), GOOD=16.6, tr={n:0,a:[],s:0,ms:{},end:0}, gl=R.getContext(), dot1=new Uint8Array(4);
-  function settle(now){ const next=()=>requestAnimationFrame(tick), go=v=>{quality=v;redo=true;tr.n=0;tr.a=[]}, done=v=>{if(v!==quality)go(v);tr.end=now+150};
-    if(!tr.end){ gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,dot1); if(tr.n++>3)tr.a.push(performance.now()-tr.s); const late=now>T0+5000;
-      if(tr.a.length>=20||late){ const a=tr.a,b=[]; for(let i=0;i+1<a.length;i+=2)b.push((a[i]+a[i+1])/2); b.sort((x,y)=>x-y); const m=tr.ms[quality]=b.length?b[b.length>>2]:0, least=devicePixelRatio>1.4?.8:.9;
-        if(calm||late||quality===1&&m<=GOOD)done(quality);
+  let held=true; const T0=performance.now(), GOOD=14, SHOWN=1100, tr={n:0,a:[],s:0,ms:{},end:0}, gl=R.getContext(), dot1=new Uint8Array(4), KEY='pond-fit:'+[W>>5,H>>5,devicePixelRatio].join('x'), KNOWN=(()=>{try{return +sessionStorage.getItem(KEY)||0}catch(e){return 0}})();
+  function settle(now){ const next=()=>requestAnimationFrame(tick), go=v=>{quality=v;redo=true;tr.n=0;tr.a=[]}, done=v=>{if(v!==quality)go(v);tr.end=now+90;load(100);try{sessionStorage.setItem(KEY,v)}catch(e){}};
+    if(KNOWN&&!tr.end)done(KNOWN);
+    if(!tr.end){ gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,dot1); if(tr.n++>1)tr.a.push(performance.now()-tr.s); const late=now>T0+1600;
+      if(tr.a.length>=10||late){ const a=tr.a,b=[]; for(let i=0;i+1<a.length;i+=2)b.push((a[i]+a[i+1])/2); b.sort((x,y)=>x-y); const m=tr.ms[quality]=b.length?b[b.length>>2]:0, least=devicePixelRatio>1.4?.8:.9;
+        if(calm||quality===1&&(m<=GOOD||!m))done(1);
+        else if(quality===1&&(late||m>GOOD*1.7))done(least);   // plainly too much for it: no need to look twice
         else if(quality===1)go(.7);
         else { const c1=tr.ms[1], per=(c1-m)/(1-.49); done(per<.5?1:clamp(Math.sqrt(Math.max(0,GOOD-(c1-per))/per),least,1)) } } return next() }
-    if(now<tr.end||now<(FIRST?3000:1300))return next();
+    if(now<tr.end||now<SHOWN)return next();
     held=false;fr=0;root.classList.add('ready');performance.mark('pond-ready');next() }
   const ray=new THREE.Raycaster(),wp=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3(),toPond=(x,y)=>{if(st.p>.5)return null;ray.setFromCamera({x:x/W*2-1,y:1-y/H*2},cam);return ray.ray.intersectPlane(wp,hit)&&shore(hit.x,hit.z)<-.1&&hit.z>-14?{x:hit.x,z:hit.z}:null};
   addEventListener('pointermove',e=>{mx=e.clientX/W*2-1;my=e.clientY/H*2-1;const c=toPond(e.clientX,e.clientY);if(c){if(!ptr||Math.hypot(ptr.rx-c.x,ptr.rz-c.z)>.6){ripple(c.x,c.z,.38);ptr={rx:c.x,rz:c.z}}ptr.x=c.x;ptr.z=c.z;ptr.t=U.time.value}},{passive:true});
-  addEventListener('click',e=>{if(e.target.closest('a,button,.on-cloud,#hour'))return;const c=toPond(e.clientX,e.clientY);if(c){ripple(c.x,c.z,1.3);for(let i=0;i<5;i++){const x=c.x+rnd(-.5,.5),z=c.z+rnd(-.5,.5);if(food.length<24&&shore(x,z)<-.5&&z>-6)food.push({x,z})}}
-    else if(!calm)for(let i=0;i<14;i++)part(st.p<.8?{n:e.clientX<W/2?'petal':'leaf',x:e.clientX+rnd(-40,40),y:e.clientY+rnd(-30,30),vx:rnd(-70,90),vy:rnd(-40,60),s:rnd(12,24),r:rnd(0,6),vr:rnd(-3,3),life:rnd(3,6),sw:rnd(0,6)}:{n:'drop',x:e.clientX,y:e.clientY,vx:rnd(-130,130),vy:rnd(-130,130),s:rnd(5,14),life:rnd(.5,1.2)})});
+  const tap=e=>{if(e.target.closest('a,button,.on-cloud,#hour'))return;const c=toPond(e.clientX,e.clientY);if(c){ripple(c.x,c.z,1.3);for(let i=0;i<5;i++){const x=c.x+rnd(-.5,.5),z=c.z+rnd(-.5,.5);if(food.length<24&&shore(x,z)<-.5&&z>-6)food.push({x,z})}}
+    else if(!calm)for(let i=0;i<14;i++)part(st.p<.8?{n:e.clientX<W/2?'petal':'leaf',x:e.clientX+rnd(-40,40),y:e.clientY+rnd(-30,30),vx:rnd(-70,90),vy:rnd(-40,60),s:rnd(12,24),r:rnd(0,6),vr:rnd(-3,3),life:rnd(3,6),sw:rnd(0,6)}:{n:'drop',x:e.clientX,y:e.clientY,vx:rnd(-130,130),vy:rnd(-130,130),s:rnd(5,14),life:rnd(.5,1.2)})};
+  /* a finger is read directly: iPhones send no click for a tap on plain scenery. A swipe, a long press or a second finger is not a tap */
+  let fd=null,ft=-1e4; addEventListener('pointerdown',e=>{if(e.pointerType==='touch')fd=e.isPrimary?{x:e.clientX,y:e.clientY,t:e.timeStamp}:null},{passive:true}); addEventListener('pointercancel',()=>{fd=null});
+  addEventListener('pointerup',e=>{if(e.pointerType!=='touch'||!fd)return;const d=fd;fd=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<12&&e.timeStamp-d.t<500){ft=performance.now();tap(e)}});
+  addEventListener('click',e=>{if(performance.now()-ft>800)tap(e)});
   let rz;addEventListener('resize',()=>{ if((cv.clientWidth||innerWidth)===W&&(cv.clientHeight||innerHeight)===H){marks();return}   // a phone's toolbar sliding away is not a new size: rebuilding the picture for it would stutter mid-scroll
     resize();clearTimeout(rz);rz=setTimeout(()=>{paintClouds();for(const h of hosts)moonlight(h.firstElementChild.firstElementChild)},180)});new ResizeObserver(()=>marks()).observe(document.body);cv.addEventListener('webglcontextlost',e=>{e.preventDefault();root.classList.add('no-gl')});
   cv.addEventListener('webglcontextrestored',()=>{let ok=false;try{ok=Date.now()-(+sessionStorage.getItem('pond-back')||0)>30000;sessionStorage.setItem('pond-back',Date.now())}catch(e){} if(ok)location.reload()});   // iPhones drop the picture of a tab left in the background; bring it back
   crew=createCreatures({scene,cam,koi,st,calm,q,part,launch,splash:sp,clouds:CT,CL,mats,camAt,view:()=>[W,H],scroll:()=>scr,settle:school.settle,cloudFade,get small(){return small}}); const {fly,fK}=crew;
-  U.time.value=20;resize();journey();hour.tick(0,st.p);
+  load(70); U.time.value=20;resize();journey();hour.tick(0,st.p);
   /* build every shader side by side before anything is drawn, for the screen and for the mirror, so the page never freezes on one (Windows is slowest at this) */
   try{ R.setRenderTarget(rRefl); const mirror=R.compileAsync(scene,cam); R.setRenderTarget(null); await Promise.race([Promise.all([mirror,...[scene,over,front].map(s=>R.compileAsync(s,cam))]),new Promise(r=>setTimeout(r,8000))]) }catch(e){ R.setRenderTarget(null) }
-  crew.warm(R);
-  { const c=[]; scene.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)}}); R.setRenderTarget(null);R.clear();sMesh.forEach(m=>m.visible=true);R.render(scene,cam);R.render(front,cam);sMesh.forEach(m=>m.visible=false); c.forEach(o=>o.frustumCulled=true) }  // warm-up: uploads everything and lets buildings bake their own shadows before the mirror pass
+  load(80); crew.warm(R);
+  { const c=[]; scene.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)}}); R.setRenderTarget(null);R.clear();sMesh.forEach(m=>m.visible=true);R.render(scene,cam);R.render(front,cam);sMesh.forEach(m=>m.visible=false); reflect(); c.forEach(o=>o.frustumCulled=true) }  // warm-up: uploads everything and lets buildings bake their own shadows before the mirror pass
+  load(86);
   /* walk the whole page once out of sight, so nothing further down has to be sent to the graphics chip mid-scroll */
-  { const keep=scr; for(const f of[.35,.7,1,1.25,1.6,2]){ scr=f<=1?mk.hero*f:mk.hero+(mk.end-mk.hero)*(f-1); journey(); if(st.p<1)hour.tick(0,st.p); draw(); await nap() } scr=keep; journey(); hour.tick(0,st.p) }
+  { const keep=scr; for(const f of[.35,.7,1,1.25,1.6,2]){ scr=f<=1?mk.hero*f:mk.hero+(mk.end-mk.hero)*(f-1); journey(); if(st.p<1)hour.tick(0,st.p); draw(); load(86+f*4); await nap() } scr=keep; journey(); hour.tick(0,st.p) }
   window.__pond={R,scene,cam,st,U,food,hour,crew,ship,get quality(){return quality},tuned:tr,PHONE}; requestAnimationFrame(t=>{last=t;tick(t)});
 }
+/* how far along the loading picture's number should be: see the first script in the page */
+function load(n){ window.pondLoad?.(n) }
 if(R) start().catch(e=>{console.error(e);root.classList.add('no-gl','ready')});

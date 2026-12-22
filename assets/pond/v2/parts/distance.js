@@ -199,8 +199,8 @@ export function skyDome(q=1,alt=0){
         // sunlight: the blue is thinned toward warm white at upper left
         float g=max(0.,dot(d,normalize(vec3(-.62,.52,-.62)))); c=mix(c,vec3(.93,.985,.97),smoothstep(.62,1.,g)*.30*uDayL); c=mix(c,vec3(1.,.975,.88),smoothstep(.88,1.,g)*.40*uDayL);
         // cirrus: a few long thin strokes, swept up to the right
-        vec2 u=vec2(p.x*.95+p.y*.32,p.y-p.x*.13+uTime*uWind*.00006); float band=smoothstep(.50,.66,vnoise(vec2(u.x*1.5+7.,u.y*6.5+2.))), st=vnoise(vec2(u.x*3.5+uTime*uWind*.0016,u.y*62.))*.6+vnoise(vec2(u.x*8.+4.,u.y*150.))*.4;
-        float ci=smoothstep(.50,.66,st)*band*smoothstep(.20,.36,d.y)*(1.-smoothstep(.72,.95,d.y)); c=mix(c,uCi,ci*.42); if(uNight>0.)c=heavens(c,d,p,ci);
+        vec2 u=vec2(p.x*.95+p.y*.32,p.y-p.x*.13+uTime*uWind*.00006); float ci=0.; if(d.y>.20&&d.y<.95){ float band=smoothstep(.50,.66,vnoise(vec2(u.x*1.5+7.,u.y*6.5+2.))); if(band>0.){ float st=vnoise(vec2(u.x*3.5+uTime*uWind*.0016,u.y*62.))*.6+vnoise(vec2(u.x*8.+4.,u.y*150.))*.4;
+        ci=smoothstep(.50,.66,st)*band*smoothstep(.20,.36,d.y)*(1.-smoothstep(.72,.95,d.y)); } } c=mix(c,uCi,ci*.42); if(uNight>0.)c=heavens(c,d,p,ci);
         c+=(hash21(gl_FragCoord.xy)-.5)/200.;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

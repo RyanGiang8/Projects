@@ -83,7 +83,7 @@ export function night(W){ const {scene,near,sky,wu,spots,small,calm,ripple,cam,s
   const lampL=[ {p:P(hut,-1.5,1.45,3.25),r:3.3,i:1.25,t:.46}, {p:P(hut,1.55,1.45,3.25),r:3.3,i:1.25,t:.54}, {p:P(farm,0,1.35,2.5),r:2.6,i:1.0,t:.58}, {p:P(stone,0,1.04,0),r:1.35,i:.62,t:.41}, {p:new THREE.Vector3(),r:1.75,i:1.05,t:.36,float:1}, {p:P(pagoda,0,3.2,3.2),r:3.4,i:.42,t:.60}, {p:P(hut,-3.9,1.6,-.2),r:1.5,i:.6,t:.50} ];
   const H=[ {p:P(hut,-.1,1.45,2.2),r:4.2,c:[1,.46,.13],k:.24,t:.50}, {p:P(hut,-2.02,1.92,2.8),r:.95,c:[1,.55,.18],k:.55,t:.47}, {p:P(hut,2.04,1.90,2.8),r:.95,c:[1,.55,.18],k:.55,t:.55}, {p:P(farm,.2,1.5,2),r:2.8,c:[1,.46,.13],k:.26,t:.58}, {p:P(stone,0,1.04,0),r:1.25,c:[1,.55,.18],k:.55,t:.41}, {p:P(pagoda,0,4.2,2.4),r:4.6,c:[1,.42,.14],k:.16,t:.60}, {p:P(pagoda,0,9,1.8),r:3.4,c:[1,.42,.14],k:.12,t:.66}, {p:new THREE.Vector3(),r:1.9,c:[1,.50,.15],k:.36,t:.36,float:1} ];
   const hal=halos(H); near.add(hal);
-  const lamp=floating(); near.add(lamp); const home=small?{x:1.9,z:.4,s:1.06}:{x:3.8,z:3.0,s:1.10}; lamp.scale.setScalar(home.s); let nextRing=2;
+  const lamp=floating(); near.add(lamp); const home=small?{x:1.7,z:1.5,s:1.6}:{x:3.8,z:3.0,s:1.10}; lamp.scale.setScalar(home.s); let nextRing=2;
 
   /* where the moon stands: over the cherry tree on wide screens, between the two peaks on tall ones */
   function resize(){ const cv=document.getElementById('scene'),w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight,f=h/2/Math.tan(cam.fov*Math.PI/360); su.uPx.value=1/f; if(w<700){slope.x=.15;slope.y=.43} else {slope.x=-.328;slope.y=.31} st.applied=-1 }

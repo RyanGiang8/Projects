@@ -153,8 +153,15 @@ let PM; const plantMat=()=>PM||(PM=new THREE.ShaderMaterial({side:THREE.DoubleSi
 
 // ---------------------------------------------------------------- grass
 const bladeGeo=seg=>{const p=[],ix=[];for(let i=0;i<seg;i++){const t=i/seg;p.push(-1,t,0,1,t,0)}p.push(0,1,0);for(let i=0;i<seg-1;i++){const a=i*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}const a=(seg-1)*2;ix.push(a,a+1,a+2);const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);return g};
-let GM; const grassMat=()=>GM||(GM=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:meadowUniforms(),
-  vertexShader:GLSL+MEADOW+`attribute vec4 aRoot,aDim; attribute vec3 aGround; varying vec3 vC; 
+// A blade takes its colour from the ground it stands on, and that never changes: bakeGrass() works it out once per blade, with the very same sums, and keeps it in a small table
+const BW=256, BAKE={value:null}; let blades=[];
+export function bakeGrass(R){ if(!GM||!blades.length||!R.getContext().getExtension('EXT_color_buffer_float'))return; const n=blades.reduce((s,b)=>s+b.R.length/4,0),H=Math.ceil(n/BW),A=new Float32Array(n*3),E=new Float32Array(n*2),I=new Float32Array(n); let k=0;
+  for(const b of blades)for(let i=0;i<b.R.length/4;i++,k++){A.set([b.R[i*4],b.R[i*4+1],b.R[i*4+2]],k*3);E.set([b.E[i*3],b.E[i*3+1]],k*2);I[k]=k}
+  const t=new THREE.WebGLRenderTarget(BW,H,{type:THREE.HalfFloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false}),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(A,3));g.setAttribute('aG',new THREE.BufferAttribute(E,2));g.setAttribute('aId',new THREE.BufferAttribute(I,1));
+  const m=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:meadowUniforms({uSize:{value:new THREE.Vector2(BW,H)}}),vertexShader:GLSL+MEADOW+`attribute vec2 aG; attribute float aId; uniform vec2 uSize; varying vec4 vC; void main(){float sun; vec3 c=meadow(position,normalize(vec3(aG.x,1.,aG.y)),sun); vC=vec4(c,sun); gl_PointSize=1.; gl_Position=vec4((vec2(mod(aId,uSize.x),floor(aId/uSize.x))+.5)/uSize*2.-1.,0.,1.);}`,fragmentShader:`varying vec4 vC; void main(){gl_FragColor=vC;}`});
+  const p=new THREE.Points(g,m),s=new THREE.Scene();p.frustumCulled=false;s.add(p);const keep=R.getRenderTarget();R.setRenderTarget(t);R.clear();R.render(s,new THREE.Camera());R.setRenderTarget(keep);g.dispose();m.dispose(); BAKE.value=t.texture;GM.defines={BAKED:1};GM.needsUpdate=true;blades=[] }
+let GM; const grassMat=()=>GM||(GM=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:meadowUniforms({uBake:BAKE}),
+  vertexShader:GLSL+MEADOW+`attribute vec4 aRoot,aDim; attribute vec3 aGround; attribute float aId; uniform sampler2D uBake; varying vec3 vC; 
     void main(){ float t=position.y,h=aDim.x,b=aDim.z,k=aDim.w; vec3 r=aRoot.xyz; vec4 cc=projectionMatrix*viewMatrix*vec4(r,1.); vec2 mg=1.4*vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
       if(abs(cc.x)>cc.w+mg.x||abs(cc.y)>cc.w+mg.y){ vC=vec3(0.); gl_Position=vec4(0.,0.,9.,1.); return; }   // a blade outside the picture stops here
       float dist=distance(r,cameraPosition);
@@ -163,7 +170,12 @@ let GM; const grassMat=()=>GM||(GM=new THREE.ShaderMaterial({side:THREE.DoubleSi
       vec2 lean=dir*b+wd.xy*(.34+.22*h); float L=length(lean); 
       vec3 p=r+vec3(lean.x*t*t,t*(1.-.38*min(L,1.6)*t),lean.y*t*t)*h;
       float w=max(aDim.y,dist*.0014)*(1.-t*t*.92); p+=side*position.x*w*.5*(t>.99?0.:1.);
-      float sun; vec3 n=normalize(vec3(aGround.x,1.,aGround.y)); vec3 c=meadow(r,n,sun);
+      float sun; vec3 n=normalize(vec3(aGround.x,1.,aGround.y));
+      #ifdef BAKED
+      int id=int(aId+.5); vec4 bk=texelFetch(uBake,ivec2(id%256,id/256),0); vec3 c=bk.rgb; sun=bk.a;
+      #else
+      vec3 c=meadow(r,n,sun);
+      #endif
       vec3 tip=mix(c*1.05,mix(vec3(.36,.66,.42),vec3(.90,.95,.46),sun),.10+.62*k*k), root=c*mix(vec3(.80,.92,.93),vec3(1.),smoothstep(6.,26.,dist));
       vC=mix(root,tip,smoothstep(.05,.95,t)); vC*=1.+wd.z*t*.10*sun; if(aGround.z>.5)vC*=mix(vec3(.66,.84,.88),vec3(1.),t);
       vC=aerial(softlight(vC,n,lamps(p,n)),dist); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
@@ -183,9 +195,9 @@ export function grass(q=1){
     const s=F.shore(x,z);if(s<.32||F.path(x,z)<1.0+r()*.35||!ok(x,z))continue; const far=Math.hypot(x,z-14),patch=fbm(x*.33+9,z*.5+3); if(r()>smooth(.18,.6,patch)+.25)continue;
     const near=1-smooth(8,30,far),low=z>8&&z<12.5?lerp(.55,1,smooth(2.6,5,Math.abs(x))):1; tuft(x,z,far>28?3:4+(r()*3|0),low*lerp(.2,.3,near)*lerp(.6,1.5,patch)*(1+.35*(1-smooth(.4,2,s))),lerp(.05,.024,near),lerp(.3,.16,near),r.range(.4,.95),false) }
   // the meadow is cut into patches, so patches outside the picture cost nothing
-  lod.forEach((all,l)=>{ const cell=new Map(); for(let i=0;i<all.length;i+=11){const k=Math.floor((all[i]+48)/12)+'_'+Math.floor((all[i+2]+60)/(l?15:9)); let a=cell.get(k); if(!a)cell.set(k,a=[]); for(let j=0;j<11;j++)a.push(all[i+j])}
+  blades=[]; let first=0; lod.forEach((all,l)=>{ const cell=new Map(); for(let i=0;i<all.length;i+=11){const k=Math.floor((all[i]+48)/12)+'_'+Math.floor((all[i+2]+60)/(l?15:9)); let a=cell.get(k); if(!a)cell.set(k,a=[]); for(let j=0;j<11;j++)a.push(all[i+j])}
     for(const a of cell.values()){ const g=bladeGeo(l?1:3),c=a.length/11,R=new Float32Array(c*4),D=new Float32Array(c*4),E=new Float32Array(c*3),box=new THREE.Box3();for(let i=0;i<c;i++){const k=i*11;for(let j=0;j<4;j++){R[i*4+j]=a[k+j];D[i*4+j]=a[k+4+j]}for(let j=0;j<3;j++)E[i*3+j]=a[k+8+j];box.expandByPoint(new THREE.Vector3(a[k],a[k+1],a[k+2]))}
-      g.setAttribute('aRoot',new THREE.InstancedBufferAttribute(R,4));g.setAttribute('aDim',new THREE.InstancedBufferAttribute(D,4));g.setAttribute('aGround',new THREE.InstancedBufferAttribute(E,3));g.instanceCount=c;box.expandByScalar(1);g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.boundingBox=box;const m=new THREE.Mesh(g,mats[l]);m.name=l?'grass-far':'grass-near';G.add(m) } });
+      g.setAttribute('aRoot',new THREE.InstancedBufferAttribute(R,4));g.setAttribute('aDim',new THREE.InstancedBufferAttribute(D,4));g.setAttribute('aGround',new THREE.InstancedBufferAttribute(E,3));{const I=new Float32Array(c);for(let i=0;i<c;i++)I[i]=first+i;first+=c;g.setAttribute('aId',new THREE.InstancedBufferAttribute(I,1));blades.push({R,E})}g.instanceCount=c;box.expandByScalar(1);g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.boundingBox=box;const m=new THREE.Mesh(g,mats[l]);m.name=l?'grass-far':'grass-near';G.add(m) } });
   G.add(foreground(q)); G.name='grass'; return G }
 
 // long bending blades and pale seed heads in the two lower corners of the opening view
