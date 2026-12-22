@@ -44,6 +44,16 @@
       "permanent": true
     },
     {
+      "source": "/digital-growth/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/digital-consulting/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
       "source": "/digital-growth/:path*",
       "destination": "/",
       "permanent": true
