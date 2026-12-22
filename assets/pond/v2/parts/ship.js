@@ -166,4 +166,4 @@ export async function createShip({q,small,cam,calm}){ await Promise.all([documen
     const roll=(Math.sin(t*.63+.6)*.026+Math.sin(t*.34)*.014)*n-yv*.05-bank; sv+=(-sg*7-1.5*sv-roll*4.2+Math.sin(t*1.3)*.05*n)*dt; sg+=sv*dt;
     G.rotation.set((Math.sin(t*.55)*.02)*n+Math.abs(vel)*.22,yaw+(Math.sin(t*.31)*.085+Math.sin(t*.19+1)*.05)*n+mx*.05*(1-far)+bank*1.5-.42*far*(1-smooth(1.1,1.4,u)*.4),roll,'YXZ');
     G.scale.setScalar((small?.73:tall?.80:.68)*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))); M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
-  return {o:G,tick,box:M.box,mirror:M.mirror,sharp:(dt,wd,ht)=>M.sharp(w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }
+  return {o:G,tick,box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }

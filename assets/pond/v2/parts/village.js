@@ -13,25 +13,28 @@ const MAT = {
   green:[ '#e8f7a0','#a9d968','#63b266','#2f7f6c' ], dark:[ '#6d5560','#5d4a58','#4a4056','#38384f' ],
   indigo:[ '#a9c8e8','#6f9bcd','#4a74ae','#38538a' ], cut:[ '#fff1cf','#f5d8a4','#d8ac7c','#927684' ],
   clay:[ '#ffd6b0','#e0a37e','#b87862','#77546a' ], pink:[ '#fff0f3','#fbcfdc','#f0a3be','#b981b4' ],
+  // enamel and metal, for the train: smooth, with no grain
+  yellow:[ '#fff2a8','#fdd557','#efb33a','#c98544' ], steel:[ '#fbfdfb','#d3dcdf','#a7b4be','#6f7e97' ], mask:[ '#66708a','#454e66','#343b54','#282c45' ], glass:[ '#e4f4fb','#a8cbe4','#7a9fc8','#566fa3' ], floor:[ '#ffdcb4','#eeb089','#c98a74','#8a6480' ],
 };
 const MI = {}, FLAT = []; Object.keys(MAT).forEach((k,i)=>{ MI[k]=i; MAT[k].forEach(c=>FLAT.push(new THREE.Color(c))) });
 const NM = FLAT.length;
 
 function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
-  uniforms:uniforms({ uPal:{value:FLAT}, uSh:{value:null}, uShM:{value:new THREE.Matrix4()}, uShOn:{value:0}, uTexel:{value:1/1024}, uWater:{value:0}, uAge:{value:.3}, uGlow:{value:0} }),
+  uniforms:uniforms({ uPal:{value:FLAT}, uSh:{value:null}, uShM:{value:new THREE.Matrix4()}, uShOn:{value:0}, uTexel:{value:1/1024}, uWater:{value:0}, uAge:{value:.3}, uGlow:{value:0}, uCut:{value:-1e4} }),
   vertexShader:`attribute vec4 aG; attribute vec3 aT; uniform vec3 uPal[${NM}];
     varying vec3 vN,vNo,vW,vO,cHi,cLit,cMid,cSh,vT; varying vec4 vG;
     void main(){ vO=position; vNo=normal; vG=aG; vT=aT; int m=int(aT.x+.5)*4; cHi=uPal[m]; cLit=uPal[m+1]; cMid=uPal[m+2]; cSh=uPal[m+3];
       vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader:GLSL+`uniform sampler2D uSh; uniform mat4 uShM; uniform float uShOn,uTexel,uWater,uAge,uGlow;
+  fragmentShader:GLSL+`uniform sampler2D uSh; uniform mat4 uShM; uniform float uShOn,uTexel,uWater,uAge,uGlow,uCut;
     varying vec3 vN,vNo,vW,vO,cHi,cLit,cMid,cSh,vT; varying vec4 vG;
     float castSun(vec3 n){ if(uShOn<.5)return 1.; vec3 p=(uShM*vec4(vO+n*.045,1.)).xyz*.5+.5; p.xy+=(vec2(vnoise(vO.xz*5.+vO.y*4.),vnoise(vO.zy*5.+vO.x*4.+5.))-.5)*uTexel*4.;
       float z=p.z-.004; vec2 t=p.xy/uTexel-.5,f=fract(t); t=(floor(t)+.5)*uTexel; vec2 e=vec2(uTexel,0.); vec4 d=step(vec4(z),vec4(texture2D(uSh,t).r,texture2D(uSh,t+e.xy).r,texture2D(uSh,t+e.yx).r,texture2D(uSh,t+e.xx).r)); return smoothstep(.15,.85,mix(mix(d.x,d.y,f.x),mix(d.z,d.w,f.x),f.y)); }
-    void main(){
+    void main(){ if(vO.z<uCut)discard;
       int m=int(vT.x+.5); vec3 n=normalize(vN); vec2 g=vG.xy; float sd=vG.z*41., ao=vG.w, tone=vT.y, b, fine;
       bool thatch=m==${MI.thatch}||m==${MI.straw};
       if(thatch){ b=(fbm2(vec2(g.y*8.,g.x*.9))-.5)*.9+(fbm2(g*.55+3.)-.5)*.9; fine=vnoise(vec2(g.y*26.,g.x*2.2))-.5; if(m==${MI.straw}&&abs(n.y)<.75) b+=(vnoise(vec2(g.x*17.,g.y*1.1))-.5)*.55; }
       else if(m==${MI.stone}||m==${MI.plaster}||m==${MI.tile}||m==${MI.copper}||m==${MI.clay}){ b=(fbm2(g*2.3+sd)-.5); fine=vnoise(g*11.+sd)-.5; }
+      else if(m>=${MI.yellow}){ b=(fbm2(g*vec2(.55,1.3)+sd)-.5)*.55; fine=0.; }
       else { b=(fbm2(vec2(g.x*1.1,g.y*9.)+sd)-.5)*(m==${MI.verm}?.85:.62); fine=vnoise(vec2(g.x*2.6,g.y*34.)+sd)-.5; if(m==${MI.deck}||m==${MI.wood}) fine*=2.1; }
       float s=castSun(normalize(vNo))*mix(.12,1.,treeShade(vW));
       float l=dot(n,uSun)*.5+.5+b*.26+fine*.09+tone*.12;
@@ -53,7 +56,7 @@ function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
         vec2 r=vO.xz*2.2+vO.y*1.3+vec2(uTime*.22,-uTime*.17)*uWind; float k=abs(vnoise(r)+vnoise(r*1.9+4.-uTime*.13*uWind)-1.);
         c+=vec3(.26,.34,.28)*smoothstep(.20,.03,k)*(1.-s)*smoothstep(.1,-.6,n.y)*smoothstep(2.4,.4,vO.y)*.5;
         float wl=smoothstep(.34,.10,vO.y+b*.25); c=mix(c,c*vec3(.45,.66,.62)+vec3(.01,.05,.03),wl*.8); }
-      vec3 day=c; c=relight(c,vW,n); if(m==${MI.verm})c+=day*vec3(.17,.02,.0)*uNight*uNight;
+      vec3 day=c; c=relight(c,vW,n); if(m==${MI.verm})c+=day*vec3(.17,.02,.0)*uNight*uNight; if(m==${MI.yellow})c+=day*vec3(.36,.15,.0)*uNight*uNight;
       if(uNight>.3){                                                              // lamps behind the paper, lit one window after another through dusk
         float at=.40+.24*vG.z, on=smoothstep(at,at+.07,uNight), fl=1.+.035*sin(uTime*2.3+vG.z*50.)*sin(uTime*3.7+vG.z*20.);
         if(m==${MI.paper}){ float t=vG.y; vec3 e=mix(vec3(1.02,.40,.085),vec3(1.32,.80,.30),smoothstep(-.05,.45,t+b*.22)*(1.-.55*smoothstep(.45,1.1,t))); e=mix(e,vec3(1.55,1.22,.72),smoothstep(.55,1.,1.-abs(t-.40)*2.1+b*.3)*.55); c=mix(c,e*(.80+.20*ao)*(1.+fine*.08)*fl,on); }
@@ -128,10 +131,10 @@ class Geo{
 // one-time sun shadow: depth of this building seen from the sun, in the building's own space (redone only if it is turned)
 let depthMat; function sunMap(geo,mat,size){ let key=''; const inv=new THREE.Matrix3(),dir=new THREE.Vector3(),cam=new THREE.OrthographicCamera(-1,1,1,-1,.1,10);
   return function(r){ const e=this.matrixWorld.elements,k=[e[0],e[2],e[8],e[10],e[4],e[6]].map(v=>v.toFixed(2)).join(); if(k===key)return; key=k;
-    inv.setFromMatrix4(this.matrixWorld).invert(); dir.copy(SUN).applyMatrix3(inv).normalize(); const s=geo.boundingSphere,R=s.radius*1.02; cam.left=cam.bottom=-R;cam.right=cam.top=R;cam.near=.1;cam.far=R*3;cam.position.copy(s.center).addScaledVector(dir,R*1.5);cam.up.set(0,1,0);cam.lookAt(s.center);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    inv.setFromMatrix4(this.matrixWorld).invert(); dir.copy(mat.userData.sun||SUN).applyMatrix3(inv).normalize(); const s=geo.boundingSphere,R=s.radius*1.02; cam.left=cam.bottom=-R;cam.right=cam.top=R;cam.near=.1;cam.far=R*3;cam.position.copy(s.center).addScaledVector(dir,R*1.5);cam.up.set(0,1,0);cam.lookAt(s.center);cam.updateProjectionMatrix();cam.updateMatrixWorld();
     depthMat=depthMat||new THREE.ShaderMaterial({side:THREE.DoubleSide,vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(1.);}'});
     let rt=mat.userData.rt; if(!rt){ rt=mat.userData.rt=new THREE.WebGLRenderTarget(size,size,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthTexture:new THREE.DepthTexture(size,size,THREE.UnsignedIntType)}) }
-    const sc=new THREE.Scene(),me=new THREE.Mesh(geo,depthMat);me.frustumCulled=false;sc.add(me); const old=r.getRenderTarget(),f=r.getActiveCubeFace(),ml=r.getActiveMipmapLevel(),ac=r.autoClear; r.autoClear=true;r.setRenderTarget(rt);r.render(sc,cam);r.setRenderTarget(old,f,ml);r.autoClear=ac;
+    const sc=new THREE.Scene(),me=new THREE.Mesh(geo,depthMat);me.frustumCulled=false;sc.add(me); const cast=mat.userData.caster; if(cast){cast.frustumCulled=false;sc.add(cast)} const old=r.getRenderTarget(),f=r.getActiveCubeFace(),ml=r.getActiveMipmapLevel(),ac=r.autoClear; r.autoClear=true;r.setRenderTarget(rt);r.render(sc,cam);r.setRenderTarget(old,f,ml);r.autoClear=ac;
     const u=mat.uniforms;u.uSh.value=rt.depthTexture;u.uShM.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);u.uTexel.value=1/size;u.uShOn.value=1; mat.uniformsNeedUpdate=true } }
 let LOW=false; const rect=(w,h,b)=>{if(LOW&&Math.min(w,h)<.13)b=0;w/=2;h/=2;return{pts:b?[[-w+b,h],[w-b,h],[w,h-b],[w,-h+b],[w-b,-h],[-w+b,-h],[-w,-h+b],[-w,h-b]]:[[-w,h],[w,h],[w,-h],[-w,-h]]}};
 const round=(r,s)=>(s=LOW?Math.min(s,r>.08?7:5):s,{smooth:true,pts:Array.from({length:s},(_,i)=>{const a=i/s*Math.PI*2;return[Math.cos(a)*r,Math.sin(a)*r]})});
@@ -325,4 +328,4 @@ export function torii(q=1){ LOW=q<.7; const g=new Geo(627),n=q>.7?14:8,seg=q>.7?
 
 export function demo(q=1){ const G=new THREE.Group(),put=(o,x,z,ry=0)=>{o.position.set(x,0,z);o.rotation.y=ry;G.add(o)}; put(bridge(q),0,3); put(cottage(0,q),-6.5,-8,.22); put(cottage(1,q),3,-9,-.18); put(cottage(2,q),10,-7,-.4); put(stoneLantern(q),-7.6,2.2); put(torii(q),9.5,0,-.3); put(pagoda(q),9,-26); return G }
 
-export { Geo, MI, mat4, round, rect, tiles, shoji, boards, plaster, lantern, face };
+export { Geo, MI, mat4, round, rect, tiles, shoji, boards, plaster, lantern, face, shingles, backing, frame, pot, firewood };

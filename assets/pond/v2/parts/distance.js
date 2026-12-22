@@ -192,15 +192,15 @@ export function skyDome(q=1,alt=0){
           c+=uHalo*(exp(-ma*3.2)*.075+exp(-ma*9.)*.22+exp(-ma*30.)*.42)*uMoonP.w; float e=1.-smoothstep(.0405-uPx*.8,.0405+uPx*.8,ma);
           if(e>0.){ vec3 rx=normalize(cross(vec3(0.,1.,0.),uMoonP.xyz)); vec2 m=vec2(dot(d,rx),dot(d,cross(uMoonP.xyz,rx)))/.0405; float sea=fbm2(m*1.5+vec2(4.3,1.2)), s2=fbm2(m*3.4+8.); vec3 f=mix(vec3(1.02,1.,.87),vec3(.60,.74,.88),smoothstep(.49,.57,sea+(s2-.5)*.30)*.62); f=mix(f,vec3(1.1,1.08,.97),smoothstep(.70,.76,s2)*.5); f*=1.-.16*smoothstep(.60,1.,length(m-vec2(-.15,.15))); c=mix(c,f,e*uMoonP.w); } }
         return c; }
-      void main(){ vec3 d=normalize(vD); vec2 p=vec2(atan(d.x,-d.z),d.y);
+      void main(){ vec3 d=normalize(vD); vec2 p=vec2(atan(d.x,-d.z),d.y); float join=1.-smoothstep(2.55,3.10,abs(p.x));   // straight behind, where the picture's two ends meet, its strokes fade out
         // broad wet-brush variation: the ramp is read at a slightly wandering height, in long flat strokes
-        float w=fbm2(vec2(p.x*2.2+3.,p.y*7.))-.5, s=fbm2(vec2(p.x*5.+p.y*4.,p.y*34.-p.x*3.))-.5; float h=d.y+w*.055*smoothstep(.02,.3,d.y)+s*.016*smoothstep(.0,.2,d.y);
+        float w=(fbm2(vec2(p.x*2.2+3.,p.y*7.))-.5)*join, s=(fbm2(vec2(p.x*5.+p.y*4.,p.y*34.-p.x*3.))-.5)*join; float h=d.y+w*.055*smoothstep(.02,.3,d.y)+s*.016*smoothstep(.0,.2,d.y);
         vec3 c=mix(ramp(h,a0,a1,a2,a3,a4),ramp(h,b0,b1,b2,b3,b4),uAlt);
         // sunlight: the blue is thinned toward warm white at upper left
         float g=max(0.,dot(d,normalize(vec3(-.62,.52,-.62)))); c=mix(c,vec3(.93,.985,.97),smoothstep(.62,1.,g)*.30*uDayL); c=mix(c,vec3(1.,.975,.88),smoothstep(.88,1.,g)*.40*uDayL);
         // cirrus: a few long thin strokes, swept up to the right
         vec2 u=vec2(p.x*.95+p.y*.32,p.y-p.x*.13+uTime*uWind*.00006); float ci=0.; if(d.y>.20&&d.y<.95){ float band=smoothstep(.50,.66,vnoise(vec2(u.x*1.5+7.,u.y*6.5+2.))); if(band>0.){ float st=vnoise(vec2(u.x*3.5+uTime*uWind*.0016,u.y*62.))*.6+vnoise(vec2(u.x*8.+4.,u.y*150.))*.4;
-        ci=smoothstep(.50,.66,st)*band*smoothstep(.20,.36,d.y)*(1.-smoothstep(.72,.95,d.y)); } } c=mix(c,uCi,ci*.42); if(uNight>0.)c=heavens(c,d,p,ci);
+        ci=smoothstep(.50,.66,st)*band*smoothstep(.20,.36,d.y)*(1.-smoothstep(.72,.95,d.y)); } } ci*=join; c=mix(c,uCi,ci*.42); if(uNight>0.)c=heavens(c,d,p,ci);
         c+=(hash21(gl_FragCoord.xy)-.5)/200.;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

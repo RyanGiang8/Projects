@@ -6,7 +6,8 @@ then regenerates BOTH photography surfaces to match exactly what's on disk:
   * photography-galleries.html — the photosByCategory/tabs block
     (categorised masonry galleries)
   * assets/gallery/ + photography.html — web-sized thumbnails and the
-    GALLERY_IMAGES array powering the 3D landing gallery
+    list of photos (PHOTOS block) that the walk-through gallery hangs on
+    its walls. A new category gets its own side hall automatically.
 
 Usage:
     python3 update_media.py
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).parent
 GALLERIES = ROOT / "photography-galleries.html"
@@ -33,6 +35,10 @@ THUMB_DIR = ROOT / "assets" / "gallery"
 # is spread across the scroll rather than the first paint.
 THUMB_MAX = 1200
 THUMB_QUALITY = 70
+# A phone never shows a picture on the wall larger than this, so it gets its own
+# set: half the download and half the graphics memory.
+SMALL_DIR = THUMB_DIR / "s"
+SMALL_MAX = 860
 HAVE_CWEBP = shutil.which("cwebp") is not None
 THUMB_EXT = ".webp" if HAVE_CWEBP else ".jpg"
 MEDIA_DIR = ROOT / "Media"
@@ -120,8 +126,8 @@ def render_block(categories):
     return "\n".join(lines)
 
 
-def make_thumb(src: Path, thumb: Path):
-    """Downscale src to THUMB_MAX on its long edge and encode it.
+def make_thumb(src: Path, thumb: Path, longest: int = THUMB_MAX):
+    """Downscale src to `longest` on its long edge and encode it.
 
     sips can't write WebP, so it resizes into a high-quality temporary JPEG
     and cwebp does the encoding. Without cwebp installed we fall back to a
@@ -129,7 +135,7 @@ def make_thumb(src: Path, thumb: Path):
     """
     if not HAVE_CWEBP:
         subprocess.run(
-            ["sips", "-Z", str(THUMB_MAX), "-s", "format", "jpeg",
+            ["sips", "-Z", str(longest), "-s", "format", "jpeg",
              "-s", "formatOptions", str(THUMB_QUALITY), str(src), "--out", str(thumb)],
             capture_output=True
         )
@@ -139,7 +145,7 @@ def make_thumb(src: Path, thumb: Path):
         tmp = Path(tf.name)
     try:
         subprocess.run(
-            ["sips", "-Z", str(THUMB_MAX), "-s", "format", "jpeg",
+            ["sips", "-Z", str(longest), "-s", "format", "jpeg",
              "-s", "formatOptions", "92", str(src), "--out", str(tmp)],
             capture_output=True
         )
@@ -159,7 +165,7 @@ def sync_thumbnails(categories):
     small files — full-resolution originals would blow out VRAM and
     bandwidth. Thumbnails are generated on demand and stale ones pruned.
     """
-    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    SMALL_DIR.mkdir(parents=True, exist_ok=True)
     expected = {}
     for folder, files in categories:
         for f in files:
@@ -169,14 +175,14 @@ def sync_thumbnails(categories):
 
     made = 0
     for name, (src, _folder) in expected.items():
-        thumb = THUMB_DIR / name
-        if thumb.exists() and thumb.stat().st_mtime >= src.stat().st_mtime:
-            continue
-        make_thumb(src, thumb)
-        made += 1
+        for thumb, longest in ((THUMB_DIR / name, THUMB_MAX), (SMALL_DIR / name, SMALL_MAX)):
+            if thumb.exists() and thumb.stat().st_mtime >= src.stat().st_mtime:
+                continue
+            make_thumb(src, thumb, longest)
+            made += 1
 
     removed = 0
-    for existing in list(THUMB_DIR.glob("*.jpg")) + list(THUMB_DIR.glob("*.webp")):
+    for existing in [f for d in (THUMB_DIR, SMALL_DIR) for ext in ("*.jpg", "*.webp") for f in d.glob(ext)]:
         if existing.name not in expected:
             existing.unlink()
             removed += 1
@@ -185,25 +191,46 @@ def sync_thumbnails(categories):
     return expected
 
 
-def render_landing_array(expected):
-    """Interleave categories so the 3D tunnel mixes genres."""
-    by_cat = {}
-    for name, (_src, folder) in expected.items():
-        by_cat.setdefault(folder, []).append(name)
-    for v in by_cat.values():
-        v.sort()
+# The large picture outside each hall. Any upright photo works; categories
+# not listed here use their first upright one.
+COVERS = {
+    "Automotive": "ryan-giang-automotive-ottawa-12",
+    "Landscape": "ryan-giang-landscape-ottawa-01",
+    "Portrait": "ryan-giang-portrait-ottawa-01",
+    "Street": "ryan-giang-street-ottawa-04",
+    "Astrophotography": "ryan-giang-astrophotography-ottawa-03",
+    "Corporate": "ryan-giang-corporate-ottawa-08",
+}
 
-    order = []
-    while any(by_cat.values()):
-        for folder in sorted(by_cat):
-            if by_cat[folder]:
-                order.append((by_cat[folder].pop(0), folder))
 
-    rows = [
-        '  {src:"/assets/gallery/%s",alt:"%s photography by Ryan Giang"}' % (name, folder)
-        for name, folder in order
-    ]
-    return "[\n" + ",\n".join(rows) + "\n]"
+def render_photo_list(categories):
+    """The photos as plain HTML, one section per category.
+
+    This is both the simple list view (and what search engines read) and the
+    source the walk-through gallery builds its halls from.
+    """
+    out = ["<!-- PHOTOS:START — do not hand-edit; run `python3 update_media.py` instead -->"]
+    for folder, files in categories:
+        key = re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-")
+        sizes = {f: sips_dimensions(MEDIA_DIR / folder / f) for f in files}
+        cover = next((f for f in files if Path(f).stem == COVERS.get(folder)), None) \
+            or next((f for f in files if sizes[f][1] > sizes[f][0]), files[0])
+        out.append(f'<section data-id="{key}" data-cover="{files.index(cover)}">')
+        out.append(f"  <h2>{folder}</h2>")
+        out.append('  <div class="sheet">')
+        for i, f in enumerate(files):
+            w, h = sizes[f]
+            name = quote(Path(f).stem + THUMB_EXT)
+            wide = lambda m: round(w * min(1, m / max(w, h)))
+            out.append(
+                f'    <a href="/Media/{quote(folder)}/{quote(f)}"><img src="/assets/gallery/{name}" '
+                f'srcset="/assets/gallery/s/{name} {wide(SMALL_MAX)}w, /assets/gallery/{name} {wide(THUMB_MAX)}w" sizes="(max-width:540px) 90vw, (max-width:1000px) 45vw, 300px" '
+                f'width="{w}" height="{h}" loading="lazy" decoding="async" alt="{folder} photography by Ryan Giang, {i + 1} of {len(files)}"></a>'
+            )
+        out.append("  </div>")
+        out.append("</section>")
+    out.append("<!-- PHOTOS:END -->")
+    return "\n".join(out)
 
 
 def replace_block(path: Path, pattern: re.Pattern, new_text: str, label: str):
@@ -242,12 +269,12 @@ def main():
         "AUTO-GENERATED",
     )
 
-    expected = sync_thumbnails(categories)
+    sync_thumbnails(categories)
     replace_block(
         LANDING,
-        re.compile(r"var GALLERY_IMAGES = \[.*?\];", re.DOTALL),
-        "var GALLERY_IMAGES = " + render_landing_array(expected) + ";",
-        "GALLERY_IMAGES",
+        re.compile(r"<!-- PHOTOS:START.*?PHOTOS:END -->", re.DOTALL),
+        render_photo_list(categories),
+        "PHOTOS",
     )
 
 

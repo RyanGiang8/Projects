@@ -7,7 +7,7 @@ const root=document.documentElement, col=c=>Array.isArray(c)?new THREE.Color().s
 
 /* ---------- the palette through the day ---------- */
 const T=[0,.27,.50,.72,1];                     // noon, golden hour, sunset, blue hour, night
-const KEYS={                                   // null = whatever the day scene already uses, so noon is untouched
+export const KEYS={                                   // null = whatever the day scene already uses, so noon is untouched
   a0:[null,'#3f88d2','#4a4fa4','#1a2f80','#081a56'], a1:[null,'#7fb9e2','#b06fae','#34529f','#0d3178'], a2:[null,'#ffe3b4','#ff9c86','#7c79bd','#125a98'], a3:[null,'#ffd694','#ffbd78','#d98fae','#1f8aa8'], a4:[null,'#ffc27c','#ffe08f','#f8b596','#63c0bd'],
   b0:[null,'#5b96d6','#4a56a6','#1a2c78','#0a184b'], b1:[null,'#97bfe0','#8a72bd','#2d4e9c','#102f6e'], b2:[null,'#dcdcd2','#e091ac','#6673b9','#184f8c'], b3:[null,'#ffe0ac','#ffb287','#c08bbb','#2a78a0'], b4:[null,'#ffca86','#ffd995','#f0aa9b','#58a6b4'],
   haze:[null,'#f3dfc2','#dd9fae','#6d83c0','#2d6694'],
@@ -19,7 +19,7 @@ const KEYS={                                   // null = whatever the day scene 
   foam:[[1,1,1],[1.02,.92,.78],[1.02,.68,.58],[.44,.50,.80],[.17,.37,.60]], koi:[[1,1,1],[1,.94,.84],[.86,.68,.72],[.50,.56,.80],[.38,.54,.78]],
   over:[[1,1,1],[1,.95,.86],[.95,.76,.76],[.62,.66,.90],[.50,.64,.90]],
   glint:[[1,.9,.6],[1.1,.86,.46],[1.25,.74,.36],[.8,.55,.6],[.70,.88,1]] };
-const at=(t,f)=>{ let i=0; while(i<T.length-2&&t>T[i+1])i++; f(i,clamp((t-T[i])/(T[i+1]-T[i]))) };
+export const at=(t,f)=>{ let i=0; while(i<T.length-2&&t>T[i+1])i++; f(i,clamp((t-T[i])/(T[i+1]-T[i]))) };
 const bump=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 /* ---------- the lantern on the pond ---------- */

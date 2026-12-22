@@ -3,7 +3,7 @@
 import { THREE, U, SUN, PAL, GLSL, uniforms, patches, rng, clamp, lerp, smooth, shore, groundY, streamX } from './kit.js';
 import * as distance from './parts/distance.js'; import * as trees_ from './parts/trees.js'; import * as ground from './parts/ground.js'; import * as village from './parts/village.js';
 import { night as nightfall, moonlight } from './parts/night.js';
-import { createShip } from './parts/ship.js'; import { createSchool } from './parts/pond-koi.js'; import { createCreatures } from './parts/creatures.js';
+import { createShip } from './parts/ship.js'; import { createTrain, CAR, IN, boarding } from './parts/train.js'; import { createStation, toHere, toPond as fromYard, onTrack, VIEW, FLOOR } from './parts/station.js'; import { createSchool } from './parts/pond-koi.js'; import { createCreatures } from './parts/creatures.js';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, root = document.documentElement, TAU = Math.PI*2;
 const rnd = (a,b) => a+(b-a)*Math.random(), cv = document.getElementById('scene'), nap = () => new Promise(r=>setTimeout(r));
 const Q = new URLSearchParams(location.search);
@@ -275,18 +275,35 @@ async function start(){
     for(const c of CL){const hw=c.z*-.5*cam.aspect+c.w;let x=c.x+U.time.value*c.s;x=((x+hw)%(hw*2)+hw*2)%(hw*2)-hw;c.m.position.x=x} }
   /* the board is the way onward: the page's "Scroll to learn more" link lies over it, unseen, and follows it as it sways */
   const more=document.querySelector('.more'); let hot=false,was4=''; for(const[e,v]of[['pointerenter',1],['pointerleave',0],['focus',1],['blur',0]])more.addEventListener(e,()=>{hot=!!v&&(e!=='focus'||more.matches(':focus-visible'))});
-  function overSign(){ const b=st.p<.025?ship.box(cam,W,H):null; root.classList.toggle('open',!!b); if(!b){hot=false;return} const k=b.map(Math.round).join(); if(k===was4)return; was4=k; const[l,t,r,d]=b.map(Math.round); more.style.setProperty('--x',l+'px');more.style.setProperty('--y',t+'px');more.style.setProperty('--w',r-l+'px');more.style.setProperty('--h',d-t+'px') }
+  function overSign(){ const b=!bd&&st.p<.025?ship.box(cam,W,H):null; root.classList.toggle('open',!!b); if(!b){hot=false;return} const k=b.map(Math.round).join(); if(k===was4)return; was4=k; const[l,t,r,d]=b.map(Math.round); more.style.setProperty('--x',l+'px');more.style.setProperty('--y',t+'px');more.style.setProperty('--w',r-l+'px');more.style.setProperty('--h',d-t+'px') }
   ship=await createShip({q,small,cam,calm}); scene.add(ship.o); root.classList.add('flown');   // it carries the name; the words in the page stay for screen readers and search
 
+  /* behind you, where the pond's page never looks: the country station (parts/station.js) and the train to the photography gallery. ../ride/ride.js asks for it.
+     The station has a space of its own; toHere/fromYard turn one into the other, and both are drawn into one picture while you turn round */
+  const yard=new THREE.Scene(), bcam=new THREE.PerspectiveCamera(); bcam.rotation.order='YXZ'; bcam.layers.enable(NOREFLECT); let stop=null, car=null, bd=null, building=null; const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2, wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), mix=(a,b,k)=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k),z:lerp(a.z,b.z,k),yaw:a.yaw+(b.yaw-a.yaw)*k,pitch:lerp(a.pitch,b.pitch,k)}), eu=new THREE.Euler(0,0,0,'YXZ');
+  const station=(train=true)=>building=(building||Promise.resolve()).then(async()=>{ if(!stop){ stop=await createStation({q,far:far.clone(),nap}); yard.add(stop.o) } if(train&&!car){ car=createTrain(q); car.o.position.y=FLOOR; car.o.visible=false; yard.add(car.o); await nap() } sync(); stop.on(); try{ await Promise.race([R.compileAsync(yard,bcam),new Promise(r=>setTimeout(r,4000))]) }finally{ stop.off() }
+    { const c=[]; yard.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)}}); const v=car&&car.o.visible; if(car)car.o.visible=true; const rt1=new THREE.WebGLRenderTarget(8,8); stop.on(); R.setRenderTarget(rt1); R.render(yard,bcam); R.setRenderTarget(null); stop.off(); rt1.dispose(); if(car)car.o.visible=v; c.forEach(o=>o.frustumCulled=true) } });   // everything is sent to the graphics chip now, not in the middle of the turn
+  function sync(){ eu.setFromQuaternion(cam.quaternion); const h=toHere({x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:eu.y,pitch:eu.x}); bcam.position.set(h.x,h.y,h.z); bcam.rotation.set(h.pitch,h.yaw,0); bcam.fov=cam.fov;bcam.aspect=cam.aspect;bcam.near=cam.near;bcam.far=cam.far;bcam.updateProjectionMatrix();bcam.updateMatrixWorld() }
+  const board=async o=>{ await station(); const a={x:cam.position.x,y:cam.position.y,z:cam.position.z,...(eu.setFromQuaternion(cam.quaternion),{yaw:wrap(eu.y),pitch:eu.x})}; bd={...o,a,t:0,f:0,mist:!!o.mist&&st.p>.12&&o.mist} }, unboard=()=>{ bd=null;fov0() }, rest=()=>{ if(bd)bd.off=true }, FOV=()=>cam.fov, fov0=()=>{ if(wide){cam.fov=wide;wide=0;cam.updateProjectionMatrix()} }; let wide=0;
+  const begin=o=>{ bd={...o,back:true,t:0,f:0}; if(held)up() }, finish=()=>{ bd=null; ship.o.visible=true; if(held)up() };
+  function trip(dt){ const b=bd; if(b.f++<2)dt=0; const t=b.t+=dt*b.pace; eu.setFromQuaternion(cam.quaternion); const home={x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:wrap(eu.y),pitch:eu.x}; let p;
+    if(b.back){ /* the train pulls in, you step out onto the platform, turn to the pond and walk down to it */
+      const x=30*Math.pow(1-clamp(t/2.3),2.4), open=smooth(2.3,2.85,t), w=(u=>u*u*(3-2*u))(clamp((t-2.65)/1.5)), z=lerp(CAR.Z-CAR.D,3.4,w), k=ease(clamp((t-3.35)/3.1)), A=fromYard({x,y:FLOOR+CAR.EYE,z,yaw:Math.PI,pitch:0}); A.yaw=wrap(A.yaw); p=mix(A,home,k); p.y+=1.5*Math.sin(Math.PI*k); b.hold=k<.80; ship.o.visible=!b.hold; b.step({at:clamp(t/2.3),open,dz:z-(CAR.Z-CAR.D)}); if(k>=1){ bd=null; b.done(); return } }
+    else { const V=fromYard(VIEW); V.yaw=wrap(V.yaw); if(V.yaw>0)V.yaw-=TAU; const g=boarding(t,{x:VIEW.x,y:VIEW.y-FLOOR,z:VIEW.z,yaw:VIEW.yaw,pitch:VIEW.pitch}); onTrack(car,g.s,2*CAR.X+CAR.GAP); car.o.visible=g.s<84&&!b.away; car.door(g.open);
+      if(t<4.35){ if(b.mist){ const v=t<.4?smooth(0,.38,t):1-smooth(.5,1.1,t); b.mist(v); p=t<.42?b.a:mix({...V,yaw:-Math.PI*.52},V,ease(clamp((t-.4)/2.6))) } else { const k=ease(clamp(t/3.1)); p=mix(b.a,V,k); p.y+=.9*Math.sin(Math.PI*k) } }
+      else { p=fromYard({x:g.x,y:g.y+FLOOR,z:g.z,yaw:g.yaw,pitch:g.pitch}); }
+      if(g.turn>0||wide){ wide=wide||cam.fov; const S=b.scale(W,H); cam.fov=lerp(wide,2*Math.atan(H/(2*S*CAR.D))*180/Math.PI,g.turn); cam.updateProjectionMatrix() }
+      if(t>IN&&!b.in){ b.in=true; b.aboard() } if(t>IN+.3*b.pace)b.away=true; const d=Math.max(0,t-IN-.35); if(d>0){ const h=fromYard({x:-2.1*d*d,y:FLOOR+CAR.EYE,z:CAR.Z-CAR.D,yaw:Math.PI,pitch:0}); p=h } if(d>1.5&&!b.off_){ b.off_=true; b.through() } }
+    cam.position.set(p.x,p.y,p.z); eu.set(p.pitch,p.yaw,0); cam.quaternion.setFromEuler(eu); cam.updateMatrixWorld(); b.yaw=Math.abs(wrap(p.yaw)); sync() }
   R.debug.checkShaderErrors=Q.has('check');   // asking for each shader's report makes the page wait for the graphics chip the first time it is used
   R.autoClear=false; let last=0,slow=0,fr=0,n=0,avg=.016,was=0,tries=0,from=1,fixed=false,redo=false; 
   /* solid things are drawn nearest first, so nothing is painted only to be covered (same picture, less work) */
   R.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id);
-  function draw(){ const pond=near.visible&&cam.position.y<60&&st.p<.98; R.info.reset(); if(pond){ if(n++%2===0)reflect(); R.setRenderTarget(rKoi);R.setClearColor(0,0);R.clear();band(rKoi);R.render(koiScene,cam);R.setRenderTarget(null);R.setClearAlpha(1)} R.clear();R.render(scene,cam);R.clearDepth();R.render(over,ocam);if(sp.live)R.render(front,cam) }
+  function draw(){ if(bd&&bd.off)return; const hf=Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect), away=bd&&bd.yaw>Math.PI/2+hf*.98, yon=bd&&stop&&(bd.yaw+hf>1.3||cam.position.z>21), pond=!away&&!(bd&&bd.yaw>1.1)&&near.visible&&cam.position.y<60&&st.p<.98; R.info.reset(); if(pond){ if(n++%2===0)reflect(); R.setRenderTarget(rKoi);R.setClearColor(0,0);R.clear();band(rKoi);R.render(koiScene,cam);R.setRenderTarget(null);R.setClearAlpha(1)} R.clear();R.render(away?sky:scene,cam); if(yon){stop.on();R.render(yard,bcam);stop.off()} if(away)return; R.clearDepth();R.render(over,ocam);if(sp.live)R.render(front,cam) }
   R.info.autoReset=false; R.setClearColor(PAL.skyMid,1);
   function tick(now){ if(held)tr.s=performance.now(); if(redo){redo=false;resize()}   // a new size wipes the canvas, so it happens just before drawing, never after
     const dt=Math.min(.05,(now-last)/1000||.016);last=now;if(!calm)U.time.value+=dt;scr+=(scrollY-scr)*(calm?1:1-Math.exp(-dt*7));if(Math.abs(scrollY-scr)<.05)scr=scrollY;cmx+=(mx-cmx)*(1-Math.exp(-dt*2.5));cmy+=(my-cmy)*(1-Math.exp(-dt*2.5));
-    journey();hour.tick(dt,st.p);if(st.p<1)stepKoi(calm&&fr>2?0:dt);crew.step(calm?.05:dt);stepSplash(dt);stepParts(dt);ship.tick(U.time.value,held?0:dt,st.p,st.q,cmx,hot);draw();overSign();ship.sharp(dt,W,H);root.classList.toggle('away',st.p>.025);
+    journey(); if(bd)trip(dt); hour.tick(dt,st.p);if(st.p<1)stepKoi(calm&&fr>2?0:dt);crew.step(calm?.05:dt);stepSplash(dt);stepParts(dt);ship.tick(U.time.value,held||bd&&bd.hold?0:dt,st.p,st.q,cmx,hot);draw();overSign();ship.sharp(dt,W,H,!bd);root.classList.toggle('away',st.p>.025);
     if(held)return settle(now);
     fr++;if(!calm&&!fixed&&document.visibilityState==='visible'&&fr>60){avg+=(dt-avg)*.04;slow=slow*.96+(dt>.024?1:0)*.04;if(was&&fr>150){if(avg>was*.97){if(tries++){quality=from;fixed=true;redo=true;was=0}else{quality*=.88;fr=0;redo=true}}else{was=0;tries=0;fr=0}}else if(!was&&(slow>.6&&quality>.45||fr>100&&avg>.0185&&quality>.78)){from=quality;was=avg;quality*=.88;slow=0;fr=0;redo=true}} requestAnimationFrame(tick) }
   /* while the loading picture is up: draw as usual out of sight and time what a picture really costs this device (the screen's own rhythm hides that), then
@@ -301,7 +318,9 @@ async function start(){
         else if(quality===1)go(.7);
         else { const c1=tr.ms[1], per=(c1-m)/(1-.49); done(per<.5?1:clamp(Math.sqrt(Math.max(0,GOOD-(c1-per))/per),least,1)) } } return next() }
     if(now<tr.end||now<SHOWN)return next();
-    held=false;fr=0;root.classList.add('ready');performance.mark('pond-ready');next() }
+    /* the page can be shown. If you come by train it goes on with the arrival, which begins once the train is among the cherry trees */
+    if(!tr.told){ tr.told=1; performance.mark('pond-ready'); const g=window.__ride; if(g&&g.arrive){ if(!g.walks()||!stop){ up(); g.leave() } else g.arrive({begin,finish}).catch(()=>{finish();g.leave(true)}) } else up() } return next() }
+  function up(){ held=false;fr=0;root.classList.add('ready') }
   const ray=new THREE.Raycaster(),wp=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3(),toPond=(x,y)=>{if(st.p>.5)return null;ray.setFromCamera({x:x/W*2-1,y:1-y/H*2},cam);return ray.ray.intersectPlane(wp,hit)&&shore(hit.x,hit.z)<-.1&&hit.z>-14?{x:hit.x,z:hit.z}:null};
   addEventListener('pointermove',e=>{mx=e.clientX/W*2-1;my=e.clientY/H*2-1;const c=toPond(e.clientX,e.clientY);if(c){if(!ptr||Math.hypot(ptr.rx-c.x,ptr.rz-c.z)>.6){ripple(c.x,c.z,.38);ptr={rx:c.x,rz:c.z}}ptr.x=c.x;ptr.z=c.z;ptr.t=U.time.value}},{passive:true});
   const tap=e=>{if(e.target.closest('a,button,.on-cloud,#hour'))return;const c=toPond(e.clientX,e.clientY);if(c){ripple(c.x,c.z,1.3);for(let i=0;i<5;i++){const x=c.x+rnd(-.5,.5),z=c.z+rnd(-.5,.5);if(food.length<24&&shore(x,z)<-.5&&z>-6)food.push({x,z})}}
@@ -317,12 +336,12 @@ async function start(){
   load(70); U.time.value=20;resize();journey();hour.tick(0,st.p);
   /* build every shader side by side before anything is drawn, for the screen and for the mirror, so the page never freezes on one (Windows is slowest at this) */
   try{ R.setRenderTarget(rRefl); const mirror=R.compileAsync(scene,cam); R.setRenderTarget(null); await Promise.race([Promise.all([mirror,...[scene,over,front].map(s=>R.compileAsync(s,cam))]),new Promise(r=>setTimeout(r,8000))]) }catch(e){ R.setRenderTarget(null) }
-  load(80); crew.warm(R);
+  load(80); if(window.__ride?.arrive&&window.__ride.walks())await station(false); crew.warm(R);
   { const c=[]; scene.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)}}); R.setRenderTarget(null);R.clear();sMesh.forEach(m=>m.visible=true);R.render(scene,cam);R.render(front,cam);sMesh.forEach(m=>m.visible=false); reflect(); c.forEach(o=>o.frustumCulled=true) }  // warm-up: uploads everything and lets buildings bake their own shadows before the mirror pass
   load(86);
   /* walk the whole page once out of sight, so nothing further down has to be sent to the graphics chip mid-scroll */
   { const keep=scr; for(const f of[.35,.7,1,1.25,1.6,2]){ scr=f<=1?mk.hero*f:mk.hero+(mk.end-mk.hero)*(f-1); journey(); if(st.p<1)hour.tick(0,st.p); draw(); load(86+f*4); await nap() } scr=keep; journey(); hour.tick(0,st.p) }
-  window.__pond={R,scene,cam,st,U,food,hour,crew,ship,get quality(){return quality},tuned:tr,PHONE}; requestAnimationFrame(t=>{last=t;tick(t)});
+  window.__pond={R,scene,cam,st,U,food,hour,crew,ship,station,board,unboard,rest,get bd(){return bd},get quality(){return quality},tuned:tr,PHONE}; requestAnimationFrame(t=>{last=t;tick(t)});
 }
 /* how far along the loading picture's number should be: see the first script in the page */
 function load(n){ window.pondLoad?.(n) }

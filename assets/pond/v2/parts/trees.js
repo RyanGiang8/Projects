@@ -171,6 +171,14 @@ export function frameTree(seed=1,q=1){ const v=seed%3, hi=q>=.75; const P=once(`
     return { sk, clumps, bark, leaf:cards(r,clumps,{c:V(1.4,7.6,.1),r:[5.2,3.6,3.6]},q,{mass:.60,loose:.16,far:1.24}), shadow:shadowOf(clumps,.85) } });
   return build(P,[barkMat(),leafMat(q,'frame',{pal:GREEN,vary:0,step:[.20,.38,.57,.85],twig:'#3f8a62'})],'frameTree') }
 
+/* a bonsai, made at five times its size: a trunk with a bend in it and flat clouds of green, each on its own bough */
+export function bonsai(v=0,q=1){ const hi=q>=.75; const P=once('bonsai'+v+hi,()=>{ const r=rng(311+v*29), sk=new Skeleton(), m=v%2?-1:1;
+    sk.path(-1,[V(0,-.2,0),V(.42*m,.55,.05),V(.86*m,1.25,.12),V(.62*m,1.95,.02),V(-.10*m,2.55,-.10),V(-.28*m,3.2,-.02),V(.05*m,3.85,.06)],v*7+3,.02); const pads=[];
+    const limb=(y,x,...p)=>{ const id=sk.path(sk.near(x*m,y,0),p.map(e=>V(e[0]*m,e[1],e[2])),r()*90,.10,.35); pads.push([sk.n[id].p.clone(),p[p.length-1][3]]) };
+    limb(1.35,.86,[1.6,1.65,.35],[2.45,1.75,.55,1.0]); limb(1.9,.62,[-.5,2.1,.55],[-1.65,2.15,.75,.95]); limb(2.3,.2,[.7,2.7,-.55],[1.45,2.95,-.75,.8]); limb(2.7,-.2,[-1.0,3.0,-.35],[-1.55,3.15,-.5,.72]); limb(3.1,-.28,[.4,3.4,.45],[.95,3.6,.5,.62]); pads.push([V(.05*m,4.05,.06),.85]);
+    const clumps=[]; for(const[p,s]of pads){ const n=Math.round(7*s)+2; for(let k=0;k<n;k++){ const a=k/n*TAU+r(), R=k?.62*s*r.range(.6,1.05):0, c=V(p.x+Math.cos(a)*R*1.15,p.y+.14+(k?0:.14)+r.range(-.03,.05),p.z+Math.sin(a)*R*.9); clumps.push({c,r:[.46*s+.1,.17,.42*s+.1],d:V(Math.cos(a),.15,Math.sin(a)),n:Math.round(44*(.6+s*.6)),size:.27,tiles:[4,5,6,7],edge:[0,1,2,3],tone:r.range(-.05,.07),sway:.012,droop:-.25,solid:.5}) } }
+    roots(sk,r,5,.30,.45,1.3); sk.thick(.30,.012,1.8); return { sk, clumps, bark:sk.tubes({sides:hi?14:10,knob:1.5,flare:.8,flareH:.35,lobes:5,lobeP:2}), leaf:cards(r,clumps,{c:V(0,2.7,0),r:[2.6,2,1.7]},q,{mass:.7,loose:.03}), shadow:[] } });
+  return build(P,[barkOf('pine',{hi:'#c9a78c',lit:'#96735f',mid:'#6a5250',shade:'#453b4a',moss:.35,crack:.9}),leafMat(q,'bonsai',{pal:GREEN,vary:0,step:[.18,.36,.56,.84],twig:'#3f6d54'})],'bonsai') }
 export function sakura(q=1){ const hi=q>=.75; const P=once('sakura'+hi,()=>{ const r=rng(77), sk=new Skeleton();
     sk.path(-1,[V(0,-.3,0),V(.17,.6,.02),V(.12,1.35,.05),V(-.14,2.05,.05),V(-.62,2.9,.18),V(-.86,4.0,.10),V(-1.35,5.3,-.25),V(-1.5,6.9,-.5)],5,.03); const f=sk.near(-.1,1.95,.05), limb=(at,...p)=>sk.path(sk.near(...at),p.map(e=>V(...e)),r()*90,.12,.5);
     limb([-.05,1.8,.05],[.55,2.75,-.05],[1.05,3.6,-.1],[1.15,5.0,-.4],[.95,6.9,-.3]); limb([.95,3.4,-.1],[2.1,4.1,.5],[3.9,4.5,.7]); limb([-.62,2.9,.18],[-1.9,3.6,.7],[-3.7,4.4,.9]); limb([1.1,3.9,-.1],[1.9,4.9,-1.4],[2.8,5.7,-1.9]);
