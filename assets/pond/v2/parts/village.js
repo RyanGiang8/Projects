@@ -14,7 +14,9 @@ const MAT = {
   indigo:[ '#a9c8e8','#6f9bcd','#4a74ae','#38538a' ], cut:[ '#fff1cf','#f5d8a4','#d8ac7c','#927684' ],
   clay:[ '#ffd6b0','#e0a37e','#b87862','#77546a' ], pink:[ '#fff0f3','#fbcfdc','#f0a3be','#b981b4' ],
   // enamel and metal, for the train: smooth, with no grain
-  yellow:[ '#fff2a8','#fdd557','#efb33a','#c98544' ], steel:[ '#fbfdfb','#d3dcdf','#a7b4be','#6f7e97' ], mask:[ '#66708a','#454e66','#343b54','#282c45' ], glass:[ '#e4f4fb','#a8cbe4','#7a9fc8','#566fa3' ], floor:[ '#ffdcb4','#eeb089','#c98a74','#8a6480' ],
+  yellow:[ '#fff2a8','#fdd557','#efb33a','#c98544' ], steel:[ '#fbfdfb','#d3dcdf','#a7b4be','#6f7e97' ], mask:[ '#66708a','#454e66','#343b54','#282c45' ], glass:[ '#e4f4fb','#a8cbe4','#7a9fc8','#566fa3' ], floor:[ '#dfe5e8','#bcc7d0','#929fb0','#68748e' ],
+  // soft things in the train: woven seat covers, hide straps
+  fabric:[ '#8fb4dc','#5584be','#3b629f','#2c477c' ], leather:[ '#e2b07c','#b97b4c','#8c5638','#5e3b36' ], panel:[ '#232838','#191d2a','#141722','#0f121b' ],
 };
 const MI = {}, FLAT = []; Object.keys(MAT).forEach((k,i)=>{ MI[k]=i; MAT[k].forEach(c=>FLAT.push(new THREE.Color(c))) });
 const NM = FLAT.length;
@@ -46,6 +48,8 @@ function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
       c*=mix(vec3(.50,.52,.72),vec3(1.),smoothstep(.0,.85,ao));                 // cool occlusion, never black
       if(m==${MI.thatch}){ float mo=smoothstep(.655,.69,fbm2(vO.xz*vec2(1.2,1.9)+vec2(7.,vO.y*2.2))+b*.12); c=mix(c,mix(vec3(.12,.27,.17),vec3(.36,.52,.13),smoothstep(.42,.62,l)),mo*.72); }
       if(m==${MI.stone}){ float mo=smoothstep(.52,.58,n.y*.60+b*1.5); c=mix(c,mix(vec3(.16,.36,.26),vec3(.42,.60,.22),smoothstep(.45,.7,l)),mo*.75); }
+      if(m==${MI.fabric}){ vec2 q=g*vec2(92.); vec2 f=abs(fract(q)-.5); float k=1.-smoothstep(.25,.7,max(fwidth(q.x),fwidth(q.y))), up=mod(floor(q.x)+floor(q.y),2.); c*=1.+k*((up<.5?f.x:f.y)-.25)*.55; vec2 d=fract(g*vec2(11.5)+vec2(0.,floor(g.x*11.5)*.5))-.5; float dot_=1.-smoothstep(.10,.15,length(d)); c=mix(c,mix(cMid,cHi,smoothstep(.40,.75,l))*1.04,dot_*.55); }   // a woven cover with a small dotted pattern
+      if(m==${MI.leather}) c*=1.+(vnoise(g*60.+sd)-.5)*.14;
       if(m==${MI.verm}){ float wr=smoothstep(.74-uAge*.22,.80-uAge*.18,fbm2(vec2(g.x*1.7,g.y*13.)+sd*.7)+fine*.10); c=mix(c,mix(vec3(.30,.17,.19),vec3(.86,.47,.33),smoothstep(.38,.70,l)),wr*(.35+uAge*.4)); }
       if(m==${MI.stone}){ float sp=vnoise(g*38.+sd); c*=1.+(step(.80,sp)-step(sp,.16))*.07; }
       if(m==${MI.copper}) c=mix(c,vec3(.50,.27,.16)*(.6+l*.7),smoothstep(.56,.70,fbm2(g*3.+9.))*.35);
@@ -56,11 +60,12 @@ function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
         vec2 r=vO.xz*2.2+vO.y*1.3+vec2(uTime*.22,-uTime*.17)*uWind; float k=abs(vnoise(r)+vnoise(r*1.9+4.-uTime*.13*uWind)-1.);
         c+=vec3(.26,.34,.28)*smoothstep(.20,.03,k)*(1.-s)*smoothstep(.1,-.6,n.y)*smoothstep(2.4,.4,vO.y)*.5;
         float wl=smoothstep(.34,.10,vO.y+b*.25); c=mix(c,c*vec3(.45,.66,.62)+vec3(.01,.05,.03),wl*.8); }
+      if(m==${MI.panel}){ float q=fract((vO.x*.9+vO.y*1.6)*.55+.2); c=mix(cMid,cHi*1.5,(smoothstep(.0,.02,q-.30)*smoothstep(.0,.02,.46-q)+.6*smoothstep(.0,.02,q-.52)*smoothstep(.0,.02,.57-q))*.55); }   // black glass
       vec3 day=c; c=relight(c,vW,n); if(m==${MI.verm})c+=day*vec3(.17,.02,.0)*uNight*uNight; if(m==${MI.yellow})c+=day*vec3(.36,.15,.0)*uNight*uNight;
       if(uNight>.3){                                                              // lamps behind the paper, lit one window after another through dusk
         float at=.40+.24*vG.z, on=smoothstep(at,at+.07,uNight), fl=1.+.035*sin(uTime*2.3+vG.z*50.)*sin(uTime*3.7+vG.z*20.);
         if(m==${MI.paper}){ float t=vG.y; vec3 e=mix(vec3(1.02,.40,.085),vec3(1.32,.80,.30),smoothstep(-.05,.45,t+b*.22)*(1.-.55*smoothstep(.45,1.1,t))); e=mix(e,vec3(1.55,1.22,.72),smoothstep(.55,1.,1.-abs(t-.40)*2.1+b*.3)*.55); c=mix(c,e*(.80+.20*ao)*(1.+fine*.08)*fl,on); }
-        else { float w=clamp(vT.z,0.,1.)*smoothstep(.42,.60,uNight); c+=day*vec3(1.75,.82,.27)*w*fl; }
+        else { float w=clamp(vT.z,0.,1.)*smoothstep(.42,.60,uNight); if(m!=${MI.panel})c+=day*vec3(1.75,.82,.27)*w*fl; }
         if(uGlow>.5&&m==${MI.dark}){ float p=smoothstep(.52,.72,uNight); c=mix(c,vec3(.95,.42,.12)*(.55+.45*vnoise(vO.xy*1.7+vO.z)),p*.8); }
       }
       gl_FragColor=vec4(aerial(c,distance(vW,cameraPosition)),1.);

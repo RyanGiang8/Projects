@@ -22,9 +22,14 @@
 <meta name="twitter:image" content="https://ryangiang.com/og/og-photography-hall.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>/* mid-ride the last picture of the train stays up and melts into this page's own */@view-transition{navigation:auto}::view-transition-group(root){animation:none}::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-old(root){animation:melt .5s ease-in-out both;mix-blend-mode:normal;z-index:1}::view-transition-image-pair(root){isolation:auto}@keyframes melt{0%,45%{opacity:1}to{opacity:0}}</style>
+<script>/* the inside of the train is the first thing you see: fetch its pictures first */
+(()=>{let h=.51;try{const v=parseFloat(localStorage.getItem('pond-hour'));if(!isNaN(v))h=v;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{if(!mid)e.viewTransition?.skipTransition()});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
+h=h<.30?'day':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
 <link rel="modulepreload" href="/assets/pond/v2/gallery.min.js">
 <link rel="modulepreload" href="/assets/pond/v2/shared.min.js">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet">
+<link id="fonts" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{--ink:#1d4b57;--leaf:#2f7f6d;--mint:#d4efcb;--paper:rgba(255,255,255,.96);--on-sky:var(--ink);--display:'Shippori Mincho',Georgia,serif;--body:'Hanken Grotesk',system-ui,sans-serif;--low:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;padding:0}

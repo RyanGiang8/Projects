@@ -2,7 +2,7 @@
    It has a space of its own, laid out like the pond's (sun behind you, you look toward -z). Metres; the rails lie at y = 0 along x, the train travels toward -x and stops with its middle door at x = 0. */
 import { THREE, U, PAL, GLSL, uniforms, painted, rng, clamp, lerp, smooth, fbm, canvasTex, groundY } from '../kit.js';
 import { Geo, MI, mat4, rect, face, boards, shoji, lantern, shingles, backing, frame, pot, firewood } from './village.js';
-import * as F from './trees.js';
+import * as F from './trees.js'; import { overhead, verge, bank } from './trackside.js';
 export const FLOOR=1.08, EDGE=1.56, VIEW={x:-5.2,y:2.95,z:3.75,yaw:-1.06,pitch:-.01}, PEAK=-.80, BACK=42;   // BACK: how far behind the pond's viewer the platform stands   // the platform's height and edge; where you stand when you have turned round
 const TAU=Math.PI*2, SERIF="'Shippori Mincho',serif", INK='#1d4b57', LAKE=-1.5;
 
@@ -29,13 +29,30 @@ function lake(){ const m=new THREE.Mesh(new THREE.PlaneGeometry(420,170).rotateX
     #include <colorspace_fragment>
   }`})); m.position.set(70,LAKE,-86); m.name='lake'; m.renderOrder=4; return m }
 
+/* wooded islands out on the lake: the very strip that goes by the train's windows afterwards (../../ride/mid-*.webp), standing on the water with its double below it.
+   So what you see through the car as you step in is what the ride goes on with. u: metres along that strip, as it is measured there */
+const ISLE={D:40,K:40/2.6,u0:-2.0,u1:9.6,at:5.55,x:-4,top:.795,H:1.10,W:15,e:FLOOR+1.5-LAKE};
+function isles(){ const {D,K,u0,u1,at,x,top,H,W,e}=ISLE, P=[],T=[],I=[], z0=1.2, X=u=>(u-at)*K+x, row=(y,z,v)=>{for(const u of[u0,u1]){P.push(X(u),y,z);T.push(u/W,1-v/H)}}; row(LAKE+top*K,-D+z0,0);row(LAKE,-D+z0,top); const n=9,low=(H-top)*K; for(let i=1;i<=n;i++){const h=low*Math.pow(i/n,1.4);row(LAKE+.03,z0-D*e/(e+h),top+h/K)} for(let i=0;i<=n;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(T,2));g.setIndex(I); const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,uniforms:uniforms({map:{value:null}}),vertexShader:`varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader:GLSL+`uniform sampler2D map; varying vec2 vU; varying vec3 vW; void main(){ vec2 u=vU; float k=smoothstep(${(1-top/H).toFixed(4)},${(1-top/H-.02).toFixed(4)},u.y); u.x+=k*(vnoise(vec2(vW.x*.10,vW.z*.9+uTime*.5))-.5)*.0016; vec4 t=texture2D(map,u); if(t.a<.01)discard; float d=distance(vW,cameraPosition); gl_FragColor=vec4(mix(t.rgb,toned(uHaze),smoothstep(60.,300.,d)*.55),t.a);
+    #include <colorspace_fragment>
+  }`})); m.name='isles'; m.visible=false; m.frustumCulled=false; let was='';
+  /* name: the picture that goes with the hour */
+  m.userData.hour=async name=>{ if(name===was)return; was=name; try{ const im=new Image(); im.src='/assets/pond/ride/'+name+'.webp'; await im.decode(); if(name!==was)return; const t=new THREE.Texture(im); t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.wrapS=THREE.RepeatWrapping;t.needsUpdate=true; m.material.uniforms.map.value?.dispose(); m.material.uniforms.map.value=t; m.visible=true }catch(e){ was='' } }; return m }
+
+/* the far shore: woods seen from a long way off, one soft crown beside the next, right down to the water */
+function shoreline(q){ const n=q>.7?900:420, P=[],N=[],I=[], rows=5, R0=66, a0=-2.25, a1=1.75, r=rng(12), T=[]; for(let i=0;i<190;i++)T.push([lerp(a0,a1,(i+r()*.8)/190),r.range(.014,.034),r.range(5.5,9.5)*(.6+.8*fbm(i*.12,4)),r()<.16?1:0]);
+  const top=a=>{ let y=3.4; for(const[c,w,h,fir]of T){ const u=Math.abs(a-c)/(fir?w*.55:w); if(u<1)y=Math.max(y,h*(fir?1.35*Math.pow(1-u,.8):Math.pow(1-u*u,.42))) } return y };
+  for(let i=0;i<=n;i++){ const a=lerp(a0,a1,i/n), h=top(a)*(.70+.55*smooth(.55,1.15,a)), R=R0+5*Math.sin(a*2.3)+70*smooth(.55,1.15,a); for(let k=0;k<=rows;k++){ const v=k/rows, rr=R+v*5; P.push(Math.sin(a)*rr,LAKE+h*v,-Math.cos(a)*rr); const s=Math.sin(i*.9)*.5; N.push(-Math.sin(a)*(1-v)*.6+s*.5,.25+v*.75,Math.cos(a)*(1-v)*.6+.2) } if(i)for(let k=0;k<rows;k++){const c=i*(rows+1)+k,d=c-rows-1;I.push(d,c,d+1,c,c+1,d+1)} }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setIndex(I); const m=new THREE.Mesh(g,painted({hi:'#a6d68a',lit:'#83c586',mid:'#62b083',shade:'#3f8f7c',brush:.55,soft:.05,side:THREE.DoubleSide,receive:false})); m.name='far-shore'; m.renderOrder=3; return m }
+
 /* ---------- words on boards ---------- */
 const canvas=(w,h,K=200)=>{const c=document.createElement('canvas');c.width=w*K;c.height=h*K;const g=c.getContext('2d');g.scale(K,K);g.textAlign='center';g.textBaseline='middle';return[c,g]};
 function sheet(c,w,h){ return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.ShaderMaterial({uniforms:uniforms({map:{value:canvasTex(c,{anisotropy:8})}}),vertexShader:`varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,fragmentShader:GLSL+`uniform sampler2D map; varying vec2 vU; varying vec3 vW; void main(){ vec3 c=texture2D(map,vU).rgb; c*=.94+.12*fbm2(vU*vec2(9.,5.)); gl_FragColor=vec4(toned(c)+c*vec3(.75,.42,.16)*smoothstep(.42,.62,uNight),1.);
     #include <colorspace_fragment>
   }`})) }
 const fit=(g,t,w,z,wt=600)=>{ g.font=`${wt} ${z}px ${SERIF}`; const m=g.measureText(t).width; if(m>w)g.font=`${wt} ${z*w/m}px ${SERIF}` };
-function nameBoard(w,h,here,next){ const[c,g]=canvas(w,h); g.fillStyle='#fff6df';g.fillRect(0,0,w,h); g.fillStyle=INK; fit(g,here,w*.88,h*.36); g.fillText(here,w/2,h*.33); g.fillStyle='#efb33a';g.fillRect(0,h*.62,w,h*.085); g.fillStyle='#e8745a';g.fillRect(w/2-h*.055,h*.607,h*.11,h*.11); g.fillStyle=INK; g.font=`500 ${h*.15}px ${SERIF}`; g.textAlign='left'; g.fillText('← '+next,w*.06,h*.86); return sheet(c,w,h) }
+function nameBoard(w,h,here){ const[c,g]=canvas(w,h); g.fillStyle='#fff6df';g.fillRect(0,0,w,h); g.fillStyle=INK; fit(g,here,w*.86,h*.42); g.fillText(here,w/2,h*.41); g.fillStyle='#efb33a';g.fillRect(0,h*.76,w,h*.09); g.fillStyle='#e8745a';g.fillRect(w/2-h*.06,h*.745,h*.12,h*.12); return sheet(c,w,h) }
 function hangBoard(w,h,t){ const[c,g]=canvas(w,h); g.fillStyle='#2c4650';g.fillRect(0,0,w,h); g.strokeStyle='rgba(255,236,196,.55)';g.lineWidth=.014;g.strokeRect(.045,.045,w-.09,h-.09); g.fillStyle='#ffeec8'; fit(g,t,w*.80,h*.50); g.fillText(t,w/2,h*.53); return sheet(c,w,h) }
 
 /* ---------- the station itself: one mesh ---------- */
@@ -85,20 +102,18 @@ function line(q){ const hi=q>.7, g=new Geo(77), r=g.r, END=hi?150:120, at=(s,o,y
   for(const e of[-1,1]){ g.sweep(path(e*.74,-.045),rect(.075,.09,0),{mat:'steel',tone:-.8,cap:false}); g.sweep(path(e*.74,.004),rect(.062,.02,0),{mat:'steel',tone:1,cap:false}) }
   // out over the water the line stands on stone piers
   for(let s=34;s<END;s+=11){ const p=at(s,0,0),t=track(s); g.at(mat4(p[0],0,p[2],-t.a),()=>{ g.box(0,-2.2,0,1.3,3.4,3.0,{mat:'stone',bev:.12}); g.box(0,-.62,0,1.7,.3,3.5,{mat:'stone',bev:.06,tone:.4}) }) } for(const e of[-1,1]){ g.sweep(path(e*1.72,-.50,31,END,3),rect(.16,.62,.02),{mat:'steel',tone:-.7,cap:false}); g.sweep(path(e*1.72,.42,31,END,3),rect(.06,.06,0),{mat:'mask',cap:false}); for(let s=31;s<END;s+=2.2){const p=at(s,e*1.72,0);g.post(p[0],p[2],-.2,.42,.05,{mat:'mask',bev:0,lean:[0,0]})} }
-  // poles and wires
-  const top=[]; for(const s of[-9.5,7.5,24.5,40,56,74,94,116]){ if(s>END)break; const p=at(s,-2.35,0),t=track(s),i=at(s,.1,4.75); top.push(at(s,0,4.62)); g.pole([p[0],s>30?-1.2:-.3,p[2]],[p[0]+.03,5.7,p[2]],.10,{seg:hi?9:6,mat:'wood',tone:-.2}); g.beam([p[0],4.95,p[2]],[i[0],4.95,i[2]],.08,.08,{mat:'wood',bev:0}); g.beam([p[0],4.25,p[2]],at(s,-1.0,4.92),.05,.05,{mat:'wood',bev:0}); g.beam(at(s,-2.9,5.45),at(s,-1.8,5.45),.07,.07,{mat:'wood',bev:0}); for(const o of[-2.8,-1.9])g.box(...at(s,o,5.55),.07,.12,.07,{mat:'plaster',bev:.02}); g.box(...at(s,0,4.80),.06,.24,.06,{mat:'plaster',bev:.01}) }
-  for(let i=1;i<top.length;i++){ const sag=(a,b,d,n=6)=>Array.from({length:n+1},(_,k)=>{const f=k/n;return[lerp(a[0],b[0],f),lerp(a[1],b[1],f)-d*4*f*(1-f),lerp(a[2],b[2],f)]}); g.sweep(sag(top[i-1],top[i],.10),rect(.022,.022,0),{mat:'mask',cap:false}); g.sweep(sag([top[i-1][0],5.6,top[i-1][2]-1.9],[top[i][0],5.6,top[i][2]-1.9],.45),rect(.02,.02,0),{mat:'mask',cap:false}) }
-  g.sweep([[top[0][0],4.62,0],[-28,4.55,0]],rect(.022,.022,0),{mat:'mask',cap:false});
+  // the wires over the line, on masts along the lake side
+  overhead(g,at,[-9.5,8.5,24.5,40,56,74,94,116].filter(s=>s<END),{hi,foot:s=>s>30?-1.2:-.3,ends:[-27,END],birds:[[1.4,-1.75,.5],[1.75,-1.75,2.6],[2.6,-1.75,.2],[-3.2,-3.15,.4],[13.4,-3.15,2.9],[13.8,-3.15,.3],[14.6,-3.15,.5]]});
   // a signal, and a low fence on the lake side
   g.at(mat4(13.6,-.15,-2.75),()=>{ g.pole([0,0,0],[0,3.5,0],.06,{seg:8,mat:'steel',tone:-.4}); g.box(-.06,3.35,0,.22,.98,.42,{mat:'mask',bev:.06}); for(const[y,m]of[[3.65,'verm'],[3.35,'yellow'],[3.05,'yellow']])g.at(mat4(-.17,y,0,0,0,Math.PI/2),()=>{g.lathe(0,0,0,[[0,.03],[.09,.02],[.10,0]],10,{mat:m,tone:.8});g.lathe(0,0,0,[[.125,0],[.13,.10],[.115,.10]],10,{mat:'mask'})}); g.box(0,2.35,0,.05,.34,.60,{mat:'yellow',bev:.01}); g.box(0,.12,0,.4,.3,.4,{mat:'stone',bev:.04}) });
   for(let x=-7;x<24;x+=1.7)g.post(x,-3.05,-.4,.72,.10,{jit:2}); for(const y of[.25,.62])for(let x=-7;x<23;x+=3.4)g.beam([x-.1,y+r.range(-.02,.02),-3.05],[x+3.5,y+r.range(-.02,.02),-3.05],.05,.10,{tone:.2});
   return g.finish({name:'line',cell:.22,reach:4,ao:.8,ground:-.5,map:hi?2048:1024}) }
 
 /* ---------- everything together. far: the pond scene's distant country, lent and turned to stand beyond the lake ---------- */
-export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([document.fonts.load(`600 60px ${SERIF}`,"Ryan's"),document.fonts.load(`500 60px ${SERIF}`,'Photography')]); const G=new THREE.Group(), r=rng(31), hi=q>.7, lo=Math.min(q,.6);
-  G.add(ground(q),lake()); await nap(); G.add(building(q)); await nap(); G.add(line(q)); await nap();
-  if(far){ far.position.set(12,-6.4,14); far.rotation.y=PEAK; G.add(far) }
-  { const a=nameBoard(2.2,.76,"Ryan's Portfolio",'Photography'); a.position.set(-2.9,FLOOR+1.55,7.315); a.rotation.y=Math.PI; G.add(a); const h=new Geo(5); for(const e of[-1,1])h.beam([HX[0]-1.42,FLOOR+3.0,EDGE+1.62+e*.62],[HX[0]-1.42,FLOOR+2.66,EDGE+1.62+e*.62],.02,.02,{mat:'dark',bev:0}); h.box(HX[0]-1.42,FLOOR+2.45,EDGE+1.62,.05,.46,1.62,{mat:'wood',bev:.015}); G.add(h.finish({name:'hang',map:256,cell:.1})); for(const e of[-1,1]){ const b=hangBoard(1.54,.38,'Photography'); b.position.set(HX[0]-1.42+e*.029,FLOOR+2.45,EDGE+1.62); b.rotation.y=e*Math.PI/2; G.add(b) } }
+export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([document.fonts.load(`600 60px ${SERIF}`,'Train Station')]); const G=new THREE.Group(), r=rng(31), hi=q>.7, lo=Math.min(q,.6);
+  const isle=isles(); G.add(ground(q),lake(),isle); await nap(); G.add(building(q)); await nap(); G.add(line(q)); await nap();
+  if(far){ far.position.set(12,-6.4,14); far.rotation.y=PEAK; far.children[0].visible=false; G.add(far,shoreline(q)) }   // its open hills would hang over the lake; woods run along the shore instead
+  { const a=nameBoard(2.2,.76,'Train Station'); a.position.set(-2.9,FLOOR+1.55,7.315); a.rotation.y=Math.PI; G.add(a); const h=new Geo(5); for(const e of[-1,1])h.beam([HX[0]-1.42,FLOOR+3.0,EDGE+1.62+e*.62],[HX[0]-1.42,FLOOR+2.66,EDGE+1.62+e*.62],.02,.02,{mat:'dark',bev:0}); h.box(HX[0]-1.42,FLOOR+2.45,EDGE+1.62,.05,.46,1.62,{mat:'wood',bev:.015}); G.add(h.finish({name:'hang',map:256,cell:.1})); for(const e of[-1,1]){ const b=hangBoard(1.54,.38,'Train Station'); b.position.set(HX[0]-1.42+e*.029,FLOOR+2.45,EDGE+1.62); b.rotation.y=e*Math.PI/2; G.add(b) } }
   const put=(o,x,z,s=1,ry=r()*TAU,y=land(x,z)-.12)=>{ o.position.set(x,y,z); o.scale.setScalar(s); o.rotation.y=ry; G.add(o); return o };
   // ivy: small bushes growing along the edge of the canopy, over the roof and up the posts
   const grow=(x,y,z,k,sx=1,sy=1,kind='green')=>{ const o=F.bush(1+(r()*4|0),kind,lo); o.position.set(x,y,z); o.rotation.y=r()*TAU; o.scale.set(k*sx,k*sy,k*sx); G.add(o) }; const yc=FLOOR+2.98, zc=EDGE+.62, up=z=>yc+(z-zc)*.262;
@@ -107,7 +122,10 @@ export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([do
   // where the line leaves: a lane of cherry trees close beside it
   for(const[x,z,k,ry]of[[-12.4,5.9,.80,1.2],[-16.6,4.9,.92,3.4],[-20.6,6.2,.95,.2],[-24.4,4.7,.92,5],[-28.6,5.6,1,2.2],[-18.2,8.8,1,4.2],[-14.0,9.6,.95,.9],[-23.6,9.6,1,2.8],[-28.4,.6,.95,1.6],[-15.5,-5.2,.85,2.4],[-22.5,-5.0,.95,4.4]])put(F.sakura(Math.abs(z)<7&&x>-26&&z>0?q:lo),x,z,k,ry); for(const[x,z,k,s]of[[-11.2,3.6,'azalea',.9],[-13.6,3.3,'green',.9],[-15.4,3.6,'azalea',1],[-18.4,3.3,'green',1],[-20.4,3.7,'azalea',.9],[-22.6,3.3,'green',1.1],[-26.4,3.2,'azalea',1.1],[-27.8,-1.8,'green',1.4],[-28.2,2.4,'green',1.3]])put(F.bush(1+(Math.abs(x*7)|0)%4,k,lo),x,z,s); await nap();
   // planting
-  for(const[x,z,k,s]of[[-9.8,2.6,'green',.8],[-10.6,5.6,'azalea',.9],[-7.4,9.3,'azalea',.9],[-4.8,9.6,'green',.95],[-2.2,9.2,'azalea',.8],[.6,9.5,'green',1],[2.9,9.3,'azalea',.85],[13.3,9.2,'green',1.1],[15.6,9.4,'azalea',1],[18.6,6.6,'green',1.1],[19,3.4,'azalea',.9],[21.5,2.9,'green',.9],[24.5,3.2,'azalea',1],[-11.6,-3.6,'green',1],[-9,-4.0,'azalea',.8],[2,-4.3,'azalea',.62],[8.5,-4.4,'green',.6],[18.5,-4.2,'azalea',.7],[24,-3.8,'green',.8],[-13.4,3.9,'green',1.2],[-11.6,-4.6,'azalea',1.1]])put(F.bush(1+(Math.abs(x*7)|0)%4,k,x>-6&&x<4&&z>0?q:lo),x,z,s); await nap();
+  for(const[x,z,k,s]of[[-9.8,2.6,'green',.8],[-10.6,5.6,'azalea',.9],[-7.4,9.3,'azalea',.9],[-4.8,9.6,'green',.95],[-2.2,9.2,'azalea',.8],[.6,9.5,'green',1],[2.9,9.3,'azalea',.85],[13.3,9.2,'green',1.1],[15.6,9.4,'azalea',1],[18.6,6.6,'green',1.1],[19,3.4,'azalea',.9],[21.5,2.9,'green',.9],[24.5,3.2,'azalea',1],[-13.4,3.9,'green',1.2],[-11.6,-4.6,'azalea',1.1]])put(F.bush(1+(Math.abs(x*7)|0)%4,k,x>-6&&x<4&&z>0?q:lo),x,z,s); await nap();
+  // the lake side: a flower bank along the fence, a tree at either hand, a gate standing in the water
+  G.add(await bank({q,land,nap,hedge:[-12.5,26],open:4.4,z:-3.75,trees:[['sak',-7.2,-6.0,.78,1.1],['round',-10.6,-6.4,.8,2],['sak',9.6,-6.3,.62,3.3],['round',27.5,-6.2,.8,.4]],things:[['lantern',-3.3,-4.35,1.05,.3],['torii',4.6,-17,2.1,-.18,LAKE-.35]]}));
+  G.add(verge({n:q>.7?1500:620,x0:-13,x1:26,band:[-1.95,-4.6],y:land,seed:5}),verge({n:q>.7?420:180,x0:-13,x1:26,band:[1.35,1.62],y:()=>-.2,seed:9,tall:.8})); await nap();
   put(F.sakura(q),17.2,10.2,.92,.4); put(F.roundTree(1,lo),12.2,12.6,1.0); put(F.roundTree(2,lo),21.6,8.6,.95); put(F.roundTree(3,lo),4.8,12.6,1.05); put(F.sakura(lo),-8.2,16.2,.85,2); put(F.roundTree(4,lo),27.5,6.6,1.05); put(F.roundTree(1,lo),33,9.4,1.2); put(F.roundTree(3,lo),-20,-9.6,1.0); await nap();
   for(let i=-8;i<=8;i++){ const h=toHere({x:i*2.3+Math.sin(i*2.7)*.6,z:24.6+Math.sin(i*1.7)*.7,y:0,yaw:0}); put(F.bush(1+(i+8)%4,i%3?'green':'azalea',lo),h.x,h.z,.8+.25*Math.sin(i*3.1)**2) } await nap();
   for(let i=0;i<22;i++){ const s=i%2?1:-1, a=17+(i>>1)*4.1+r()*1.5, h=toHere({x:s*a,z:26.2+r()*3+(i%4>1?3:0),y:0,yaw:0}); if(Math.abs(h.z)>6)put(i%5===3?F.cedar(1+i%3,lo):F.roundTree(1+i%4,lo),h.x,h.z,r.range(1,1.4)) } await nap();   // a wood along the seam between the two countries
@@ -116,4 +134,4 @@ export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([do
   /* the lamps, for the night */
   const amber=[1.75,.78,.24], L=[[HX[0]-1.0,FLOOR+2.2,EDGE+1.04,3.0,1.1],[HX[0]+1.26,FLOOR+2.2,EDGE+1.04,3.0,1.0],[HX[1]-.14,FLOOR+2.2,EDGE+1.04,3.0,1.0],[(HX[0]+HX[1])/2,FLOOR+1.5,HZ[0]-.5,3.4,1.1],[HX[0]-.5,FLOOR+1.5,6.1,2.6,.8]], pos=U.lamp.value.map((_,i)=>L[i]?new THREE.Vector4(L[i][0],L[i][1],L[i][2],1/(L[i][3]**2)):new THREE.Vector4(0,-99,0,1)), colour=U.lamp.value.map(()=>new THREE.Vector3());
   let k0,k1,k2; const on=()=>{ k0=U.lamp.value;k1=U.lampC.value;k2=U.shadeOn.value; const v=smooth(.36,.52,U.night.value); colour.forEach((c,i)=>L[i]&&c.set(...amber).multiplyScalar(L[i][4]*v)); U.lamp.value=pos;U.lampC.value=colour;U.shadeOn.value=0 }, off=()=>{ U.lamp.value=k0;U.lampC.value=k1;U.shadeOn.value=k2 };
-  return {o:G,on,off} }
+  return {o:G,on,off,hour:isle.userData.hour} }

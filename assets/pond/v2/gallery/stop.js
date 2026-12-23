@@ -1,12 +1,24 @@
 /* The gallery's own stop: the line in front of the platform and the yellow train that takes you home (parts/train.js). */
-import { THREE, SUN } from '../kit.js'; import { Geo, rect } from '../parts/village.js'; import { createTrain, CAR, IN2, stepIn } from '../parts/train.js';
+import { THREE, SUN } from '../kit.js'; import { Geo, rect } from '../parts/village.js'; import { overhead, bank, verge, shelter } from '../parts/trackside.js'; import { bush } from '../parts/trees.js'; import { createTrain, CAR, IN, WALK, stepIn } from '../parts/train.js';
 export const GAPZ=.20; const PI=Math.PI;
 export function createStop({q,PLAT}){ const G=new THREE.Group(), hi=q>.7, z0=PLAT.z+GAPZ+CAR.Z, X=hi?70:46, g=new Geo(41), y=CAR.RAIL; G.name='stop';
   g.sweep([[-X,y-.16,0],[0,y-.16,0],[X,y-.16,0]],{pts:[[-1.5,-.3],[-1.25,.05],[1.25,.05],[1.5,-.3]]},{mat:'plaster',tone:.2,cap:false}); for(let x=-X;x<X;x+=.75)g.box(x,y-.095,0,.26,.12,2.3,{mat:'plaster',tone:-.6,bev:hi?.015:0});
   for(const e of[-1,1]){ g.sweep([[-X,y-.045,e*.74],[0,y-.045,e*.74],[X,y-.045,e*.74]],rect(.075,.09,0),{mat:'steel',tone:-.6,cap:false}); g.sweep([[-X,y+.004,e*.74],[0,y+.004,e*.74],[X,y+.004,e*.74]],rect(.062,.02,0),{mat:'steel',tone:1,cap:false}) }
   const line=g.finish({name:'line',cell:.3,reach:3,ao:.6,ground:-9,map:512}); line.position.z=z0; G.add(line); let train=null;
   const call=()=>{ if(!train){ train=createTrain(q,{name:"Ryan's Portfolio"}); train.o.rotation.y=PI; train.o.position.z=z0; { const sun=SUN.clone(); sun.x*=-1; sun.z*=-1; train.o.traverse(o=>{ const m=o.material; if(m?.uniforms?.uSun){ m.userData.sun=sun; m.uniforms.uSun={value:sun} } }) } /* it stands with its back to the sun here, so it brings its own */ train.o.visible=false; G.add(train.o) } return train };
+  /* across the line: a planted bank, a small timber halt grown over with ivy, and the wires the train runs under. It has the train's own directions (you stand on +z), so it is turned round as a whole.
+     Only seen from the platform, so it is built once the hall is ready, a little at a time */
+  let built=null, A_=null; const across=(nap)=>built=built||(async()=>{ const A=new THREE.Group(), gy=-.24, land=()=>gy, h=new Geo(77); A.name='across'; A.rotation.y=PI; A.position.set(0,y,z0); A.visible=false;
+    overhead(h,(s,o,v)=>[s,v,o],hi?[-38,-20.5,-6.2,8.6,24,41]:[-20.5,-6.2,8.6,24],{hi,foot:()=>gy-.05,birds:[[1.2,-1.75,.5],[1.55,-1.75,-.3],[3.4,-3.15,.2],[-9.5,-1.75,2.8],[-9.9,-1.75,.4]],ends:hi?[-64,66]:[-42,46]}); await nap();
+    for(let i=0;i<9;i++)h.box(9.1-2.9+i*.725,gy+.34,-4.75,.70,.10,2.9,{mat:'deck',jit:2,bev:.012}); for(const zz of[-3.42,-6.05])h.beam([6.0,gy+.22,zz],[12.4,gy+.22,zz],.16,.20,{mat:'wood'}); for(let i=0;i<4;i++)h.box(6.3+i*1.95,gy+.06,-3.46,.26,.30,.26,{mat:'stone',bev:.04}); h.at(new THREE.Matrix4().setPosition(9.2,gy+.39,-3.75),()=>shelter(h,{w:4.8,d:1.9,q})); await nap();
+    for(let x=-30;x<34;x+=2.1){ if(x>4.6&&x<13)continue; h.post(x,-2.75,gy-.1,.92,.10,{jit:1.4}); } for(const[a,b]of[[-30,4.4],[13.8,34]])for(const v of[.40,.74])h.beam([a,gy+v,-2.75],[b,gy+v,-2.75],.05,.09,{});
+    const m=h.finish({name:'halt',cell:.24,reach:2.6,ao:.7,ground:gy,map:hi?1024:512}); A.add(m); await nap();
+    A.add(await bank({q,land,nap,hedge:hi?[-30,5.2]:[-17,5.2],open:4.6,z:-4.3,plants:[['green',14.4,-4.6,1.1],['azalea',16.2,-4.2,.95],['green',18.2,-4.8,1.15],['azalea',20.4,-4.4,1.1],['green',22.6,-4.9,1.2],['azalea',11.9,-7.6,1.2],['green',7.0,-7.7,1.25],['green',9.6,-7.9,1.3],['azalea',-5.6,-13.5,1.2],['green',-7.2,-14.4,1.4],['azalea',2.9,-19,1.1],['green',4.0,-20,1.3],['azalea',9.6,-19,1.2],['green',-10.5,-18,1.6],['azalea',-3.4,-21.5,1.1],['azalea',5.0,-10.8,.75]],
+      trees:[['sak',-9.4,-7.6,.86,1.1],['round',-14.5,-8.8,.95,2],['cedar',-18.5,-12,1.0,0],['sak',17.6,-8.4,.90,3.3],['round',13.6,-10.5,1.0,.4],['cedar',22.5,-11.5,1.05,1],['cedar',11.0,-13.5,.95,2],['round',-22.5,-8.0,1,1]],things:[['lantern',-4.3,-4.0,1.1,.3],['torii',6.2,-24,2.0,-.22,gy-.1]]}));
+    for(const[x,y1,z,k,c]of[[6.6,2.92,-3.6,.36,'green'],[7.3,2.98,-3.4,.30,'azalea'],[8.0,2.96,-3.5,.34,'green'],[9.6,3.0,-3.4,.30,'green'],[10.4,2.95,-3.5,.38,'green'],[11.4,2.95,-3.5,.34,'azalea'],[11.9,2.7,-3.4,.40,'green'],[7.0,2.86,-4.6,.42,'green'],[11.0,2.86,-4.7,.46,'green'],[6.55,2.2,-3.7,.24,'green'],[6.55,1.6,-3.7,.20,'green'],[11.75,2.0,-3.7,.24,'azalea']]){ const o=bush(1+(x*7|0)%4,c,Math.min(q,.6)); o.position.set(x,gy+y1,z); o.scale.set(k*1.3,k*.8,k*1.2); o.rotation.y=x*5; A.add(o) } await nap();
+    A.add(verge({n:hi?1300:480,x0:hi?-30:-16,x1:hi?32:20,band:[-1.7,-4.4],y:land,seed:6,gap:x=>x>5.9&&x<12.5?1:0})); await nap(); A.updateMatrixWorld(true);
+    { const sun=SUN.clone(); sun.x*=-1; sun.z*=-1; const s=m.material; if(s?.uniforms?.uSun)s.uniforms.uSun={value:sun} } G.add(A); A_=A; return A })();
   /* the train's own space and the hall's. p: a place to stand and look */
   const inTrain=p=>({x:-p.x,y:p.y,z:z0-p.z,yaw:p.yaw-PI,pitch:p.pitch}), inHall=p=>({x:-p.x,y:p.y,z:z0-p.z,yaw:p.yaw+PI,pitch:p.pitch});
-  return { o:G, z0, call, inTrain, inHall, get train(){return train} } }
-export { CAR, IN2, stepIn };
+  return { o:G, z0, call, across, inTrain, inHall, get train(){return train}, get scenery(){return A_} } }
+export { CAR, IN, WALK, stepIn };
