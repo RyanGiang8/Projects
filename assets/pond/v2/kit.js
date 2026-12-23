@@ -17,7 +17,9 @@ export const PAL = {                                                   // light,
 export const rng = seed => { let s=(seed*2654435761)>>>0||1; const f=()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}; f.range=(a,b)=>a+(b-a)*f(); f.pick=a=>a[(f()*a.length)|0]; return f };
 export const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, smooth=(a,b,v)=>{v=clamp((v-a)/(b-a));return v*v*(3-2*v)};
 const h2=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
-export const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let f=x-i,g=y-j;f=f*f*(3-2*f);g=g*g*(3-2*g);return lerp(lerp(h2(i,j),h2(i+1,j),f),lerp(h2(i,j+1),h2(i+1,j+1),f),g)};
+// remembers the four corners of the squares it was last asked about: same answers, a quarter of the time
+const NK=new Float64Array(4096).fill(NaN), NV=new Float64Array(16384);
+export const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),k=i*67108864+j,s=(i*73^j*179)&4095,o=s*4;let f=x-i,g=y-j;f=f*f*(3-2*f);g=g*g*(3-2*g);if(NK[s]!==k){NK[s]=k;NV[o]=h2(i,j);NV[o+1]=h2(i+1,j);NV[o+2]=h2(i,j+1);NV[o+3]=h2(i+1,j+1)}const a=NV[o],c=NV[o+2],p=a+(NV[o+1]-a)*f;return p+(c+(NV[o+3]-c)*f-p)*g};
 export const fbm=(x,y)=>noise(x,y)*.55+noise(x*2.1+3,y*2.1+7)*.3+noise(x*4.3+11,y*4.3+5)*.15;
 
 // signed distance-ish to the shoreline: < 0 is water. A pond (about x -9..9, z -6..9.5) that narrows under the

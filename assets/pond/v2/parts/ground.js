@@ -1,5 +1,5 @@
 // Everything low to the ground: terrain, path, grass, rocks, flowers, lilies, fence.
-import { THREE, PAL, U, GLSL, uniforms, rng, clamp, lerp, smooth, noise, fbm, groundY, shore, painted, merge, tinted } from '../kit.js';
+import { given } from './ahead.js'; import { THREE, PAL, U, GLSL, uniforms, rng, clamp, lerp, smooth, noise, fbm, groundY, shore, painted, merge, tinted } from '../kit.js';
 
 const col = c => new THREE.Color(c), TAU = Math.PI*2;
 // ---------------------------------------------------------------- path
@@ -50,7 +50,7 @@ let LAYOUT; export function layout(){ if(LAYOUT)return LAYOUT; const S=shoreline
 
 // ---------------------------------------------------------------- baked field: R shore distance, G path distance, B rock/contact shadow
 const FW=480,FH=440,FX=-48,FZ=-64,CX=96/FW,CZ=88/FH; let FIELD;
-function field(){ if(FIELD)return FIELD; const sh=new Float32Array(FW*FH),pa=new Float32Array(FW*FH).fill(9),oc=new Float32Array(FW*FH),bl=new Float32Array(FW*FH);
+export function fieldData(){ const sh=new Float32Array(FW*FH),pa=new Float32Array(FW*FH).fill(9),oc=new Float32Array(FW*FH),bl=new Float32Array(FW*FH);
   // the exact shoreline is only needed near it; far cells use a coarse grid
   const cs=8,cw=FW/cs+1,chh=FH/cs+1,co=new Float32Array(cw*chh); for(let j=0;j<chh;j++)for(let i=0;i<cw;i++)co[j*cw+i]=shore(FX+(i*cs+.5)*CX,FZ+(j*cs+.5)*CZ);
   for(let j=0;j<FH;j++)for(let i=0;i<FW;i++){const u=i/cs,v=j/cs,a=u|0,b=v|0,f=u-a,g=v-b,k=b*cw+a;let s=lerp(lerp(co[k],co[k+1],f),lerp(co[k+cw],co[k+cw+1],f),g); if(Math.abs(s)<2.2)s=shore(FX+(i+.5)*CX,FZ+(j+.5)*CZ); sh[j*FW+i]=s}
@@ -60,6 +60,8 @@ function field(){ if(FIELD)return FIELD; const sh=new Float32Array(FW*FH),pa=new
     splat(o.x,o.z,o.w*.85,(k,dx,dz)=>{const d=Math.hypot(dx,dz)/(o.w*.55);bl[k]=Math.max(bl[k],1-smooth(.75,1.15,d))});
     for(let t=0;t<=1;t+=.34)splat(o.x+.5*t*len,o.z-.3*t*len,o.w*.95+.25,(k,dx,dz)=>{const d=Math.hypot(dx,dz)/(o.w*.56*(1-.25*t)+.08);oc[k]=Math.max(oc[k],1-smooth(.8,1.3,d))}) }
   const a=new Uint16Array(FW*FH*4),H=THREE.DataUtils.toHalfFloat; for(let i=0;i<FW*FH;i++){a[i*4]=H(sh[i]);a[i*4+1]=H(pa[i]);a[i*4+2]=H(oc[i]);a[i*4+3]=15360}
+  return {a,sh,pa,bl} }
+function field(){ if(FIELD)return FIELD; const {a,sh,pa,bl}=given('field',fieldData);
   const t=new THREE.DataTexture(a,FW,FH,THREE.RGBAFormat,THREE.HalfFloatType);t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;
   const get=A=>(x,z)=>{const i=clamp((x-FX)/CX|0,0,FW-1),j=clamp((z-FZ)/CZ|0,0,FH-1);return A[j*FW+i]};
   return FIELD={tex:t,shore:get(sh),path:get(pa),rock:get(bl)} }

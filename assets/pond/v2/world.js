@@ -1,9 +1,9 @@
 /* The pond scene, v2: a real 3D world behind the page (three.js, no build step).
    Parts are modelled in ./parts; shared colours, terrain and light live in ./kit.js. */
 import { THREE, U, SUN, PAL, GLSL, uniforms, patches, rng, clamp, lerp, smooth, shore, groundY, streamX } from './kit.js';
-import * as distance from './parts/distance.js'; import * as trees_ from './parts/trees.js'; import * as ground from './parts/ground.js'; import * as village from './parts/village.js';
+import * as distance from './parts/distance.js'; import { ask, due, settled, thanks } from './parts/ahead.js'; import * as trees_ from './parts/trees.js'; import * as ground from './parts/ground.js'; import * as village from './parts/village.js';
 import { night as nightfall, moonlight } from './parts/night.js';
-import { createShip } from './parts/ship.js'; import { createTrain, CAR, IN, WALK, stepIn } from './parts/train.js'; import { createStation, toHere, toPond as fromYard, onTrack, VIEW, FLOOR } from './parts/station.js'; import { createSchool } from './parts/pond-koi.js'; import { createCreatures } from './parts/creatures.js';
+import { createShip } from './parts/ship.js'; import { trainSoon, CAR, IN, WALK, stepIn } from './parts/train.js'; import { createStation, toHere, toPond as fromYard, onTrack, VIEW, FLOOR } from './parts/station.js'; import { createSchool } from './parts/pond-koi.js'; import { createCreatures } from './parts/creatures.js';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, root = document.documentElement, TAU = Math.PI*2;
 const rnd = (a,b) => a+(b-a)*Math.random(), cv = document.getElementById('scene'), nap = () => new Promise(r=>setTimeout(r));
 const Q = new URLSearchParams(location.search);
@@ -11,6 +11,7 @@ const Q = new URLSearchParams(location.search);
 /* ---------- clouds the words sit on ---------- */
 const hosts=[...document.querySelectorAll('.on-cloud')]; let distanceMod=null;
 hosts.forEach(h=>{const s=document.createElement('span');s.className='puff';s.setAttribute('aria-hidden','true');h.prepend(s)});
+const panelOf=(h,i)=>{ const small=innerWidth<700; return [h.offsetWidth,h.offsetHeight,small?40:92,i+3,Math.min(devicePixelRatio||1,small?1.5:1.25)] }, askClouds=()=>hosts.forEach((h,i)=>{ const a=panelOf(h,i); ask(asked[i]=distanceMod.panelName(...a),'panelData',...a) }), asked=[];
 function paintClouds(only){ if(!distanceMod) return; const small=innerWidth<700, pad=small?40:92, d=Math.min(devicePixelRatio||1,small?1.5:1.25);
   hosts.forEach((h,i)=>{ if(only&&only!==h) return; const w=h.offsetWidth,hh=h.offsetHeight,key=w+'x'+hh,s=h.firstElementChild; if(s.dataset.k===key) return;
     s.dataset.k=key; const c=distanceMod.cloudPanel(w,hh,pad,i+3,d); c.style.cssText='display:block;width:100%;height:100%'; s.replaceChildren(c); s.style.cssText=`left:${-pad}px;top:${-pad}px;width:${w+pad*2}px;height:${hh+pad*2}px` }) }
@@ -27,16 +28,15 @@ const WIDE={x:0,y:3.3,z:16,yaw:0,pitch:-.035}, PHONE={x:1.0,y:4.7,z:17.4,yaw:-.0
 
 async function start(){ if(window.__ride){ if(window.__ride.arriving)await window.__ride.seated(); await window.__ride.fonts() }
   const M={distance,trees:trees_,ground,village}; load(12); const koiImg=tex('/assets/pond/koi.webp'); koiImg.catch(()=>{}); await document.fonts.ready; load(16);
-  distanceMod=M.distance; for(const h of hosts){paintClouds(h);await nap();moonlight(h.firstElementChild.firstElementChild);await nap()}
+  distanceMod=M.distance; askClouds();
 
   /* ---------- the world ---------- */
   const near=new THREE.Group(), trees=[], shadows=[]; scene.add(near);
-  const sky=M.distance.skyDome(q); sky.renderOrder=20; scene.add(sky); const far=M.distance.distance(q); scene.add(far); for(const i of[0,1,2])far.children[i]?.layers.set(NOREFLECT); /* hills the pond never shows: not worth drawing twice */ await nap();
   const put=(o,x,z,{s=1,ry=0,mir=false,dy=-.08,y=null,refl=true}={})=>{ o.position.set(x,y??groundY(x,z)+dy,z); o.rotation.y=ry; o.scale.set(mir?-s:s,s,s); near.add(o); o.updateMatrixWorld(true);
     for(const b of o.userData.shadow||[]){const v=new THREE.Vector3(b.x,b.y,b.z).applyMatrix4(o.matrixWorld);shadows.push([v.x,v.y,v.z,b.r*s,b.density??.8])} if(!refl)o.traverse(c=>c.layers.set(NOREFLECT)); return o };
   const G=M.ground, V=M.village, F=M.trees;
-  load(26); near.add(patches(G.terrain(q),16,.1)); await nap(); for(const k of['grass','flowers']){const o=k==='flowers'?patches(G[k](q)):G[k](q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o);await nap()} near.add(patches(G.rocks(q),14,.1)); const li=G.lilies(q); near.add(li); {const o=G.fence(q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o)} await nap();
-  load(36); put(V.bridge(q),0,-8,{y:0}); const hut=put(V.cottage(0,q),small?9.3:13.5,small?-15.4:-16,{ry:-.42}), farm=put(V.cottage(1,q),20.5,-25,{ry:-.5}); put(V.cottage(2,q),25,-14,{ry:-.7,refl:false}); const stone=put(V.stoneLantern(q),-6.9,-3.4,{ry:.3}); put(V.torii(q),-15,-31,{ry:.35,s:1.15,refl:false}); const pagoda=put(V.pagoda(q),27,-52,{s:.95,refl:false}); await nap();
+  /* houses and trees first: the ground, the far country and the clouds under the words are being worked out meanwhile (parts/ahead.js) */
+  load(36); put(V.bridge(q),0,-8,{y:0}); const hut=put(V.cottage(0,q),small?9.3:13.5,small?-15.4:-16,{ry:-.42}), farm=put(V.cottage(1,q),20.5,-25,{ry:-.5}); put(V.cottage(2,q),25,-14,{ry:-.7,refl:false}); const stone=put(V.stoneLantern(q),-6.9,-3.4,{ry:.3}); put(V.torii(q),-15,-31,{ry:.35,s:1.15,refl:false}); const pagoda=put(V.pagoda(q),27,-52,{s:.95,refl:false}); await due('atlas'); await nap();
   // the trees that frame the view and part as you walk in
   const frame=(o,x,z,side)=>{trees.push({o,x,z,side,k:1});return put(o,x,z,{mir:side>0,refl:false})}; const fx=small?10.2:11.2;
   load(44); frame(F.frameTree(1,q),small?-9.1:-fx,small?8.4:7.6,-1); await nap(); frame(F.frameTree(2,q),fx+(small?1.3:.4),small?7.6:6.6,1); await nap();
@@ -48,6 +48,11 @@ async function start(){ if(window.__ride){ if(window.__ride.arriving)await windo
   [[-10.4,1.8,'azalea'],[-11.8,-.4,'green'],[-8.2,-11.2,'green'],[-6.6,-13.4,'azalea'],[8.7,-9.6,'azalea'],[9.8,-12,'green'],[17.6,-13,'green'],[18.6,-15.2,'azalea'],[9.4,-17.6,'green'],[11.4,1.5,'green'],[12.6,3.2,'azalea'],[-13.2,4.4,'green'],[-12,7,'azalea'],[14.2,6.4,'green'],[-15.5,-7,'green'],[-20,-7,'azalea'],[22,-20,'green'],[16,-28,'green'],[-12,-20,'green'],[5.6,-15,'green'],[-6.5,-22,'green'],[7,-24,'azalea'],[-24,-14,'green'],[24,-7,'green']]
     .forEach(([x,z,k],i)=>{ const o={s:r.range(.85,1.2),ry:r()*TAU}; if(small&&z<-11&&z>-19&&x>5&&x<11)return; put(F.bush(1+i%4,k,q),x,z,o) });   // on phones the house stands where those few grow
   put(F.bamboo(1,q),20.2,-12.4,{refl:false}); put(F.bamboo(2,q),21.8,-11,{s:.9,ry:1,refl:false}); await nap();
+
+  await due('field');
+  near.add(patches(G.terrain(q),16,.1)); await nap(); for(const k of['grass','flowers']){const o=k==='flowers'?patches(G[k](q)):G[k](q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o);await nap()} near.add(patches(G.rocks(q),14,.1)); const li=G.lilies(q); near.add(li); {const o=G.fence(q);o.traverse(c=>c.layers.set(NOREFLECT));near.add(o)} await nap();
+  await due('peak','peak2','land','ranges','grove',...[0,1,2,3,4,5,6].map(i=>'cloud'+i)); const sky=M.distance.skyDome(q); sky.renderOrder=20; scene.add(sky); const far=M.distance.distance(q); scene.add(far); for(const i of[0,1,2])far.children[i]?.layers.set(NOREFLECT); /* hills the pond never shows: not worth drawing twice */ await nap();
+  for(const[i,h]of hosts.entries()){await due(asked[i]);paintClouds(h);await nap();moonlight(h.firstElementChild.firstElementChild);await nap()}
 
   /* sunlight through leaves: one painted mask, read by the ground, grass and walls */
   { const c=document.createElement('canvas'),S=1024;c.width=c.height=S;const g=c.getContext('2d'),k=rng(5);g.fillStyle='#fff';g.fillRect(0,0,S,S);
@@ -282,7 +287,7 @@ async function start(){ if(window.__ride){ if(window.__ride.arriving)await windo
      The station has a space of its own; toHere/fromYard turn one into the other, and both are drawn into one picture while you turn round */
   const yard=new THREE.Scene(), bcam=new THREE.PerspectiveCamera(); bcam.rotation.order='YXZ'; bcam.layers.enable(NOREFLECT); let stop=null, car=null, bd=null, building=null; const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), mix=(a,b,k)=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k),z:lerp(a.z,b.z,k),yaw:a.yaw+(b.yaw-a.yaw)*k,pitch:lerp(a.pitch,b.pitch,k)}), eu=new THREE.Euler(0,0,0,'YXZ');
   let hurry=false; const rest_=()=>hurry||!window.requestIdleCallback?new Promise(r=>setTimeout(r,hurry?0:40)):new Promise(r=>requestIdleCallback(()=>r(),{timeout:300}));   // the station is put together in the quiet moments between pictures, or at once when you are waiting for it
-  const station=(train=true)=>building=(building||Promise.resolve()).then(async()=>{ if(!stop){ stop=await createStation({q,far:far.clone(),nap:rest_}); yard.add(stop.o) } if(train&&!car){ car=createTrain(q); car.o.position.y=FLOOR; car.o.visible=false; yard.add(car.o); await rest_() } sync(); stop.on(); try{ await Promise.race([R.compileAsync(yard,bcam),new Promise(r=>setTimeout(r,4000))]) }finally{ stop.off() }
+  const station=(train=true)=>building=(building||Promise.resolve()).then(async()=>{ if(!stop){ stop=await createStation({q,far:far.clone(),nap:rest_}); yard.add(stop.o) } if(train&&!car){ car=await trainSoon(rest_,q); car.o.position.y=FLOOR; car.o.visible=false; yard.add(car.o); await rest_() } await settled(); if(car)thanks(); sync(); stop.on(); try{ await Promise.race([R.compileAsync(yard,bcam),new Promise(r=>setTimeout(r,4000))]) }finally{ stop.off() }
     { const c=[]; yard.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)}}); const v=car&&car.o.visible; if(car)car.o.visible=true; const rt1=new THREE.WebGLRenderTarget(8,8), all=[...stop.o.children,...car?[car.o]:[]], was=all.map(o=>o.visible); if(!stop.sent){ for(let i=0;i<all.length;i+=6){ all.forEach((o,k)=>o.visible=k>=i&&k<i+6&&(was[k]||o===car?.o)); stop.on(); R.setRenderTarget(rt1); R.render(yard,bcam); R.setRenderTarget(null); stop.off(); all.forEach((o,k)=>o.visible=was[k]); await rest_() } stop.sent=true } rt1.dispose(); if(car)car.o.visible=v; c.forEach(o=>o.frustumCulled=true) } });   // everything is sent to the graphics chip now, not in the middle of the turn
   function sync(){ eu.setFromQuaternion(cam.quaternion); const h=toHere({x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:eu.y,pitch:eu.x}); bcam.position.set(h.x,h.y,h.z); bcam.rotation.set(h.pitch,h.yaw,0); bcam.fov=cam.fov;bcam.aspect=cam.aspect;bcam.near=cam.near;bcam.far=cam.far;bcam.updateProjectionMatrix();bcam.updateMatrixWorld() }
   const hourPic=()=>'mid-'+(h=>h<.30?'day':h<.66?'dusk':'night')((v=>isNaN(v)?.51:v)(parseFloat((()=>{try{return localStorage.getItem('pond-hour')}catch(e){}})())))+(small?'-s':'');
@@ -338,7 +343,7 @@ async function start(){ if(window.__ride){ if(window.__ride.arriving)await windo
     resize();clearTimeout(rz);rz=setTimeout(()=>{paintClouds();for(const h of hosts)moonlight(h.firstElementChild.firstElementChild)},180)});new ResizeObserver(()=>marks()).observe(document.body);cv.addEventListener('webglcontextlost',e=>{e.preventDefault();root.classList.add('no-gl')});
   cv.addEventListener('webglcontextrestored',()=>{let ok=false;try{ok=Date.now()-(+sessionStorage.getItem('pond-back')||0)>30000;sessionStorage.setItem('pond-back',Date.now())}catch(e){} if(ok)location.reload()});   // iPhones drop the picture of a tab left in the background; bring it back
   crew=createCreatures({scene,cam,koi,st,calm,q,part,launch,splash:sp,clouds:CT,CL,mats,camAt,view:()=>[W,H],scroll:()=>scr,settle:school.settle,cloudFade,get small(){return small}}); const {fly,fK}=crew;
-  load(70); U.time.value=20;resize();journey();hour.tick(0,st.p);
+  await settled(); load(70); U.time.value=20;resize();journey();hour.tick(0,st.p);
   /* build every shader side by side before anything is drawn, for the screen and for the mirror, so the page never freezes on one (Windows is slowest at this) */
   try{ R.setRenderTarget(rRefl); const mirror=R.compileAsync(scene,cam); R.setRenderTarget(null); await Promise.race([Promise.all([mirror,...[scene,over,front].map(s=>R.compileAsync(s,cam))]),new Promise(r=>setTimeout(r,8000))]) }catch(e){ R.setRenderTarget(null) }
   load(80); crew.warm(R);

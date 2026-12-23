@@ -34,16 +34,6 @@
       "permanent": false
     },
     {
-      "source": "/mineblock",
-      "destination": "/mineblock/",
-      "permanent": true
-    },
-    {
-      "source": "/vice-shores",
-      "destination": "/vice-shores/",
-      "permanent": true
-    },
-    {
       "source": "/digital-growth/",
       "destination": "/",
       "permanent": true
@@ -67,12 +57,87 @@
       "source": "/photography.html",
       "destination": "/photography",
       "permanent": true
+    },
+    {
+      "source": "/projects",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/projects/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/projects.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/finance-app",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/finance-app/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/finance-app.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/mineblock",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/mineblock/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/mineblock/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/vice-shores",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/vice-shores/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/vice-shores/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/photography-galleries",
+      "destination": "/photography",
+      "permanent": false
+    },
+    {
+      "source": "/photography-galleries/",
+      "destination": "/photography",
+      "permanent": false
+    },
+    {
+      "source": "/photography-galleries.html",
+      "destination": "/photography",
+      "permanent": false
     }
   ],
   "rewrites": [
     {
       "source": "/vantage/:path*",
-      "destination": "/vantage/index.html"
+      "destination": "/vantage"
     }
   ]
 }

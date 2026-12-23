@@ -1,5 +1,5 @@
 // Sky, clouds and everything beyond z=-60: painted cumulus, sky dome, hills, river, blue ranges, snow mountain.
-import {THREE,PAL,SUN,U,GLSL,uniforms,rng,noise,fbm,lerp,clamp,smooth,groundY,streamX,shore,merge} from '../kit.js';
+import {THREE,PAL,SUN,U,GLSL,uniforms,rng,noise,fbm,lerp,clamp,smooth,groundY,streamX,shore,merge} from '../kit.js'; import { given } from './ahead.js';
 
 /* ------------------------------------------------------------------ painted masses (clouds, and forest canopy)
    A mass is a family of billows: big forms carry medium ones, which carry small knobs along their sunlit rims. Each
@@ -81,10 +81,10 @@ function grow(R,humps,o={}){ const L=[]; let top=1,bot=0; for(const h of humps){
         L.push([x,y,zz,r,1.3,v,.34]); sprout(L,R,x,y,zz,r,v,{fine:o.fine,floor:base+.01,form:(a,b)=>form(a,b,cx,W*1.6)}) } } }
   return L }
 
-function cloudData(w,h,seed=1,opts={}){ const R=rng(seed*7+3), A=w/h, kind=opts.kind||'tower'; let humps=[],st=[],base=.84,L; const f=opts.fine??1;
+export function cloudData(w,h,seed=1,opts={}){ const R=rng(seed*7+3), A=w/h, kind=opts.kind||'tower'; let humps=[],st=[],base=.84,L; const f=opts.fine??1;
   if(kind==='tower'){ const s=Math.min(1,A/1.45), cx=A*.5+R.range(-.05,.05)*A, d=R()<.5?-1:1, H=R.range(.68,.74), lean=d*R.range(-.10,-.03)*s;
     humps=[[cx,base,.235*s,H,0,lean],[cx+d*.07*s,base,.22*s,H*.62,.05,0],[cx+d*.29*s,base,.19*s,H*R.range(.46,.60),.10,d*.03],[cx-d*.29*s,base,.17*s,H*R.range(.28,.40),.12,0],[cx+d*.50*s,base,.14*s,H*R.range(.18,.28),.16,0],[cx-d*.48*s,base,.11*s,.15,.18,0],[cx+d*.08,base,.2*s,H*.30,.2,0]]; }
-  else if(kind==='bank'){ base=.80; const pk=R.range(.24,.42),p2=pk+R.range(.28,.36); for(let t=.07;t<.95;){ const e=Math.pow(Math.sin(Math.PI*clamp(t*.96+.02)),.6), g=Math.exp(-(((t-pk)/.13)**2)), g2=Math.exp(-(((t-p2)/.10)**2)), H=.09+e*(.12*R()+.44*g+.26*g2), hw=(.10+.11*e*R.range(.5,1.2)+.07*g)*Math.min(1,A/2); humps.push([A*t,base,hw,H,.14-.14*g+R.range(-.04,.05),R.range(-.03,.03)]);t+=hw/A*R.range(.85,1.35)} }
+  else if(kind==='bank'){ base=.80; const pk=R.range(.24,.42),p2=pk+R.range(.28,.36); for(let t=.07;t<.95;){ const e=Math.pow(Math.sin(Math.PI*clamp(t*.96+.02)),.6), g=Math.exp(-(((t-pk)/.13)**2)), g2=Math.exp(-(((t-p2)/.10)**2)), H=.09+e*(.12*R()+.44*g+.26*g2), hw=(.10+.11*e*R.range(.5,1.2)+.07*g)*Math.min(1,A/2); humps.push([A*t,base,hw,H,.14-.14*g+R.range(-.04,.05),R.range(-.03,.03)]);t+=hw/A*R.range(.85,1.35)} for(const h of humps){ h[0]=A*.5+(h[0]-A*.5)*.92; h[2]=Math.min(h[2],Math.min(h[0],A-h[0])-.07) } }   // kept clear of the sides, or the cloud looks sliced off
   else if(kind==='fair'){ base=.72; const s=Math.min(1,A/1.7); humps=[[A*.42,base,.22*s,.50,0,.03],[A*.25,base,.14*s,.22,.08,0],[A*.61,base,.16*s,.27,.08,0],[A*.76,base,.09*s,.11,.1,0]]; }
   else base=.7;
   L=grow(R,humps,{fine:f*(kind==='fair'?.7:.85)});
@@ -102,7 +102,9 @@ export function cloudCanvas(w,h,seed=1,opts={}){ w=Math.round(w);h=Math.round(h)
 
 // A cloud to set text on. Inner w x h (inset .2 pad) is clean near-white; the billows live in the pad zone around it.
 // Two layers: big shaded billows behind that make the silhouette, and a sunlit front whose scalloped edge overlaps them.
-export function cloudPanel(w,h,pad,seed=1,scale=1){ const R=rng(seed*13+5), TW=Math.round((w+2*pad)*scale), TH=Math.round((h+2*pad)*scale), hh=h+2*pad, L=[],st=[], P=pad, B=clamp(Math.min(w,h)*.24,P,P*2.1);
+export const panelName=(...a)=>'panel'+a.join('_');   // the size is in the name: if the words have moved since it was asked for, it is painted again
+export const cloudPanel=(w,h,pad,seed=1,scale=1)=>toCanvas(given(panelName(w,h,pad,seed,scale),()=>panelData(w,h,pad,seed,scale)),Math.round((w+2*pad)*scale),Math.round((h+2*pad)*scale));
+export function panelData(w,h,pad,seed=1,scale=1){ const R=rng(seed*13+5), TW=Math.round((w+2*pad)*scale), TH=Math.round((h+2*pad)*scale), hh=h+2*pad, L=[],st=[], P=pad, B=clamp(Math.min(w,h)*.24,P,P*2.1);
   const X0=P,Y0=P,X1=P+w,Y1=P+h, up=-Math.PI/2, ph=R()*50, env=(a,b)=>smooth(.15,.85,noise(a+ph,b*7.3+ph));
   // billow whose outermost point sits `out` pads beyond the edge
   const big=(x,y,r,z,v,dir,o={})=>{z=z-.85*r+P*.4;L.push([x,y,z,r,o.el??1.3,v,o.k??.34]);sprout(L,R,x,y,z,r,v,{dir,span:o.span??1.5,inner:o.inner??.2,fine:o.fine??1})};
@@ -128,7 +130,7 @@ export function cloudPanel(w,h,pad,seed=1,scale=1){ const R=rng(seed*13+5), TW=M
   for(let i=0,n=Math.round(5+w/130);i<n;i++){const q=R(),x=lerp(X0+B*.2,X1-B*.1,q),hl=Math.min(w*.2,P*R.range(.4,1.5));st.push([x/hh,(Y1+P*(R.range(.36,.72)-.2*Math.abs(q-.5)))/hh,hl/hh,P*R.range(.025,.075)/hh,R.range(-.015,.03),R.range(.15,.8),-2])}
   for(let i=0,n=2+w/400;i<n;i++)st.push([R.range(X0+w*.15,X1-B*.3)/hh,(Y1+P*R.range(.1,.34))/hh,P*R.range(.5,1.2)/hh,P*R.range(.012,.026)/hh,R.range(0,.05),.96,2]);
   const f=.2*P*scale,c=[(X0*scale+f)|0,(Y0*scale+f)|0,(X1*scale-f)|0,(Y1*scale-f)|0];
-  return toCanvas(paintMass(TW,TH,seed,L2,st,{res:Math.max(2,Math.round(2*scale)),unit:B*5*scale,palette:PANEL,base:(Y1+P*.1)/hh,floor:(Y1+P*.62)/hh,rag:.03,dissolveAt:(Y1+P*.22)/hh,end:(Y1+P*.85)/hh,solid:c,clear:c,cast:.10}),TW,TH) }
+  return paintMass(TW,TH,seed,L2,st,{res:Math.max(2,Math.round(2*scale)),unit:B*5*scale,palette:PANEL,base:(Y1+P*.1)/hh,floor:(Y1+P*.62)/hh,rag:.03,dissolveAt:(Y1+P*.22)/hh,end:(Y1+P*.85)/hh,solid:c,clear:c,cast:.10}) }
 
 // The cloud your name rests in: one full fair-weather cumulus. w x h is the element; the painting spills a little past it
 // on every side (returned as fractions of w) so its outline is never cut. Words sit from .11w to .34w down.
@@ -153,7 +155,8 @@ export function nameCumulus(w,h,scale=1,seed=3){ const pl=.13,pt=.055,pb=.05, ew
 // DataTexture keeps the cloud colour under transparent texels, so billboards never get a dark fringe when filtered.
 const dataTex=(d,w,h)=>{const t=new THREE.DataTexture(d,w,h,THREE.RGBAFormat);t.colorSpace=THREE.SRGBColorSpace;t.flipY=true;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t};
 const cache={};
-export function cloudTextures(q=1){ const k=q>.7?1:.62; return cache[k]||(cache[k]=[['tower',900,620,1],['tower',900,620,9],['bank',1000,360,4],['bank',1000,360,3],['fair',560,340,5],['fair',560,340,12],['wisp',768,240,7]].map(([kind,w,h,s])=>{w=Math.round(w*k);h=Math.round(h*k);return {tex:dataTex(new Uint8Array(cloudData(w,h,s,{kind}).buffer),w,h),aspect:w/h,kind}})) }
+export const cloudSet=k=>[['tower',900,620,1],['tower',900,620,9],['bank',1000,360,4],['bank',1000,360,3],['fair',560,340,5],['fair',560,340,12],['wisp',768,240,7]].map(([kind,w,h,s])=>[kind,Math.round(w*k),Math.round(h*k),s]);
+export function cloudTextures(q=1){ const k=q>.7?1:.62; return cache[k]||(cache[k]=cloudSet(k).map(([kind,w,h,s],i)=>({tex:dataTex(new Uint8Array(given('cloud'+i,()=>cloudData(w,h,s,{kind})).buffer),w,h),aspect:w/h,kind}))) }
 
 /* one long bank of cloud that repeats sideways: three ranks of cumulus, each standing in the soft top of the mist before it, solid below */
 export function bankTexture(q=1,seed=1){ const T=cloudTextures(q), k=q>.7?1:.6, W=Math.round(2048*k), H=Math.round(900*k), c=document.createElement('canvas'), g=c.getContext('2d'), R=rng(seed*37+11); c.width=W;c.height=H;
@@ -233,13 +236,25 @@ const C=c=>({value:new THREE.Color(c)});
 const VERT=`varying vec3 vN,vW; attribute float aF; varying float vF; void main(){ vF=aF; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*w; }`;
 
 // grid over (x,z) with rows zs and x spread X(z); keep(x,z) can drop cells
-function field(zs,nx,X,H,extra,keep){ const nz=zs.length,P=new Float32Array(nx*nz*3),A=new Float32Array(nx*nz),I=[]; let o=0,k=0;
+function grid(zs,nx,X,H,extra){ const nz=zs.length,P=new Float32Array(nx*nz*3),A=new Float32Array(nx*nz); let o=0,k=0;
   for(const z of zs){const w=X(z);for(let i=0;i<nx;i++){const u=i/(nx-1)*2-1,x=w*Math.sign(u)*(Math.abs(u)*.45+.55*u*u),y=H(x,z);P[o++]=x;P[o++]=y;P[o++]=z;A[k++]=extra?extra(x,z,y):0}}
+  return {P,A} }
+function field({P,A},nx,keep){ const nz=A.length/nx,I=[];
   for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+nx; if(keep&&!keep(P[a*3],P[a*3+2])&&!keep(P[a*3+3],P[a*3+5])&&!keep(P[b*3],P[b*3+2])&&!keep(P[b*3+3],P[b*3+5]))continue; I.push(a,a+1,b,a+1,b+1,b)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('aF',new THREE.BufferAttribute(A,1));g.setIndex(I);g.computeVertexNormals();return g }
 
-function land(q){ const zs=[4,-12,-26,-38,-48,-55]; for(let z=-60;z>-520;z-=Math.max(1.5,(1.2+(-60-z)*.022)/Math.sqrt(q)))zs.push(z);
-  const g=field(zs,Math.round(190*Math.sqrt(q)),z=>150+Math.max(0,-z)*1.15,landY,(x,z,y)=>z>-60?0:forest(x,z,y),(x,z)=>Math.abs(x)>46||z<-59.5);
+// a phone's hills have fewer points: the edge of the forest floor would follow the grid in straight lines, so it is spread over its neighbours and the shader's noise draws it
+function blur(A,nx){ const nz=A.length/nx, B=A.slice(), W=[1,2,3,2,1]; for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){ let s=0; for(let d=-2;d<=2;d++)s+=W[d+2]*A[j*nx+clamp(i+d,0,nx-1)]; B[j*nx+i]=s/9 } for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){ let s=0; for(let d=-2;d<=2;d++)s+=W[d+2]*B[clamp(j+d,0,nz-1)*nx+i]; A[j*nx+i]=s/9 } }
+/* the points of the land, of the blue ranges and of the two snow mountains, worked out ahead when there is a helper for it (parts/ahead.js) */
+const landW=q=>Math.round(190*Math.sqrt(q)), rangeW=q=>Math.round(210*Math.sqrt(q));
+const PLANE={peak:q=>[430,240,Math.round(170*Math.sqrt(q)),Math.round(84*Math.sqrt(q)),PEAK[0],PEAK[1]+62,peakY],peak2:q=>[560,250,Math.round(176*Math.sqrt(q)),Math.round(76*Math.sqrt(q)),PEAK2[0]-40,PEAK2[1]+66,peak2Y]};
+export function heights(what,q){
+  if(what==='land'){ const zs=[4,-12,-26,-38,-48,-55]; for(let z=-60;z>-520;z-=Math.max(1.5,(1.2+(-60-z)*.022)/Math.sqrt(q)))zs.push(z); const g=grid(zs,landW(q),z=>150+Math.max(0,-z)*1.15,landY,(x,z,y)=>z>-60?0:forest(x,z,y)); if(q<.7)blur(g.A,landW(q)); return g }
+  if(what==='ranges'){ const zs=[];for(let z=-425;z>-800;z-=6.5/Math.sqrt(q))zs.push(z); return grid(zs,rangeW(q),z=>-z*1.45,rangeY) }
+  const [w,h,nx,nz,cx,cz,Y]=PLANE[what](q), P=new Float32Array((nx+1)*(nz+1)*3); let o=0; for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){ const x=Math.fround(i*(w/nx)-w/2)+cx,z=Math.fround(j*(h/nz)-h/2)+cz; P[o++]=x;P[o++]=Y(x,z);P[o++]=z } return {P} }
+function mountain(what,q,mat){ const [w,h,nx,nz]=PLANE[what](q), g=new THREE.PlaneGeometry(w,h,nx,nz), {P}=given(what,()=>heights(what,q)); g.setAttribute('position',new THREE.BufferAttribute(P,3)); g.setAttribute('aF',new THREE.BufferAttribute(new Float32Array(P.length/3),1)); g.computeVertexNormals(); return new THREE.Mesh(g,mat) }
+
+function land(q){ const g=field(given('land',()=>heights('land',q)),landW(q),(x,z)=>Math.abs(x)>46||z<-59.5);
   return new THREE.Mesh(g,new THREE.ShaderMaterial({ uniforms:uniforms({gHi:C('#f0f792'),gLit:C('#bfe26e'),gMid:C('#83c566'),gSh:C('#5dae78'),fLit:C('#5ba75f'),fSh:C('#2d7c70'),wLit:C('#e4f8fb'),wMid:C('#aee2f2'),wDeep:C('#7cc6e4')}), vertexShader:VERT,
     fragmentShader:GLSL+FAR+RIVER+`uniform vec3 gHi,gLit,gMid,gSh,fLit,fSh,wLit,wMid,wDeep; varying vec3 vN,vW; varying float vF;
       void main(){ vec3 n=normalize(vN); float dist=distance(vW,cameraPosition), s=max(0.,-62.-vW.z), far=1.+s*.006; vec2 p=vW.xz;
@@ -247,7 +262,7 @@ function land(q){ const zs=[4,-12,-26,-38,-48,-55]; for(let z=-60;z>-520;z-=Math
         vec3 c=mix(gSh,gMid,band(.54,l,.03)); c=mix(c,gLit,band(.80,l,.025)*mix(.25,1.,1.-cs));
         // sunlit meadows: long flat strokes of pale yellow-green, and thin darker furrows
         float fld=fbm2(p*vec2(.011,.026)+9.); c=mix(c,gHi,band(.50,fld+st*.22,.02)*band(.72,l,.04)*(1.-cs)*.9); c=mix(c,gMid,band(.60,fbm2(p*vec2(.05,.55)/far+17.)+b*.1,.015)*.55);
-        vec3 f=mix(fSh,fLit,band(.56,fbm2(vec2(p.x,p.y*.8+vW.y*1.3)*vec2(.34,.5)/far+5.)+(l-.70)*.35,.03)*(1.-cs*.7)); c=mix(c,f,band(.74,vF+b*.45,.05));
+        vec3 f=mix(fSh,fLit,band(.56,fbm2(vec2(p.x,p.y*.8+vW.y*1.3)*vec2(.34,.5)/far+5.)+(l-.70)*.35,.03)*(1.-cs*.7)); ${q<.7?'float e=vF*(1.-vF)*4.; c=mix(c,f,band(.55,vF+e*((vnoise(p*vec2(.13,.10))-.5)*1.1+(vnoise(p*vec2(.42,.34)+5.)-.5)*.45),.03));':'c=mix(c,f,band(.74,vF+b*.45,.05));'}
         c=mix(c,c*vec3(.68,.88,.95),cs*.55);
         float w=2.4+s*.034, d=riverD(p)+(vnoise(p*.35/far)-.5)*w*.42; float bank=1.-smoothstep(w*1.12,w*1.12+.35*far,d);
         c=mix(c,mix(vec3(.93,.95,.80),c,.25),bank*step(vW.z,-59.)); // pale sand line
@@ -260,12 +275,12 @@ function land(q){ const zs=[4,-12,-26,-38,-48,-55]; for(let z=-60;z>-520;z-=Math
 
 // forest canopy: clumps of crowns painted with the cloud painter in greens, set out as cutouts over the hills
 const GREEN={ stops:[.22,.40,.58,.78], soft:[.05,.045,.04,.035], top:['#1f6c6c','#358868','#58a95c','#96d15c','#e0f585'], base:['#22687a','#2f7f74','#46996b','#78bf66','#c0e577'] };
-function groveAtlas(q){ const W=q>.7?256:160,H=Math.round(W*.625),out=new Uint8Array(W*4*H*2*4); for(let k=0;k<8;k++){ const R=rng(k*31+5),L=[],A=1.6,fir=k===3||k===7,pk=R.range(.3,.7);
+export function groveAtlas(q){ const W=q>.7?256:160,H=Math.round(W*.625),out=new Uint8Array(W*4*H*2*4); for(let k=0;k<8;k++){ const R=rng(k*31+5),L=[],A=1.6,fir=k===3||k===7,pk=R.range(.3,.7);
     if(fir)for(let i=0,n=8;i<n;i++){const t=(i+.5+R.range(-.35,.35))/n,x=A*(.10+.80*t),hh=R.range(.28,.86)*(1-.35*Math.abs(t-pk)),z=R.range(0,.12); for(let j=0;j<11;j++){const u=j/10,w=(.05+.06*hh)*(1-u)+.013;for(const sd of [-1,1])L.push([x+sd*w*.55*(1-u),.92-hh*u-.02,z+u*.02,w*R.range(.85,1.12),2.4,.50-.10*t+.12*u-(sd>0?.13:0),.40])}}
     else for(let i=0,n=[9,6,11,0,7,10,5,0][k];i<n;i++){const t=(i+.5+R.range(-.35,.35))/n,x=A*(.12+.76*t),e=Math.exp(-(((t-pk)/.30)**2)),r=(.09+.10*e)*R.range(.75,1.25)*(n<7?1.25:1),y=.92-r*.6-(.05+.42*e)*R.range(.55,1.1),v=.58-.12*t;
       for(let yy=y,j=0;yy<.95;yy+=r*1.25,j++){const xx=x+(j?R.range(-.06,.06):0),rr=r*(1+j*.08),vv=v-.09*j;L.push([xx,yy,-j*.03+R.range(0,.05),rr,1.35,vv,.46]);sprout(L,R,xx,yy,-j*.03,rr,vv,{fine:.75,span:1.9})}}
     const d=paintMass(W,H,k*17+3,L,[],{res:1.6,palette:GREEN,base:.9,floor:.96,rag:.008,dissolve:0,end:1.2,cast:.32,fill:[90,170,120],warp:1.6}); const ox=(k%4)*W,oy=(k>>2)*H; for(let y=0;y<H;y++)out.set(d.subarray(y*W*4,(y+1)*W*4),((oy+y)*W*4+ox)*4) }
-  return dataTex(out,W*4,H*2) }
+  return out }
 function groves(q){ const R=rng(204),L=[], add=(x,z,w)=>{const y=landY(x,z); L.push([x,y,z,w,(landY(x-3,z+2)-landY(x+3,z-2))])}; const k=1/Math.sqrt(q);
   for(let z=-65;z>-510;){ const s=-62-z, X=78+(-z)*.98, w=(7.5+s*.052), dx=w*.62*k; for(let x0=-X+R()*dx;x0<X;x0+=dx*R.range(.7,1.3)){ const x=x0+R.range(-.3,.3)*dx, zz=z+R.range(-.6,.6)*w*.55, y=landY(x,zz); if(zz<-428&&rangeY(x,zz)>y-3)continue; if(R()>forest(x,zz,y)*1.1)continue; L.push([x,y,zz,w*R.range(.75,1.75),landY(x-4,zz+3)-landY(x+4,zz-3)]);
       const up=landY(x,zz-3)-landY(x,zz+3); for(let e=up>1.7?up>3.6?2:1:0;e>0;e--){const x1=x+R.range(-.6,.6)*w,z1=zz-R.range(.1,.5)*w; L.push([x1,landY(x1,z1),z1,w*R.range(.9,1.6),landY(x1-4,z1+3)-landY(x1+4,z1-3)])} } z-=w*.50*k }
@@ -273,7 +288,7 @@ function groves(q){ const R=rng(204),L=[], add=(x,z,w)=>{const y=landY(x,z); L.p
   for(let i=0,n=Math.round(46*q+14);i<n;i++){ const z=-78-Math.pow(R(),1.5)*330,s=-62-z,side=R()<.5?-1:1; let x=riverX(z)+side*(riverW(z)+R.range(5,30+s*.35)), zz=z; const m=3+(R()*7|0), dx=side*R.range(4,7)*(1+s*.006), dz=R.range(-2.4,1.2); for(let j=0;j<m;j++){ if(rDist(x,zz)>riverW(zz)+3.5)add(x,zz,R.range(4.5,8.5)*(1+s*.004)); x+=dx*R.range(.6,1.5);zz+=dz*R.range(.3,1.6)} }
   L.sort((a,b)=>b[2]-a[2]); const n=L.length, g=new THREE.InstancedBufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.5,0,0,.5,0,0,.5,1,0,-.5,1,0]),3)); g.setIndex([0,1,2,0,2,3]); const a=new Float32Array(n*4),b=new Float32Array(n*4),e=new Float32Array(n);
   L.forEach(([x,y,z,w,sl],i)=>{const fir=noise(x*.021+60,z*.03)>.60; a.set([x,y-w*.10,z,w],i*4);e[i]=clamp((landY(x+w*.4,z)-landY(x-w*.4,z))/(w*.8),-1.1,1.1);b.set([fir&&w>7?(R()<.5?3:7):[0,1,2,4,5,6][(R()*6)|0],R()<.5?-1:1,clamp(.46+sl*.12,0,1),R()],i*4)}); g.setAttribute('aP',new THREE.InstancedBufferAttribute(a,4)); g.setAttribute('aQ',new THREE.InstancedBufferAttribute(b,4)); g.setAttribute('aE',new THREE.InstancedBufferAttribute(e,1)); g.instanceCount=n;
-  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({ side:THREE.DoubleSide, uniforms:uniforms({map:{value:groveAtlas(q)}}),
+  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({ side:THREE.DoubleSide, uniforms:uniforms({map:{value:dataTex(given('grove',()=>groveAtlas(q)),(q>.7?256:160)*4,Math.round((q>.7?256:160)*.625)*2)}}),
     vertexShader:`attribute vec4 aP,aQ; attribute float aE; varying vec2 vU; varying vec3 vW; varying vec2 vT; void main(){ vec3 r=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])), u=normalize(mix(vec3(0.,1.,0.),vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]),.55));
       vec3 w=aP.xyz+r*position.x*aP.w+u*position.y*aP.w*.625; w.y+=position.x*aP.w*aE*r.x; vW=aP.xyz; float cx=mod(aQ.x,4.),cy=floor(aQ.x/4.); float ux=.5+position.x*aQ.y*.985; vU=vec2((cx+ux)/4.,1.-(cy+1.-position.y*.985-.0075)/2.); vT=aQ.zw; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
     fragmentShader:GLSL+FAR+`uniform sampler2D map; varying vec2 vU,vT; varying vec3 vW; void main(){ vec4 t=texture2D(map,vU); if(t.a<.42)discard; float cs=cloudShade(vW.xz);
@@ -286,7 +301,10 @@ const PEAK=[-86,-640], PH=172;
 let SPURS; function spurs(){ if(SPURS)return SPURS; const R=rng(61),S=[]; const run=(x,y,h,a,len,drop,lv)=>{ let n=lv?3:5; for(let i=0;i<n;i++){ const L=len/n*R.range(.8,1.2), nx=x+Math.cos(a)*L, ny=y+Math.sin(a)*L, nh=h-drop/n*R.range(.7,1.3)*(1+.25*(i===0&&!lv)); S.push([x,y,h,nx,ny,nh,lv]); if(lv<2&&(i>0||lv)) for(const sd of [-1,1]) if(R()<.8) run(nx,ny,nh-2,a+sd*R.range(.55,1.0),len*R.range(.26,.42),drop*R.range(.30,.46),lv+1); a+=R.range(-.28,.28); x=nx;y=ny;h=nh } };
   for(const a of [.18,.95,1.62,2.28,2.98,4.1,5.4]) run(0,0,PH,a+R.range(-.1,.1),R.range(215,265),PH*R.range(.95,1.1),0);
   run(62,-14,PH*.72,.35,150,90,1); S.push([0,0,PH,62,-14,PH*.72,0]); run(-74,-10,PH*.60,2.6,140,80,1); S.push([0,0,PH,-74,-10,PH*.60,0]); return SPURS=S }
-function peakY(x,z){ const S=spurs(), wx=(fbm(x*.035+3,z*.035)-.5)*20,wz=(fbm(x*.035+30,z*.035+8)-.5)*20; const X=x-PEAK[0]+wx,Z=z-PEAK[1]+wz; let m=-99; for(const s of S){ const ax=s[3]-s[0],ay=s[4]-s[1],t=clamp(((X-s[0])*ax+(Z-s[1])*ay)/(ax*ax+ay*ay)),dx=X-s[0]-ax*t,dy=Z-s[1]-ay*t,d=Math.sqrt(dx*dx+dy*dy),h=s[2]+(s[5]-s[2])*t-d*(s[6]===2?1.5:s[6]?1.36:1.2)+d*d*.0022*(d<260?1:0); if(h>m)m=h } return m+(fbm(x*.11,z*.11)-.5)*5 }
+// height of a mountain at (X,Z) from its summit: the highest of all its spurs. a,b: how steep the side spurs and the main ones fall; c: how they flare at the foot
+const spursOf=S=>S.nums||(S.nums=Float64Array.from(S.flatMap(s=>{const x=s[3]-s[0],y=s[4]-s[1];return [s[0],s[1],s[2],x,y,x*x+y*y,s[5]-s[2],s[6]]})));
+function crest(S,X,Z,k2,k1,k0,c){ const F=spursOf(S); let m=-99; for(let i=0,n=F.length;i<n;i+=8){ const px=X-F[i],py=Z-F[i+1],ax=F[i+3],ay=F[i+4]; let t=(px*ax+py*ay)/F[i+5]; t=t<0?0:t>1?1:t; const dx=px-ax*t,dy=py-ay*t,q=dx*dx+dy*dy,d=Math.sqrt(q),l=F[i+7],h=F[i+2]+F[i+6]*t-d*(l===2?k2:l?k1:k0)+(d<260?q*c:0); if(h>m)m=h } return m }
+function peakY(x,z){ const S=spurs(), wx=(fbm(x*.035+3,z*.035)-.5)*20,wz=(fbm(x*.035+30,z*.035+8)-.5)*20; const X=x-PEAK[0]+wx,Z=z-PEAK[1]+wz; const m=crest(S,X,Z,1.5,1.36,1.2,.0022); return m+(fbm(x*.11,z*.11)-.5)*5 }
 const rangeY=(x,z)=>{ const t=smooth(-430,-520,z), b=smooth(-560,-760,z), r=ridge(x*.0062+1.35,z*.0078+1), r2=ridge(x*.017+9,z*.019+4), r3=ridge(x*.041,z*.045); const h=(14+30*b)+(34+58*b)*(r*r*.8+.32*r2*r+.10*r3); return -6+t*(h>62?62+(h-62)*.45:h) };
 const ROCK=`varying vec3 vN,vW; varying float vF; uniform vec3 rHi,rLit,rMid,rSh,sHi,sLit,sMid,sSh; uniform float uSnow,uAir; uniform vec3 uMist;
   void main(){ vec3 n=normalize(vN); float dist=distance(vW,cameraPosition), a=fbm2(vec2(vW.x*.10-vW.y*.05,vW.y*.16+vW.z*.05))-.5, b=fbm2(vec2(vW.x*.30+vW.z*.2,vW.y*.09))-.5, l=dot(n,normalize(uSun*vec3(1.75,.72,.45)))*.5+.5+a*.10+b*.09;
@@ -298,16 +316,16 @@ const ROCK=`varying vec3 vN,vW; varying float vF; uniform vec3 rHi,rLit,rMid,rSh
     #include <colorspace_fragment>
   }`;
 const rockMat=(snow,air)=>new THREE.ShaderMaterial({uniforms:uniforms({rHi:C('#cfe6e4'),rLit:C('#9cc6dc'),rMid:C('#6fa3d3'),rSh:C('#4f82c0'),sHi:C('#fffaf0'),sLit:C('#f0f6fb'),sMid:C('#a9c6ee'),sSh:C('#7299d8'),uSnow:{value:snow},uAir:{value:air},uMist:NIGHT_U.mist}),vertexShader:VERT,fragmentShader:GLSL+FAR+ROCK});
-function ranges(q){ const k=Math.sqrt(q),zs=[];for(let z=-425;z>-800;z-=6.5/k)zs.push(z); return new THREE.Mesh(field(zs,Math.round(210*k),z=>-z*1.45,rangeY),rockMat(74,.8)) }
-function peak(q){ const k=Math.sqrt(q),nx=Math.round(170*k),nz=Math.round(84*k),g=new THREE.PlaneGeometry(430,240,nx,nz); g.rotateX(-Math.PI/2); const p=g.attributes.position; for(let i=0;i<p.count;i++){const x=p.getX(i)+PEAK[0],z=p.getZ(i)+PEAK[1]+62;p.setXYZ(i,x,peakY(x,z),z)} g.setAttribute('aF',new THREE.BufferAttribute(new Float32Array(p.count),1)); g.computeVertexNormals(); return new THREE.Mesh(g,rockMat(66,.35)) }
+function ranges(q){ return new THREE.Mesh(field(given('ranges',()=>heights('ranges',q)),rangeW(q)),rockMat(74,.8)) }
+const peak=q=>mountain('peak',q,rockMat(66,.35));
 // its sibling, further off and lower: a steep horn with a long broken shoulder falling toward its bigger sister. Same rock and snow, paler with distance
 const PEAK2=[232,-800], PH2=197;
 let SPURS2; function spurs2(){ if(SPURS2)return SPURS2; const R=rng(148),S=[]; const run=(x,y,h,a,len,drop,lv)=>{ const n=lv?3:5; for(let i=0;i<n;i++){ const L=len/n*R.range(.8,1.2), nx=x+Math.cos(a)*L, ny=y+Math.sin(a)*L, nh=h-drop/n*R.range(.65,1.35); S.push([x,y,h,nx,ny,nh,lv]); if(lv<2&&(i>0||lv)) for(const sd of [-1,1]) if(R()<.85) run(nx,ny,nh-2,a+sd*R.range(.5,.95),len*R.range(.28,.44),drop*R.range(.30,.46),lv+1); a+=R.range(-.26,.26); x=nx;y=ny;h=nh } };
   const link=(a,b)=>S.push([...a,...b,0]), top=[0,0,PH2], nick=[34,6,PH2*.775], mid=[58,2,PH2*.835], sad=[104,-6,PH2*.60], low=[136,0,PH2*.655]; link(top,nick);link(nick,mid);link(mid,sad);link(sad,low);
   for(const a of [1.05,1.75,2.45,3.05,4.6]) run(0,0,PH2,a,R.range(225,275),PH2*R.range(.98,1.12),0);
   run(58,2,PH2*.835,1.25,200,PH2*.86,0); run(58,2,PH2*.835,.62,190,PH2*.8,1); run(136,0,PH2*.655,.12,210,PH2*.62,0); run(136,0,PH2*.655,1.15,170,PH2*.62,1); return SPURS2=S }
-function peak2Y(x,z){ const S=spurs2(), wx=(fbm(x*.030+13,z*.030+4)-.5)*24,wz=(fbm(x*.030+50,z*.030+18)-.5)*24; const X=PEAK2[0]-x+wx,Z=z-PEAK2[1]+wz; let m=-99; for(const s of S){ const ax=s[3]-s[0],ay=s[4]-s[1],t=clamp(((X-s[0])*ax+(Z-s[1])*ay)/(ax*ax+ay*ay)),dx=X-s[0]-ax*t,dy=Z-s[1]-ay*t,d=Math.sqrt(dx*dx+dy*dy),h=s[2]+(s[5]-s[2])*t-d*(s[6]===2?1.45:s[6]?1.32:1.28)+d*d*.0021*(d<260?1:0); if(h>m)m=h } return m+(fbm(x*.10+7,z*.10)-.5)*6+((ridge(X*.026+Z*.016+2,Z*.013)-.6)*25+(ridge(X*.060-Z*.02+7,Z*.024+3)-.5)*11)*smooth(PH2+6,PH2*.84,m) }
-function peak2(q){ const k=Math.sqrt(q),nx=Math.round(176*k),nz=Math.round(76*k),g=new THREE.PlaneGeometry(560,250,nx,nz); g.rotateX(-Math.PI/2); const p=g.attributes.position; for(let i=0;i<p.count;i++){const x=p.getX(i)+PEAK2[0]-40,z=p.getZ(i)+PEAK2[1]+66;p.setXYZ(i,x,peak2Y(x,z),z)} g.setAttribute('aF',new THREE.BufferAttribute(new Float32Array(p.count),1)); g.computeVertexNormals(); return new THREE.Mesh(g,rockMat(98,1.5)) }
+function peak2Y(x,z){ const S=spurs2(), wx=(fbm(x*.030+13,z*.030+4)-.5)*24,wz=(fbm(x*.030+50,z*.030+18)-.5)*24; const X=PEAK2[0]-x+wx,Z=z-PEAK2[1]+wz; const m=crest(S,X,Z,1.45,1.32,1.28,.0021); return m+(fbm(x*.10+7,z*.10)-.5)*6+((ridge(X*.026+Z*.016+2,Z*.013)-.6)*25+(ridge(X*.060-Z*.02+7,Z*.024+3)-.5)*11)*smooth(PH2+6,PH2*.84,m) }
+const peak2=q=>mountain('peak2',q,rockMat(98,1.5));
 
 // painted clouds standing on the horizon, and low mist lying along the foot of the ranges
 function skyline(q){ const T=cloudTextures(q), G=new THREE.Group(), pl=new THREE.PlaneGeometry(1,1); pl.translate(0,.5,0);
@@ -324,6 +342,6 @@ function skyline(q){ const T=cloudTextures(q), G=new THREE.Group(), pl=new THREE
 export function distance(q=1){ const g=new THREE.Group(), pk=peak(q), pk2=peak2(q), sl=skyline(q); g.add(land(q),groves(q),ranges(q),pk2,pk,sl); g.userData.slide=x=>{pk.position.x=x;pk2.position.x=lerp(-86,0,clamp(-x/14))}; return g }   // slide: moves the snow mountains sideways; on tall screens they stand closer together
 export function demo(q=1){ const g=new THREE.Group(); g.add(skyDome(q),distance(q),standIn()); return g }
 // demo only: a plain stand-in for the garden terrain, to check the seam
-function standIn(){ const zs=[];for(let z=24;z>=-64;z-=1)zs.push(z); const g=field(zs,140,()=>48,groundY); return new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:uniforms({}),vertexShader:VERT,fragmentShader:GLSL+`varying vec3 vN,vW; void main(){vec3 c=mix(vec3(.12,.42,.27),vec3(.55,.78,.24),smoothstep(.6,.9,dot(normalize(vN),uSun)*.5+.5)); if(vW.y<0.)c=vec3(.42,.76,.88); gl_FragColor=vec4(aerial(c,distance(vW,cameraPosition)),1.);
+function standIn(){ const zs=[];for(let z=24;z>=-64;z-=1)zs.push(z); const g=field(grid(zs,140,()=>48,groundY),140); return new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:uniforms({}),vertexShader:VERT,fragmentShader:GLSL+`varying vec3 vN,vW; void main(){vec3 c=mix(vec3(.12,.42,.27),vec3(.55,.78,.24),smoothstep(.6,.9,dot(normalize(vN),uSun)*.5+.5)); if(vW.y<0.)c=vec3(.42,.76,.88); gl_FragColor=vec4(aerial(c,distance(vW,cameraPosition)),1.);
   #include <colorspace_fragment>
 }`})) }

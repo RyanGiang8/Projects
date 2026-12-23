@@ -1,11 +1,11 @@
 /* The gallery's own stop: the line in front of the platform and the yellow train that takes you home (parts/train.js). */
-import { THREE, SUN } from '../kit.js'; import { Geo, rect } from '../parts/village.js'; import { overhead, bank, verge, shelter } from '../parts/trackside.js'; import { bush } from '../parts/trees.js'; import { createTrain, CAR, IN, WALK, stepIn } from '../parts/train.js';
+import { THREE, SUN } from '../kit.js'; import { Geo, rect } from '../parts/village.js'; import { overhead, bank, verge, shelter } from '../parts/trackside.js'; import { bush } from '../parts/trees.js'; import { trainSoon, CAR, IN, WALK, stepIn } from '../parts/train.js';
 export const GAPZ=.20; const PI=Math.PI;
 export function createStop({q,PLAT}){ const G=new THREE.Group(), hi=q>.7, z0=PLAT.z+GAPZ+CAR.Z, X=hi?70:46, g=new Geo(41), y=CAR.RAIL; G.name='stop';
   g.sweep([[-X,y-.16,0],[0,y-.16,0],[X,y-.16,0]],{pts:[[-1.5,-.3],[-1.25,.05],[1.25,.05],[1.5,-.3]]},{mat:'plaster',tone:.2,cap:false}); for(let x=-X;x<X;x+=.75)g.box(x,y-.095,0,.26,.12,2.3,{mat:'plaster',tone:-.6,bev:hi?.015:0});
   for(const e of[-1,1]){ g.sweep([[-X,y-.045,e*.74],[0,y-.045,e*.74],[X,y-.045,e*.74]],rect(.075,.09,0),{mat:'steel',tone:-.6,cap:false}); g.sweep([[-X,y+.004,e*.74],[0,y+.004,e*.74],[X,y+.004,e*.74]],rect(.062,.02,0),{mat:'steel',tone:1,cap:false}) }
   const line=g.finish({name:'line',cell:.3,reach:3,ao:.6,ground:-9,map:512}); line.position.z=z0; G.add(line); let train=null;
-  const call=()=>{ if(!train){ train=createTrain(q,{name:"Ryan's Portfolio"}); train.o.rotation.y=PI; train.o.position.z=z0; { const sun=SUN.clone(); sun.x*=-1; sun.z*=-1; train.o.traverse(o=>{ const m=o.material; if(m?.uniforms?.uSun){ m.userData.sun=sun; m.uniforms.uSun={value:sun} } }) } /* it stands with its back to the sun here, so it brings its own */ train.o.visible=false; G.add(train.o) } return train };
+  const callSoon=async nap=>{ if(!train){ train=await trainSoon(nap,q,{name:"Ryan's Portfolio"}); train.o.rotation.y=PI; train.o.position.z=z0; { const sun=SUN.clone(); sun.x*=-1; sun.z*=-1; train.o.traverse(o=>{ const m=o.material; if(m?.uniforms?.uSun){ m.userData.sun=sun; m.uniforms.uSun={value:sun} } }) } /* it stands with its back to the sun here, so it brings its own */ train.o.visible=false; G.add(train.o) } return train };
   /* across the line: a planted bank, a small timber halt grown over with ivy, and the wires the train runs under. It has the train's own directions (you stand on +z), so it is turned round as a whole.
      Only seen from the platform, so it is built once the hall is ready, a little at a time */
   let built=null, A_=null; const across=(nap)=>built=built||(async()=>{ const A=new THREE.Group(), gy=-.24, land=()=>gy, h=new Geo(77); A.name='across'; A.rotation.y=PI; A.position.set(0,y,z0); A.visible=false;
@@ -20,5 +20,5 @@ export function createStop({q,PLAT}){ const G=new THREE.Group(), hi=q>.7, z0=PLA
     { const sun=SUN.clone(); sun.x*=-1; sun.z*=-1; const s=m.material; if(s?.uniforms?.uSun)s.uniforms.uSun={value:sun} } G.add(A); A_=A; return A })();
   /* the train's own space and the hall's. p: a place to stand and look */
   const inTrain=p=>({x:-p.x,y:p.y,z:z0-p.z,yaw:p.yaw-PI,pitch:p.pitch}), inHall=p=>({x:-p.x,y:p.y,z:z0-p.z,yaw:p.yaw+PI,pitch:p.pitch});
-  return { o:G, z0, call, across, inTrain, inHall, get train(){return train}, get scenery(){return A_} } }
+  return { o:G, z0, callSoon, across, inTrain, inHall, get train(){return train}, get scenery(){return A_} } }
 export { CAR, IN, WALK, stepIn };

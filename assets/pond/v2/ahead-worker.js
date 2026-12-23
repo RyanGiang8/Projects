@@ -1,0 +1,8 @@
+/* The background helper: see parts/ahead.js */
+import { heights, cloudData, cloudSet, groveAtlas, panelData } from './parts/distance.js'; import { leafAtlas } from './parts/trees.js'; import { fieldData } from './parts/ground.js'; import { shadeIn } from './parts/village.js';
+const JOB={shadeIn,heights,groveAtlas,leafAtlas,fieldData,panelData,cloud:i=>{const[kind,w,h,s]=cloudSet(i[1])[i[0]];return cloudData(w,h,s,{kind})}};
+const run=(k,job,a)=>{ const t0=performance.now(); let v; try{ v=JOB[job](...a) }catch(e){} const t=[]; if(v)for(const x of v.buffer?[v]:Object.values(v))if(x?.buffer)t.push(x.buffer); postMessage([k,v,performance.now()-t0],t) };   // no answer: the page works it out itself
+/* what each page needs, soonest first, and which of two helpers does it */
+const LIST={ home:(q,k)=>[[1,'atlas','leafAtlas',q<.75?1024:2048],[0,'field','fieldData'],[1,'peak','heights','peak',q],[1,'peak2','heights','peak2',q],...[0,1,2,3,4,5,6].map(i=>[i<4?0:1,'cloud'+i,'cloud',[i,k]]),[1,'grove','groveAtlas',q],[0,'land','heights','land',q],[1,'ranges','heights','ranges',q]],
+  gallery:(q,k)=>[[1,'atlas','leafAtlas',q<.75?1024:2048],...[0,1,2,3,4,5,6].map(i=>[i<5?0:1,'cloud'+i,'cloud',[i,1]]),...['peak','peak2','land','ranges'].map(n=>[1,n,'heights',n,Math.max(q,.75)]),[0,'grove','groveAtlas',Math.max(q,.75)]] };
+onmessage=e=>{ const d=e.data; if(d.page){ const L=LIST[d.page](d.q,d.q>.7?1:.62); let i=0; const next=()=>{ const j=L[i++]; if(!j)return; if(d.of<2||j[0]===d.me)run(j[1],j[2],j.slice(3)); setTimeout(next) }; next() } else run(...d) };   // a breath between jobs lets the page's own questions in

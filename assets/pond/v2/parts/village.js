@@ -1,7 +1,7 @@
 // Architecture for the pond scene: bridge, thatched cottages, stone lantern, pagoda, torii.
 // Every building is ONE mesh / ONE draw call. Material is chosen per vertex (table MAT below), occlusion and lamp glow are
 // baked into vertices at build time, and the sun's cast shadow is rendered once into a small per-building depth map on first draw.
-import { THREE, PAL, SUN, U, GLSL, uniforms, rng, noise, fbm, clamp, lerp, smooth } from '../kit.js';
+import { THREE, PAL, SUN, U, GLSL, uniforms, rng, noise, fbm, clamp, lerp, smooth } from '../kit.js'; import { later } from './ahead.js';
 
 // ---------- materials: hi / lit / mid / shade ----------
 const MAT = {
@@ -74,6 +74,21 @@ function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
 
 // ---------- geometry builder ----------
 const X=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]}, sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+// soft shadows where surfaces meet (a walk through a coarse grid of the building) and the glow of its lamps. Plain numbers only: parts/ahead.js runs it on another core
+export function shadeIn({n,P,N,G,T,I,vox,q4:Q4,fix:Fx,lights:Li},o){ const h=o.cell||.15; let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9]; for(let i=0;i<n;i++)for(let c=0;c<3;c++){const v=P[i*3+c];if(v<lo[c])lo[c]=v;if(v>hi[c])hi[c]=v}
+    const g0=o.ground??0,reach=o.reach||6,floor=o.floorAO??.5,ih=1/h,pad=reach+3,x0=lo[0]-pad*h,y0=lo[1]-pad*h,z0=lo[2]-pad*h,dx=Math.ceil((hi[0]-x0)*ih)+pad,dy=Math.ceil((hi[1]-y0)*ih)+pad,dxy=dx*dy,V=new Uint8Array(dxy*(Math.ceil((hi[2]-z0)*ih)+pad));
+    for(let m=0;m<vox.length;m++){ const t=vox[m],a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,px=(P[a]-x0)*ih,py=(P[a+1]-y0)*ih,pz=(P[a+2]-z0)*ih,ux=(P[b]-P[a])*ih,uy=(P[b+1]-P[a+1])*ih,uz=(P[b+2]-P[a+2])*ih,vx=(P[c]-P[a])*ih,vy=(P[c+1]-P[a+1])*ih,vz=(P[c+2]-P[a+2])*ih,L1=Math.ceil(Math.sqrt(ux*ux+uy*uy+uz*uz)*1.2)+1,L2=Math.ceil(Math.sqrt(vx*vx+vy*vy+vz*vz)*1.2)+1;
+      for(let i=0;i<=L1;i++){const s=i/L1,J=Math.ceil(L2*(1-s));for(let j=0;j<=J;j++){const q=J?j/J*(1-s):0;V[((px+ux*s+vx*q)|0)+dx*((py+uy*s+vy*q)|0)+dxy*((pz+uz*s+vz*q)|0)]=1}} }
+    // ground plane counts as a soft occluder: mark it 2 where empty
+    const gy=Math.floor((g0-.02-y0)*ih); if(gy>=0&&gy<dy)for(let k=gy*dx;k<V.length;k+=dxy)for(let i=0;i<dx;i++)if(!V[k+i])V[k+i]=2;
+    const dX=[],dY=[],dZ=[],dO=[],dL=[];for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)if(x||y||z){const l=Math.hypot(x,y,z);dX.push(x/l);dY.push(y/l);dZ.push(z/l);dO.push(x+dx*y+dxy*z);dL.push(l*.8/reach)}
+    const gain=o.ao??1.1; let qi=0;
+    for(let i=0;i<n;i++){ const a=i*3; while(qi<Q4.length&&i>=Q4[qi][1])qi++; if(qi<Q4.length&&i>=Q4[qi][0]&&(i-Q4[qi][0])%4){G[i*4+3]=G[i*4-1];T[a+2]=T[a-1];continue}
+      const nx=N[a],ny=N[a+1],nz=N[a+2],id=((P[a]-x0)*ih+nx*1.35|0)+dx*((P[a+1]-y0)*ih+ny*1.35|0)+dxy*((P[a+2]-z0)*ih+nz*1.35|0); let occ=0,W=0;
+      for(let e=0;e<26;e++){const w=dX[e]*nx+dY[e]*ny+dZ[e]*nz;if(w<.3)continue;W+=w;let p=id;const st=dO[e],l=dL[e];for(let k=0;k*l<1;k++){const v=V[p];if(v){occ+=w*(v>1?floor*(1-k*l):1-k*l*.75);break}p+=st}}
+      let ao=1-(W?occ/W:0)*gain,gl=0; for(const q of Li){const x=q[0]-P[a],y=q[1]-P[a+1],z=q[2]-P[a+2],l2=x*x+y*y+z*z,r2=q[4]*q[4];if(l2>r2*5)continue;const l=Math.sqrt(l2)||1;gl+=q[3]*clamp((x*nx+y*ny+z*nz)/l*.7+.45)*Math.exp(-l2/r2)}
+      for(const f of Fx)if(i>=f[0]&&i<f[1]){ao=.62;gl=.9} G[i*4+3]=clamp(ao);T[a+2]=clamp(gl) }
+  return {G,T} }
 class Geo{
   constructor(seed){ this.r=rng(seed); this.P=new Float32Array(3*65536); this.N=new Float32Array(3*65536); this.G=new Float32Array(4*65536); this.T=new Float32Array(3*65536); this.I=[]; this.n=0; this.lights=[]; this.M=null; this.solid=true; this.vox=[]; this.fix=[]; this.q4=[] }
   grow(){ for(const k of ['P','N','G','T']){const a=new Float32Array(this[k].length*2);a.set(this[k]);this[k]=a} }
@@ -116,21 +131,11 @@ class Geo{
     const k=[-n[0],n[1],-n[2]],A=this.v(add(p,s,-w),k,0,0,.3,m,t-.8),B=this.v(add(p,s,w),k,0,w,.3,m,t-.8),F=this.v(tip,k,len,0,.3,m,t+.3); this.I.push(A,F,B); this.solid=keep }
 
   // --- bake occlusion on a voxel grid, then lamp glow; return the finished group
-  finish(o){ const n=this.n,P=this.P,N=this.N,G=this.G,T=this.T,I=this.I,h=o.cell||.15; let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9]; for(let i=0;i<n;i++)for(let c=0;c<3;c++){const v=P[i*3+c];if(v<lo[c])lo[c]=v;if(v>hi[c])hi[c]=v}
-    const g0=o.ground??0,reach=o.reach||6,floor=o.floorAO??.5,ih=1/h,pad=reach+3,x0=lo[0]-pad*h,y0=lo[1]-pad*h,z0=lo[2]-pad*h,dx=Math.ceil((hi[0]-x0)*ih)+pad,dy=Math.ceil((hi[1]-y0)*ih)+pad,dxy=dx*dy,V=new Uint8Array(dxy*(Math.ceil((hi[2]-z0)*ih)+pad)),vox=this.vox;
-    for(let m=0;m<vox.length;m++){ const t=vox[m],a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,px=(P[a]-x0)*ih,py=(P[a+1]-y0)*ih,pz=(P[a+2]-z0)*ih,ux=(P[b]-P[a])*ih,uy=(P[b+1]-P[a+1])*ih,uz=(P[b+2]-P[a+2])*ih,vx=(P[c]-P[a])*ih,vy=(P[c+1]-P[a+1])*ih,vz=(P[c+2]-P[a+2])*ih,L1=Math.ceil(Math.sqrt(ux*ux+uy*uy+uz*uz)*1.2)+1,L2=Math.ceil(Math.sqrt(vx*vx+vy*vy+vz*vz)*1.2)+1;
-      for(let i=0;i<=L1;i++){const s=i/L1,J=Math.ceil(L2*(1-s));for(let j=0;j<=J;j++){const q=J?j/J*(1-s):0;V[((px+ux*s+vx*q)|0)+dx*((py+uy*s+vy*q)|0)+dxy*((pz+uz*s+vz*q)|0)]=1}} }
-    // ground plane counts as a soft occluder: mark it 2 where empty
-    const gy=Math.floor((g0-.02-y0)*ih); if(gy>=0&&gy<dy)for(let k=gy*dx;k<V.length;k+=dxy)for(let i=0;i<dx;i++)if(!V[k+i])V[k+i]=2;
-    const dX=[],dY=[],dZ=[],dO=[],dL=[];for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)if(x||y||z){const l=Math.hypot(x,y,z);dX.push(x/l);dY.push(y/l);dZ.push(z/l);dO.push(x+dx*y+dxy*z);dL.push(l*.8/reach)}
-    const gain=o.ao??1.1; let qi=0; const Q4=this.q4,Fx=this.fix,Li=this.lights;
-    for(let i=0;i<n;i++){ const a=i*3; while(qi<Q4.length&&i>=Q4[qi][1])qi++; if(qi<Q4.length&&i>=Q4[qi][0]&&(i-Q4[qi][0])%4){G[i*4+3]=G[i*4-1];T[a+2]=T[a-1];continue}
-      const nx=N[a],ny=N[a+1],nz=N[a+2],id=((P[a]-x0)*ih+nx*1.35|0)+dx*((P[a+1]-y0)*ih+ny*1.35|0)+dxy*((P[a+2]-z0)*ih+nz*1.35|0); let occ=0,W=0;
-      for(let e=0;e<26;e++){const w=dX[e]*nx+dY[e]*ny+dZ[e]*nz;if(w<.3)continue;W+=w;let p=id;const st=dO[e],l=dL[e];for(let k=0;k*l<1;k++){const v=V[p];if(v){occ+=w*(v>1?floor*(1-k*l):1-k*l*.75);break}p+=st}}
-      let ao=1-(W?occ/W:0)*gain,gl=0; for(const q of Li){const x=q[0]-P[a],y=q[1]-P[a+1],z=q[2]-P[a+2],l2=x*x+y*y+z*z,r2=q[4]*q[4];if(l2>r2*5)continue;const l=Math.sqrt(l2)||1;gl+=q[3]*clamp((x*nx+y*ny+z*nz)/l*.7+.45)*Math.exp(-l2/r2)}
-      for(const f of Fx)if(i>=f[0]&&i<f[1]){ao=.62;gl=.9} G[i*4+3]=clamp(ao);T[a+2]=clamp(gl) }
-    const g=new THREE.BufferGeometry(),B=(a,s,c,nz)=>new THREE.BufferAttribute(a,s,nz); g.setAttribute('position',B(P.slice(0,n*3),3)); const n8=new Int8Array(n*4);for(let i=0;i<n;i++)for(let c=0;c<3;c++)n8[i*4+c]=Math.round(N[i*3+c]*127); const ib=new THREE.InterleavedBuffer(n8,4);g.setAttribute('normal',new THREE.InterleavedBufferAttribute(ib,3,0,true));
-    g.setAttribute('aG',B(G.slice(0,n*4),4)); g.setAttribute('aT',B(T.slice(0,n*3),3)); g.setIndex(new THREE.BufferAttribute(n>65535?new Uint32Array(I):new Uint16Array(I),1)); g.computeBoundingSphere();
+  finish(o){ const n=this.n,P=this.P.slice(0,this.n*3),N=this.N.slice(0,this.n*3),G=this.G.slice(0,this.n*4),T=this.T.slice(0,this.n*3),I=n>65535?new Uint32Array(this.I):new Uint16Array(this.I), all={n,P,N,G,T,I,vox:Uint32Array.from(this.vox),q4:this.q4,fix:this.fix,lights:this.lights}, how={cell:o.cell,ground:o.ground,reach:o.reach,floorAO:o.floorAO,ao:o.ao}, aG=new THREE.BufferAttribute(G,4), aT=new THREE.BufferAttribute(T,3);
+    // the soft shadows in its corners come from the helper a moment later (everyone who shows a building waits for settled() first), or are worked out here
+    if(!later('shadeIn',[all,how],v=>{ if(v){aG.array.set(v.G);aT.array.set(v.T)}else shadeIn(all,how); aG.needsUpdate=aT.needsUpdate=true }))shadeIn(all,how);
+    const g=new THREE.BufferGeometry(),B=(a,s,c,nz)=>new THREE.BufferAttribute(a,s,nz); g.setAttribute('position',B(P,3)); const n8=new Int8Array(n*4);for(let i=0;i<n;i++)for(let c=0;c<3;c++)n8[i*4+c]=Math.round(N[i*3+c]*127); const ib=new THREE.InterleavedBuffer(n8,4);g.setAttribute('normal',new THREE.InterleavedBufferAttribute(ib,3,0,true));
+    g.setAttribute('aG',aG); g.setAttribute('aT',aT); g.setIndex(new THREE.BufferAttribute(I,1)); g.computeBoundingSphere();
     const mat=material(); mat.uniforms.uWater.value=o.water?1:0; mat.uniforms.uAge.value=o.age??.3; mat.uniforms.uGlow.value=o.glow?1:0; const mesh=new THREE.Mesh(g,mat); mesh.onBeforeRender=sunMap(g,mat,o.map||1024); mesh.name=o.name; const grp=new THREE.Group(); grp.name=o.name; grp.add(mesh); grp.userData.shadow=o.shadow||[]; grp.userData.triangles=I.length/3; return grp }
 }
 // one-time sun shadow: depth of this building seen from the sun, in the building's own space (redone only if it is turned)

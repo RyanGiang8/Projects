@@ -1,7 +1,7 @@
 /* The white gallery on screen: form.js gives the shapes, baked.js the daylight on them, and the photographs are the only colour.
    One great hall along -z to a round opening, with a side hall for every kind of photograph. */
 import { THREE, U, PAL, painted, rng, clamp, lerp, smooth, canvasTex } from '../kit.js';
-import * as trees from '../parts/trees.js';
+import * as trees from '../parts/trees.js'; import { due } from '../parts/ahead.js';
 import { PIECES, BAY, MOD, WX, SX, HALF, SB, CROWN, inArch } from './form.js';
 import { LIGHT } from './baked.js';
 import { createOutside as outside, outsideMat } from './outside.js';
@@ -101,7 +101,7 @@ function letters(name,z,mat){ const K=z>.3?260:340, w=wide(name,z)+.06, h=z*1.36
 function rib(pts,r0,r1,mat,seg=40){ const cu=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal'), g=new THREE.TubeGeometry(cu,seg,1,10,false), p=g.attributes.position, n=g.attributes.normal, c=new THREE.Vector3(); for(let j=0;j<=seg;j++){ cu.getPointAt(j/seg,c); const r=lerp(r0,r1,Math.pow(j/seg,.7)); for(let i=0;i<=10;i++){ const k=j*11+i; p.setXYZ(k,c.x+n.getX(k)*r,c.y+n.getY(k)*r*.8,c.z+n.getZ(k)*r*1.25) } } return new THREE.Mesh(constE(g,(x,y,z)=>y>.4?1.05:y<-.4?.34:.62),mat) }
 const bead=(r,x,y,z=0)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),painted({hi:'#ffb39c',lit:'#f08a70',mid:'#e8745a',shade:'#c4543f',brush:.5,receive:false})); m.position.set(x,y,z); return m };
 /* the name of a side hall: a fine branch grows out of the column beside its doorway and carries the letters. The coral bead at its root is on the side you turn to. All names are the same size */
-function branch(name,sd,mat,small){ const G=new THREE.Group(), z=small?.25:.28, X0=4.66, X1=small?4.02:4.22, w=wide(name,z)+.06, x2=X1-w-.10, y=3.02;
+function branch(name,sd,mat,small){ const G=new THREE.Group(), z=small?.25:.28, X0=4.66, X1=small?3.80:4.22, w=wide(name,z)+.06, x2=X1-w-.10, y=3.02;
   G.add(rib([[sd*X0,y-.62,0],[sd*(X0-.05),y-.30,0],[sd*(X1+.10),y-.05,0],[sd*(X1-.25),y,0],[sd*(X1-w*.6),y+.012,0],[sd*x2,y,0]],.040,.013,mat)); G.add(bead(.030,sd*x2,y)); const t=letters(name,z,mat); t.position.set(sd*(X1-w/2),y+.055,0); G.add(t);
   const hit=new THREE.Mesh(new THREE.PlaneGeometry(w+.5,.75),new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide})); hit.position.set(sd*(X1-w/2),y+.1,0); G.add(hit); G.hit=hit; return G }
 /* the station's own name on the platform: the same rib, bent over like a hoop, with the word standing on a rail */
@@ -123,6 +123,7 @@ export async function createHall({cats,q,small,nap}){ await Promise.all([documen
   { const b=new THREE.Mesh(new THREE.PlaneGeometry(PLAT.x-WX,12),glass); b.rotation.y=PI; for(const s of[-1,1]){ const c=b.clone(); c.position.set(s*(WX+.42+(PLAT.x-WX)/2),5.4,FRONT-.5); G.add(c)
       let z=FRONT-.5; for(let j=0;j<=rows;j++){ const has=cats[j*2+(s>0?1:0)], z2=j<rows&&has?DOOR-j*MOD+HALF+.16:-L-1; if(z-z2>.1){ const d=new THREE.Mesh(new THREE.PlaneGeometry(z-z2,12),glass); d.rotation.y=s*PI/2; d.position.set(s*(WX+.42),5.4,(z+z2)/2); G.add(d) } if(!(j<rows&&has))break; z=z2-2*(HALF+.16) } } }   // the platform's wall and the great hall's, from the garden side
   await nap();
+  await due('atlas');
   for(let i=0;i<cats.length;i++){ const c=cats[i], sd=i%2?1:-1, z=-(i>>1)*MOD+DOOR, plan=hangPictures(c.photos), o=new THREE.Group(), n=Math.round(plan.L/SB); o.position.set(sd*SX,0,z); o.rotation.y=-sd*PI/2; G.add(o);
     const wing={i,id:c.id,name:c.name,side:sd,z,o,L:plan.L,plan,pics:[]}; wings.push(wing); const zs=list(n).map(k=>-(k+.5)*SB); row('side',zs,mat,o); const F=new THREE.Group(); F.position.copy(o.position);F.rotation.copy(o.rotation);row('floorSide',zs,fm,F);floor.add(F);wing.floor=F;
     const se=new THREE.Mesh(piece('sideEnd'),mat); se.position.z=-plan.L; o.add(se); o.add(new THREE.Mesh(piece('sideIn'),mat));

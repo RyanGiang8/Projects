@@ -1,6 +1,6 @@
 /* The photography gallery: a white hall you walk through. Its shape is in ./form.js, the daylight on it is worked out by ./bake.js, and ./hall.js puts it together.
    This file is the visitor: where you stand, where you look, what a scroll, a swipe or a click does, and which photographs are loaded. */
-import { THREE, U, clamp, lerp, smooth } from '../kit.js';
+import { THREE, U, clamp, lerp, smooth } from '../kit.js'; import { due, settled, thanks } from '../parts/ahead.js';
 import { createHall, createOutside, EYE, HALF, BAY, MOD, DOOR, PLAT, SX } from './hall.js'; import { createStop, CAR, IN, WALK, stepIn } from './stop.js';
 const root=document.documentElement, $=q=>document.querySelector(q), cv=$('#scene'), Q=new URLSearchParams(location.search), PI=Math.PI, nap=()=>new Promise(r=>setTimeout(r));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches, CATS=window.GALLERY||[];
@@ -10,8 +10,9 @@ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2, soft=t=>t*t*(3-2*t), near0=a=
 let R; if(!root.classList.contains('as-list'))try{ R=new THREE.WebGLRenderer({canvas:cv,antialias:true,stencil:false,powerPreference:'high-performance'}) }catch(e){ root.classList.add('as-list');ride?.leave(true) }
 async function start(){
   const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(50,1,.12,2400), step=n=>ride?.progress(n); step(10); if(ride){ if(ride.arriving)await ride.seated(); await ride.fonts() }
+  const early=CATS.map(c=>{const i=new Image();i.decoding='async';i.src=small&&c.cover.low||c.cover.src;return i});   // the pictures by the doors come in while the hall is being built
   const hall=await createHall({cats:CATS,q,small,nap}); step(50); const {L,wings}=hall; scene.add(hall.o);
-  const out=await createOutside({hall,q,nap,R}); scene.add(out.o); const stop=createStop({q,PLAT}); scene.add(stop.o); step(76); scene.updateMatrixWorld(true);
+  await due('peak','peak2','land','ranges','grove',...[0,1,2,3,4,5,6].map(i=>'cloud'+i)); const out=await createOutside({hall,q,nap,R}); scene.add(out.o); const stop=createStop({q,PLAT}); scene.add(stop.o); step(76); scene.updateMatrixWorld(true);
 
   /* ---------- the mirror in the floor ---------- */
   const mir=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}), fu=hall.fm.uniforms; fu.tR.value=mir.texture; const vcam=new THREE.PerspectiveCamera(), plane=new THREE.Plane(), cp=new THREE.Vector4(), qv=new THREE.Vector4(), look=new THREE.Vector3(), UP=new THREE.Vector3(0,1,0);
@@ -23,9 +24,10 @@ async function start(){
   const START=small?9.8:3.7, HMAX=L-5.4+START, GAZE=small?1.02:.70, OFF=.80, TURN=4.6, last=w=>w.L-3.1, span=w=>2*last(w)+TURN; const P=(x=0,y=EYE,z=0,yaw=0,pitch=0)=>({x,y,z,yaw,pitch});
   const inHall=h=>P(0,EYE,START-h,0,.045*(1-smooth(HMAX-9,HMAX,h))+.075*smooth(HMAX-9,HMAX,h));
   /* a side hall is a loop: in along the left wall, round by the garden window, and back along the other wall, so every picture has its turn in front of you */
-  function inWing(w,s){ const D=last(w), S=span(w); let d,x,y; if(s<D){ d=s;x=OFF*smooth(0,3,s);y=GAZE*smooth(.2,3.4,s) } else if(s<D+TURN){ const u=(s-D)/TURN,k=soft(u); d=D+.7*Math.sin(PI*u);x=OFF*Math.cos(PI*k);y=GAZE-PI*k } else { d=S-s;x=-OFF*smooth(0,3,S-s);y=-PI+GAZE*smooth(.2,3.0,S-s) }
+  const BACK=small?3.1:2.2, REST=small?.42:.62;   // on the way round you look to the window early and step back, so that the last picture is there when you have turned and not a bare wall
+  function inWing(w,s){ const D=last(w), S=span(w); let d,x,y; if(s<D){ d=s;x=OFF*smooth(0,3,s);y=GAZE*smooth(.2,3.4,s)*(1-(1-REST)*smooth(D-2.4,D,s)) } else if(s<D+TURN){ const u=(s-D)/TURN,k=soft(u),y0=GAZE*REST; d=D-BACK*soft(clamp((u-(small?.05:.2))/.8));x=OFF*Math.cos(PI*k);y=y0+(GAZE-PI-y0)*k } else { d=(S-s)*(D-BACK)/D;x=-OFF*smooth(0,3,S-s);y=-PI+GAZE*smooth(.2,3.0,S-s) }
     const c=w.side, X=c*(SX+d+.2), Z=w.z+c*x; return P(X,EYE,Z,y-c*PI/2,0) }
-  const facing=e=>{ const w=e.wing, D=last(w), a=(HALF+OFF)/Math.tan(GAZE); return e.side<0?clamp(e.d-a,1.2,D):clamp(span(w)-e.d-a,D+TURN*.8,span(w)-1.2) };
+  const facing=e=>{ const w=e.wing, D=last(w), a=(HALF+OFF)/Math.tan(GAZE); if(e.side<0)return clamp(e.d-a,1.2,D); const E=D-BACK, d=e.d+a; return d<E?Math.min(span(w)-d*D/E,span(w)-1.2):D+TURN*(1-.32*clamp((d-E)/(a+.6))) };
   const n3=new THREE.Vector3(), room=()=>({w:small?W-20:W*.86,h:small?H-250:H-176,cy:small?H*.5-28:H*.5-4});   // the part of the screen a picture may fill
   function facePhoto(e){ const r=room(), t=Math.tan(cam.fov*PI/360), dist=Math.max(e.h*H/(r.h*2*t),e.w*H/(r.w*2*t)); e.m.getWorldPosition(n3).sub(hall.o.position); const c=e.wing.side, ry=e.m.parent.rotation.y+e.wing.o.rotation.y; return {...P(n3.x+Math.sin(ry)*dist,n3.y+(r.cy-H/2)/H*2*t*dist,n3.z+Math.cos(ry)*dist,ry,0),dist} }
 
@@ -52,13 +54,13 @@ async function start(){
   function hideCrisp(){ cur=null; crisp.onload=null; crisp.classList.remove('on') }
 
   /* ---------- loading pictures: the ones near you first, and only as many as the device can hold ---------- */
-  const KEEP=small?22:60, all=[...hall.pics,...wings.map(w=>({...w.cover,i:-1,wing:w,isCover:true}))], queue=[]; let loading=0; for(const e of all){e.t=null;e.state=0;e.in=0}
+  const KEEP=small?32:60, all=[...hall.pics,...wings.map(w=>({...w.cover,i:-1,wing:w,isCover:true}))], queue=[]; let loading=0; for(const e of all){e.t=null;e.state=0;e.in=0}
   const load=e=>{ e.state=1;loading++; const im=new Image(); im.decoding='async'; im.onload=async()=>{ try{await im.decode()}catch(_){} queue.push([e,im]) }; im.onerror=()=>{loading--;e.state=3}; im.src=small&&e.p.low||e.p.src };
   const far=e=>{ if(e.isCover)return st.mode==='hall'||st.mode==='go'?Math.abs(now.z-(e.wing.z-BAY))*.5:200; if(st.e&&st.e.wing===e.wing)return Math.abs(e.i-st.e.i)*2; if(st.w===e.wing||aim===e.wing){ const s=facing(e)-(st.w===e.wing?st.s:0); return s<-3?8-s*1.5:Math.abs(s) } return st.w?300+e.i:40+Math.abs(now.z-e.wing.z)*2+Math.min(e.d,60)*3 }; let aim=null; const want=(w,e)=>{aim=w};
   let tick10=0; function photos(dt){ if(queue.length){ const[e,im]=queue.shift(); loading--; const t=e.t=new THREE.Texture(im); t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=small?4:8;t.needsUpdate=true; if(e.isCover){const a=im.width/im.height,b=e.w/e.h;if(a>b)e.m.material.uniforms.uV.value.set(b/a,1,(1-b/a)/2,0);else e.m.material.uniforms.uV.value.set(1,a/b,0,(1-a/b)/2)} R.initTexture(t); e.m.material.uniforms.map.value=t; e.state=2 }
     for(const e of hall.pics){ const u=e.m.material.uniforms.uDim, to=st.mode==='photo'&&st.e!==e?.42:1; if(Math.abs(u.value-to)>.002)u.value+=(to-u.value)*(1-Math.exp(-dt*5)) }
     for(const e of all)if(e.state===2&&e.in<1){ e.in=calm?1:Math.min(1,e.in+dt/1.15); e.m.material.uniforms.uIn.value=soft(e.in) }
-    if((tick10=(tick10+1)%8)===0){ const a=all.map(e=>[far(e),e]).sort((x,y)=>x[0]-y[0]); a.forEach(([d,e],i)=>{ if(i<KEEP){ if(e.state===0&&loading<4&&(d<70||loading===0))load(e) } else if(e.state===2&&d>60){ e.t.dispose();e.t=null;e.state=0;e.in=0;e.m.material.uniforms.map.value=null;e.m.material.uniforms.uIn.value=0 } }) } }
+    if((tick10=(tick10+1)%8)===0){ const a=all.map(e=>[far(e),e]).sort((x,y)=>x[0]-y[0]); a.forEach(([d,e],i)=>{ if(i<KEEP){ if(e.state===0&&loading<6&&(d<70||loading===0))load(e) } else if(e.state===2&&d>60){ e.t.dispose();e.t=null;e.state=0;e.in=0;e.m.material.uniforms.map.value=null;e.m.material.uniforms.uIn.value=0 } }) } }
   const ready=w=>new Promise(r=>{ const t0=performance.now(), c=()=>{ const first=all.filter(e=>!e.isCover&&e.wing===w).sort((a,b)=>far(a)-far(b)).slice(0,3); first.every(e=>e.state>=2)||performance.now()-t0>900?r():setTimeout(c,40) }; c() });
 
   /* ---------- the words around the picture ---------- */
@@ -106,14 +108,14 @@ async function start(){
     if(++fr>90&&document.visibilityState==='visible'){ avg+=(dt-avg)*.03; if(fr>240&&avg>.0215&&quality>.56){quality*=.86;fr=0;avg=.016;resize()} } requestAnimationFrame(frame) }
   let running=false; const run=()=>{ if(running)return; running=true;last_=performance.now();requestAnimationFrame(frame) };
   resize(); addEventListener('resize',resize); pose(0); visible(); step(82);
-  try{ await Promise.race([R.compileAsync(scene,cam),new Promise(r=>setTimeout(r,8000))]) }catch(e){} step(90);
+  await settled(); try{ await Promise.race([R.compileAsync(scene,cam),new Promise(r=>setTimeout(r,8000))]) }catch(e){} step(90);
   { const c=[]; const hid=[]; scene.traverse(o=>{if(o.isMesh&&o.frustumCulled){o.frustumCulled=false;c.push(o)} if(!o.visible){hid.push(o);o.visible=true}}); draw(); c.forEach(o=>o.frustumCulled=true); hid.forEach(o=>o.visible=false) } step(96); hud();
   window.__hall={st,scene,cam,R,hall,out,go,toWing,toHall,toPhoto,leavePhoto,U,pose:p=>{arriving=()=>p},free:()=>{arriving=null},step:ms=>{frame},get now(){return now},get quality(){return quality},get loading(){return loading},all,inWing,facing,span};
   /* going home: from wherever you are you walk back to the platform, turning once on the way; the train comes in as you get there, you walk straight in and look out of its far side, and ../../ride/ride.js takes over. It leaves the way it came */
   let resting=false, wide=0, hurry=false, building=null; const spare=()=>hurry||!window.requestIdleCallback?new Promise(r=>setTimeout(r,hurry?0:40)):new Promise(r=>requestIdleCallback(()=>r(),{timeout:300}));
   const send=o=>{ const rt=new THREE.WebGLRenderTarget(8,8), c=[], v=o.visible; o.visible=true; o.traverse(m=>{if(m.isMesh&&m.frustumCulled){m.frustumCulled=false;c.push(m)}}); R.setRenderTarget(rt);R.render(o,cam);R.setRenderTarget(null);rt.dispose(); c.forEach(m=>m.frustumCulled=true); o.visible=v };
-  const station=()=>building=building||(async()=>{ const t=stop.call(); await spare(); const A=await stop.across(spare); for(const o of[t.o,A]){ o.visible=true; try{ await Promise.race([R.compileAsync(o,cam,scene),new Promise(r=>setTimeout(r,2500))]) }catch(e){} o.visible=false } send(t.o); await spare(); const kids=[...A.children]; for(const k of kids){ kids.forEach(o=>o.visible=o===k); send(A); await spare() } kids.forEach(o=>o.visible=true); stop.ready=true })();
-  const board=async o=>{ locked=true; hurry=true; hideCrisp(); tag(); await station(); const from={...now}, w=st.w, A=P(0,EYE,small?1.2:-2.6,PI,0), V=(x,z)=>new THREE.Vector3(x,0,z), pts=[V(from.x,from.z)]; let door=0; st.move=null;
+  const station=()=>building=building||(async()=>{ const t=await stop.callSoon(spare); await spare(); const A=await stop.across(spare); await settled(); thanks(); for(const o of[t.o,A]){ o.visible=true; try{ await Promise.race([R.compileAsync(o,cam,scene),new Promise(r=>setTimeout(r,2500))]) }catch(e){} o.visible=false } send(t.o); await spare(); const kids=[...A.children]; for(const k of kids){ kids.forEach(o=>o.visible=o===k); send(A); await spare() } kids.forEach(o=>o.visible=true); stop.ready=true })();
+  const board=async o=>{ locked=true; hurry=true; moved(); hideCrisp(); tag(); await station(); const from={...now}, w=st.w, A=P(0,EYE,small?1.2:-2.6,PI,0), V=(x,z)=>new THREE.Vector3(x,0,z), pts=[V(from.x,from.z)]; let door=0; st.move=null;
     if(w&&Math.abs(from.x)>2){ if(Math.abs(from.x)>SX+1.2)pts.push(V(w.side*(SX+.4),w.z)); pts.push(V(w.side*1.1,w.z+.9)); door=1 } if(A.z-pts[pts.length-1].z>5)pts.push(V(0,Math.min(A.z-1,pts[pts.length-1].z+4))); pts.push(V(A.x,A.z)); const way=new THREE.CatmullRomCurve3(pts,false,'centripetal'), len=way.getLength(), TT=clamp(1.9+len*.062,2.5,4.9);
     if(door){ const d=Math.max(0,Math.abs(from.x)-SX); door=d/len } const k0=Math.max(0,door-.06), k1=door?Math.min(.96,door+Math.max(.22,5/len)):clamp(9/len,.45,.8); homing=true; st.e=null; st.w=null; st.mode='hall'; st.h=st.th=0; hud();
     const L=stop.inTrain(A), T=stop.train, t0=WALK-.15-TT, a=new THREE.Vector3(); let t=t0, inn=0, gone=0, tun=0; from.yaw=near0(from.yaw); const dy=near0(PI-from.yaw); A.yaw=from.yaw+dy; stop.scenery.visible=true;

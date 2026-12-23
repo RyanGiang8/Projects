@@ -27,6 +27,8 @@
 (()=>{let h=.51;try{const v=parseFloat(localStorage.getItem('pond-hour'));if(!isNaN(v))h=v;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{if(!mid)e.viewTransition?.skipTransition()});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
 h=h<.30?'day':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
+<script>/* a helper on another processor core starts on the clouds, mountains and leaves while the page is still arriving: assets/pond/v2/parts/ahead.js */
+(()=>{try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'gallery',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
 <link rel="modulepreload" href="/assets/pond/v2/gallery.min.js">
 <link rel="modulepreload" href="/assets/pond/v2/shared.min.js">
 <link id="fonts" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet"></noscript>
@@ -62,7 +64,7 @@ nav a:hover,nav a[aria-current]{background:var(--mint);color:#15304f}
 .touch{display:none}@media(pointer:coarse){.touch{display:inline}.wheel{display:none}}
 #listOn{box-shadow:0 2px 14px rgba(60,84,110,.14);position:fixed;z-index:9;left:16px;top:18px;display:flex;align-items:center;gap:8px;height:44px;padding:0 17px 0 14px;border-radius:30px;background:var(--paper);color:var(--on-sky);font-weight:600;font-size:.95rem;transition:background .3s,color .45s;opacity:0;visibility:hidden}
 .in #listOn,.as-list #listOn{opacity:1;visibility:visible}#listOn:hover{background:var(--mint);color:#15304f}#listOn svg{width:18px;height:18px}
-#listOn .b{display:none}.as-list #listOn .a{display:none}.as-list #listOn .b{display:inline}.no-gl #listOn{display:none}
+#listOn .b{display:none}.as-list #listOn .a{display:none}.as-list #listOn .b{display:inline!important}.no-gl #listOn{display:none}
 /* the picture itself, laid over the one on the wall */
 #crisp{position:fixed;z-index:5;opacity:0;visibility:hidden;cursor:zoom-out;transition:opacity .15s,visibility 0s .15s;touch-action:none;-webkit-user-drag:none}
 #crisp.on{opacity:1;visibility:visible;transition:opacity .4s}
@@ -84,7 +86,7 @@ nav a:hover,nav a[aria-current]{background:var(--mint);color:#15304f}
   #halls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0 12px;bottom:calc(14px + var(--low))}#halls .slip{padding:3px 4px 4px;font-size:min(.95rem,3.75vw)}
   #place{bottom:calc(14px + var(--low));padding:0 12px}#place .name{min-width:0;flex:1 1 auto;padding:4px 8px}#back span{display:none}#back{padding:4px 13px 5px}
   #how{bottom:calc(126px + var(--low));font-size:1rem}
-  #listOn{left:9px;top:auto;bottom:calc(128px + var(--low));width:44px;height:44px;padding:0;justify-content:center}.as-list #listOn{bottom:calc(16px + var(--low))}
+  #listOn{left:9px;top:auto;bottom:calc(128px + var(--low));width:44px;height:44px;padding:0;justify-content:center}.as-list #halls{display:none}.as-list #listOn{bottom:calc(16px + var(--low));width:auto;padding:0 18px 0 14px}
   [data-mode=wing] #listOn,[data-mode=photo] #listOn{bottom:calc(72px + var(--low))}
   [data-mode=photo] #listOn{opacity:0!important;visibility:hidden!important}
   #list{padding:92px 14px 90px}.sheet{columns:2;column-gap:9px}.sheet a{margin-bottom:9px}

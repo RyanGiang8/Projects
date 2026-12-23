@@ -1,14 +1,15 @@
 // Trees for the pond scene: modelled trunks and boughs + foliage made of thousands of painted leaf-spray cards.
 // Every leaf is one flat gouache tone. The tone comes from where the card sits in its clump and in the crown, never from the card itself.
-import { THREE, PAL, rng, noise, clamp, lerp, smooth, uniforms, GLSL, painted, merge, canvasTex } from '../kit.js';
+import { given } from './ahead.js'; import { THREE, PAL, rng, noise, clamp, lerp, smooth, uniforms, GLSL, painted, merge, canvasTex } from '../kit.js';
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z), TAU = Math.PI*2, UP = V(0,1,0);
 const cache = new Map(), once = (k,f) => { if(!cache.has(k)) cache.set(k,f()); return cache.get(k) };
 
 // ---------------------------------------------------------------- leaf atlas
 // 4x4 tiles, one species per row. R = leaf tone (128 neutral), G = marks inside a leaf (vein, petal), B = twig, A = cutout.
 // Tile space: x -.5...5, y -.5 (twig base) .. .5 (tip).
-function atlas(q){ return once('atlas', () => {
-  const S = q<.75?1024:2048, T = S/4, mk = () => { const c=document.createElement('canvas'); c.width=c.height=S; return c.getContext('2d',{willReadFrequently:true}) };
+function atlas(q){ return once('atlas', () => { const S=q<.75?1024:2048, t=new THREE.DataTexture(given('atlas',()=>leafAtlas(S)),S,S,THREE.RGBAFormat); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=4; t.needsUpdate=true; return t }) }
+export function leafAtlas(S){
+  const T = S/4, mk = () => { const c=globalThis.document?document.createElement('canvas'):new OffscreenCanvas(S,S); c.width=c.height=S; return c.getContext('2d',{willReadFrequently:true}) };
   const col = mk(), alp = mk(); col.fillStyle='rgb(118,128,0)'; col.fillRect(0,0,S,S);
   let r;
   const both = f => { f(col); f(alp) };
@@ -43,8 +44,8 @@ function atlas(q){ return once('atlas', () => {
     leaf(0,.22,Math.PI/2,.24,.05,.5,0) });
   for(let i=2;i<4;i++) tile(i,3,151+i,() => { twig([[0,-.48],[.03,-.2],[r.range(-.1,.1),.05]],.010); for(let k=0;k<9;k++){ const u=k/8, y=-.36+u*.42, a=Math.PI/2+(k&1?1:-1)*lerp(1.25,.12,u)+r.range(-.2,.2), L=r.range(.28,.40); leaf(r.range(-.01,.01),y,a,Math.min(L,.44/Math.max(Math.abs(Math.cos(a)),.3)),.062,tone(),1,r.range(-.05,.05)) } });
   const a=col.getImageData(0,0,S,S), b=alp.getImageData(0,0,S,S).data, d=new Uint8Array(a.data.buffer); for(let i=3;i<d.length;i+=4) d[i]=b[i];
-  const t=new THREE.DataTexture(d,S,S,THREE.RGBAFormat); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=4; t.needsUpdate=true; return t;
-}) }
+  return d;
+}
 export const _atlas = atlas, _made = cache;   // used only by the study sheet
 
 // ---------------------------------------------------------------- foliage material
