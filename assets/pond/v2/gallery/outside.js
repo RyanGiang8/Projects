@@ -4,7 +4,7 @@
    Behind a round window the country is in layers, each at its own distance (sky, mountains, wooded shore), over a real sheet of water. They are looked up along your line of sight, so they slide past one another as you walk. */
 import { THREE, U, PAL, GLSL, uniforms, rng, clamp } from '../kit.js';
 import { skyDome, distance, cloudTextures } from '../parts/distance.js';
-import * as trees from '../parts/trees.js'; import { torii } from '../parts/village.js';
+import * as trees from '../parts/trees.js'; import { torii } from '../parts/village.js'; import { hourNow, setHour } from '../parts/hours.js';
 const PI=Math.PI, N=16, T=Math.tan(PI/N), V0=-.62, V1=1.30, LEVEL=6, HIGH=20, PL={x:1.25,v0:-.14,v1:[1.5,1.1,.42]}, C=c=>({value:new THREE.Color(c)});
 export const LAWN=-.55, LOW=-1.3;   // the garden beside the hall, and the ground in front of the platform
 const O={ tP:{value:null}, uCell:{value:new THREE.Vector2(1,1)}, uBox:{value:new THREE.Vector4(24,60,60,5.4)}, gHi:C(PAL.grassHi), gLit:C(PAL.grassLit), gMid:C(PAL.grassMid), gSh:C(PAL.grassShade), uPx:{value:.001} };   // uBox: how far the lawn reaches sideways, back, forward; where the platform ends
@@ -16,14 +16,14 @@ const OUT=DEC+`uniform sampler2D tP; uniform vec2 uCell; uniform vec4 uBox; unif
   vec3 outside(vec3 o,vec3 d){ vec3 c=far_(d); if(d.y>=-.012||o.y<-.2)return c; vec3 p=o+d*((${LAWN}-o.y)/d.y); if(p.z>uBox.w)p=o+d*((${LOW}-o.y)/d.y);
     vec2 w=p.xz; float n=vnoise(w*.35)-.5, e=max(max(abs(w.x)-uBox.x,-w.y-uBox.y),w.y-uBox.z)+n*2.2; if(e>0.)return c; float k=length(w-o.xz);
     float b=fbm2(w*vec2(.30,.55)), s=vnoise(w*vec2(2.1,5.))-.5, l=b+s*.16*(1.-smoothstep(14.,30.,k)); vec3 g=mix(gSh,gMid,smoothstep(.22,.30,l)); g=mix(g,gLit,smoothstep(.40,.46,l)); g=mix(g,gHi,smoothstep(.60,.66,l)*.75);
-    g=mix(g,gHi,smoothstep(-1.1,-.1,e)*.55); return g; }`;
+    g=mix(g,gHi,smoothstep(-1.1,-.1,e)*.55); if(uNight>.2){ float sx=max(0.,abs(w.x)-5.6), ev=smoothstep(.25,.5,uNight); vec3 k=g; g=toned(g)*(1.-.32*ev); g+=k*vec3(.62,.27,.09)*ev*exp(-sx*.55)*(.55+.45*cos(w.y*.8976))*step(w.y,1.); } return g; }`;
 export const outsideMat=(o={})=>new THREE.ShaderMaterial({ side:o.side??THREE.FrontSide, depthWrite:!o.sky, uniforms:uniforms(O), vertexShader:`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; ${o.sky?'gl_Position.z=gl_Position.w*.99999;':''} }`,
   fragmentShader:GLSL+OUT+`varying vec3 vW; void main(){ gl_FragColor=vec4(outside(cameraPosition,normalize(vW-cameraPosition)),1.);
     #include <colorspace_fragment>
   }` });
 
 /* ---------- the far country, built only to be painted ---------- */
-function country(q){ const S=new THREE.Scene(), far=distance(q), [land,groves,ranges,pk2,pk,sl]=far.children, junk=[far]; const sky=skyDome(q); sky.renderOrder=20; S.add(sky);
+function country(q){ const S=new THREE.Scene(), far=distance(q), [land,groves,ranges,pk2,pk,sl]=far.children, junk=[far]; const sky=skyDome(q); setHour(hourNow(),{sky:sky.material.uniforms,sun:[.34,.13],moon:[-.27,.36]}); sky.renderOrder=20; S.add(sky);
   land.material.fragmentShader=land.material.fragmentShader.replaceAll('step(vW.z,-59.)','0.');   // the lake covers the river
   { const p=land.geometry.attributes.position,i=land.geometry.index.array,k=[]; for(let j=0;j<i.length;j+=3)if(p.getZ(i[j])<-62&&p.getZ(i[j])>-452)k.push(i[j],i[j+1],i[j+2]); land.geometry.setIndex(k) }
   // the forests are flat cut-outs that know their own place, so each quarter gets its own list
@@ -37,7 +37,7 @@ function country(q){ const S=new THREE.Scene(), far=distance(q), [land,groves,ra
   { const G=quarter(3); stand(G,pk,P1,20,-700,1.2,60,-1); stand(G,pk2,P2,-340,-800,1.05,92) }
   const water=new THREE.Mesh(new THREE.CircleGeometry(1400,64).rotateX(-PI/2),new THREE.ShaderMaterial({uniforms:uniforms({tR:{value:null},mR:{value:new THREE.Matrix4()},c0:C('#3f9fd0'),c1:C('#8fd3ea'),c2:C('#eafaf6')}),vertexShader:`varying vec3 vW; varying vec4 vR; uniform mat4 mR; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vR=mR*w; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader:GLSL+`varying vec3 vW; varying vec4 vR; uniform sampler2D tR; uniform vec3 c0,c1,c2; void main(){ vec3 V=cameraPosition-vW; float d=length(V), f=1.+d*.012, s=vnoise(vW.xz*vec2(.06,.30)/f)-.5, s2=vnoise(vW.xz*vec2(.16,1.1)/f+7.)-.5; vec2 q=vR.xy/vR.w; q.x+=s2*.006; q.y+=s*.022+s2*.010; vec3 r=texture2D(tR,q).rgb*.5+texture2D(tR,q+vec2(0.,.012)).rgb*.25+texture2D(tR,q-vec2(0.,.012)).rgb*.25;
-      float k=1.-clamp(V.y/d,0.,1.), fr=mix(.30,.86,pow(k,3.)); vec3 c=mix(mix(c0,c1,smoothstep(40.,320.,d)),r,fr); c=mix(c,c2,smoothstep(.30,.36,s+s2*.35)*.35*smoothstep(60.,200.,d)*(1.-smoothstep(200.,330.,d))); gl_FragColor=vec4(c,.5); }`})); water.position.y=LEVEL; water.renderOrder=1; S.add(water);
+      float k=1.-clamp(V.y/d,0.,1.), fr=mix(.30,.86,pow(k,3.)); vec3 c=mix(toned(mix(c0,c1,smoothstep(40.,320.,d))),r,fr); c=mix(c,toned(c2),smoothstep(.30,.36,s+s2*.35)*.35*smoothstep(60.,200.,d)*(1.-smoothstep(200.,330.,d))); gl_FragColor=vec4(c,.5); }`})); water.position.y=LEVEL; water.renderOrder=1; S.add(water);
   
   const tall=[]; { const CT=cloudTextures(q), like=sl.children[0].material, pl=new THREE.PlaneGeometry(1,1).translate(0,.5,0); for(const[k,i,x,w,flip]of[[0,1,-430,560,1],[0,0,500,600,-1],[0,3,60,760,1],[0,4,-130,250,1],[1,0,-300,520,1],[1,3,260,600,-1],[3,1,320,520,-1],[3,2,-240,620,1]]){ const t=CT[i], m=like.clone(); m.uniforms.map.value=t.tex; const c=new THREE.Mesh(pl,m), G=new THREE.Group(); G.rotation.y=-k*PI/2; c.position.set(x,i===4?300:-14,-1150); c.scale.set(w*flip,w/t.aspect,1); m.side=THREE.DoubleSide; c.renderOrder=23; G.add(c); S.add(G); tall.push(c) } }
   const kinds=[[],[],[]]; S.traverse(o=>{ if(!o.isMesh)return; const m=o.material; if(o===sky||tall.includes(o)||sl.children.some(c=>c.material===m))kinds[0].push(o); else if(o.geometry===pk.geometry||o.geometry===pk2.geometry)kinds[1].push(o); else kinds[2].push(o) });
@@ -45,7 +45,7 @@ function country(q){ const S=new THREE.Scene(), far=distance(q), [land,groves,ra
   return {S,sky,water,junk,only} }
 
 /* paints it: sixteen narrow pictures all the way round, and three wide layers for each of the three ways the round windows face */
-async function paint(R,q,nap){ const K=q>.7?1:.62, S=country(Math.max(q,.75)), cw=Math.round(2*T*660*K/8)*8, ch=Math.round((V1-V0)*660*K/8)*8, lin={type:THREE.HalfFloatType,minFilter:THREE.LinearFilter};
+async function paint(R,q,nap){ const K=q>.7?1:.85, S=country(Math.max(q,.75)), cw=Math.round(2*T*660*K/8)*8, ch=Math.round((V1-V0)*660*K/8)*8, lin={type:THREE.HalfFloatType,minFilter:THREE.LinearFilter};
   const pw=PL.x*2*700*K, rt=(w,h,o)=>new THREE.WebGLRenderTarget(w,h,o); const atlas=rt(cw*8,ch*2,{depthBuffer:false,minFilter:THREE.LinearFilter}), an=Math.min(8,R.capabilities.getMaxAnisotropy()), plates=[0,1,3].map(k=>[k,PL.v1.map((v,i)=>{ const f=(k?.55:1)*[.6,1,1][i]; return rt(Math.round(pw*f),Math.round((v-PL.v0)*700*K*f),{depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:an,wrapS:i===1?THREE.ClampToEdgeWrapping:THREE.MirroredRepeatWrapping}) })]);
   const cam=new THREE.PerspectiveCamera(), mir=new THREE.PerspectiveCamera(), wu=S.water.material.uniforms, tiny=new THREE.OrthographicCamera(-1,1,1,-1,0,1), copy=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:null}},vertexShader:'varying vec2 u; void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D t; varying vec2 u; void main(){ vec4 c=texture2D(t,u); vec3 l=clamp(c.rgb,0.,1.); l=mix(l*12.92,1.055*pow(l,vec3(1./2.4))-.055,step(.0031308,l)); l=mix(vec3(dot(l,vec3(.3,.5,.2))),l,1.14); l=pow(clamp(l,0.,1.),vec3(1.14)); gl_FragColor=vec4(l,c.a); }'})), cs=new THREE.Scene(); cs.add(copy); copy.frustumCulled=false;
   for(const c of[cam,mir]){c.layers.enableAll();c.matrixWorldAutoUpdate=true} S.S.updateMatrixWorld(true); const keep=[R.autoClear,R.getRenderTarget()]; R.autoClear=true;
@@ -58,7 +58,7 @@ async function paint(R,q,nap){ const K=q>.7?1:.62, S=country(Math.max(q,.75)), c
   S.S.traverse(o=>{ if(o.isMesh){o.geometry.dispose(); const u=o.material.uniforms; for(const n in u)if(u[n].value?.isTexture&&n==='map')u[n].value.dispose(); o.material.dispose()} }); for(const g of S.junk)g.traverse(o=>{o.geometry?.dispose();o.material?.dispose?.()}); copy.material.dispose(); return Object.fromEntries(plates.map(([k,p])=>[k,p.map(t=>t.texture)])) }
 
 /* ---------- everything outside ---------- */
-export async function createOutside({hall,q,nap,R,at}){ const {MOD,DOOR,WX,SX}=at, G=new THREE.Group(), B=new THREE.Group(), L=hall.L, r=rng(8), lo=Math.min(q,.6); U.shadeOn.value=0; U.night.value=0; O.uBox.value.set(WX+17,L+30,64,at.PLAT.z);
+export async function createOutside({hall,q,nap,R,at}){ const {MOD,DOOR,WX,SX}=at, G=new THREE.Group(), B=new THREE.Group(), L=hall.L, r=rng(8), lo=Math.min(q,.6); U.shadeOn.value=0; O.uBox.value.set(WX+17,L+30,64,at.PLAT.z);
   const plates=await paint(R,q,nap); const put=(P,o,x,y,z,s=1,ry=0)=>{o.position.set(x,y,z);o.scale.setScalar(s);o.rotation.y=ry;P.add(o);return o};
   const sky=new THREE.Mesh(new THREE.SphereGeometry(900,24,16),outsideMat({sky:1,side:THREE.BackSide})); sky.renderOrder=20; sky.frustumCulled=false; G.add(sky);
   /* what a round window shows. S: how far off you are when you first see it, there f sets how large the mountain is. back: where this sheet hangs (behind everything real out there), deep: how far below your eyes the water lies */
@@ -73,14 +73,14 @@ export async function createOutside({hall,q,nap,R,at}){ const {MOD,DOOR,WX,SX}=a
       void main(){ vec3 d=vP-vC; vec2 o=vC.xy+d.xy*((vC.z-uO.z)/-d.z); if(vC.z<uO.z||length(o-uO.xy)>uO.w)discard;   // only through its own window, never from the garden
       d=normalize(d); float land; vec3 c=view(d,vec2(0.),0.,land); float y=-d.y/-d.z;
       if(land<.99&&y>-.001){ float t=uH/max(-d.y,.004); vec2 p=vec2(vC.x+d.x*t,vC.z+d.z*t); float g=1.+t*.035; float s=vnoise(p*vec2(.16,.62)/g+vec2(uTime*.03,uTime*.10))-.5, s2=vnoise(p*vec2(.42,2.1)/g+7.+vec2(-uTime*.05,uTime*.16))-.5, n=min(1.,y*22.+.12), l2; vec2 w=vec2(s2*.030+s*.02,s*.050+s2*.030)*n; vec3 q=view(d,w,1.,l2);
-        float fr=mix(.42,.86,exp(-max(y,0.)*7.)); vec3 b=mix(vec3(.12,.50,.70),vec3(.03,.27,.50),smoothstep(.02,.42,y+s*.05)); q=mix(b,q,fr)*(1.+.10*step(.17,s+s2*.5)-.06*step(.17,-s-s2*.5)); q=mix(q,vec3(.92,.98,.97),smoothstep(.40,.46,s*.75+s2*.62)*.62*smoothstep(.012,.05,y)*(1.-smoothstep(.30,.7,y))); q=mix(vec3(.80,.92,.95),q,smoothstep(0.,.022,y)*.6+.4); c=mix(q,c,land); }
+        float fr=mix(.42,.86,exp(-max(y,0.)*7.)); vec3 b=toned(mix(vec3(.12,.50,.70),vec3(.03,.27,.50),smoothstep(.02,.42,y+s*.05))); q=mix(b,q,fr)*(1.+.10*step(.17,s+s2*.5)-.06*step(.17,-s-s2*.5)); q=mix(q,toned(vec3(.92,.98,.97)),smoothstep(.40,.46,s*.75+s2*.62)*.62*smoothstep(.012,.05,y)*(1.-smoothstep(.30,.7,y))); q=mix(toned(vec3(.80,.92,.95)),q,smoothstep(0.,.022,y)*.6+.4); c=mix(q,c,land); }
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`})); m.position.set(x,1.62,-back); m.frustumCulled=false; return m };
   B.add(picture(0,{S:L+4,f:[19,12.6,10.5],back:90,x:0,cy:3.95,R:3.4,D:[80,44,27],deep:3.4,wide:420})); B.position.z=-L;
   /* and what really stands out there: a gate in the water, its double below it */
   { const y=1.62-3.4; for(const[o,x,z,s,ry]of[[torii(lo),-4.6,-25,1.25,.22]]){ put(B,o,x,y,z,s,ry); const d=o.clone(); d.scale.y=-s; d.position.y=y; B.add(d) }
-    const w=new THREE.Mesh(new THREE.PlaneGeometry(16,18).rotateX(-PI/2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:uniforms({}),vertexShader:`varying vec2 vU,vW; void main(){ vU=uv; vW=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,fragmentShader:GLSL+`varying vec2 vU,vW; void main(){ float s=vnoise(vW*vec2(.5,2.6)+vec2(0.,uTime*.2))-.5; vec2 e=abs(vU*2.-1.); gl_FragColor=vec4(vec3(.36,.68,.82),(.52+.6*step(.16,s))*(1.-smoothstep(.5,1.,max(e.x,e.y)))); 
+    const w=new THREE.Mesh(new THREE.PlaneGeometry(16,18).rotateX(-PI/2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:uniforms({}),vertexShader:`varying vec2 vU,vW; void main(){ vU=uv; vW=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,fragmentShader:GLSL+`varying vec2 vU,vW; void main(){ float s=vnoise(vW*vec2(.5,2.6)+vec2(0.,uTime*.2))-.5; vec2 e=abs(vU*2.-1.); gl_FragColor=vec4(toned(vec3(.36,.68,.82)),(.52+.6*step(.16,s))*(1.-smoothstep(.5,1.,max(e.x,e.y)))); 
       #include <colorspace_fragment>
     }`})); w.position.set(-4.6,y+.02,-22); w.renderOrder=22; B.add(w) }
   const frame=B; put(frame,trees.sakura(q),-8.4,-1.6,-8.2,.60,.5); for(const[x,y,z,k,s]of[[-4.6,-.5,-3.2,'azalea',1.2],[-3.0,-.75,-2.6,'green',1.0],[4.5,-.45,-3.2,'green',1.35],[3.1,-.8,-2.6,'azalea',1.0],[6.6,-.3,-5,'azalea',1.7]])put(frame,trees.bush((x*3+20)|0,k,lo),x,y,z,s,x); await nap();

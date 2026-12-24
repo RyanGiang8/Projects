@@ -2,18 +2,31 @@
    One great hall along -z to a round opening, with a side hall for every kind of photograph. */
 import { THREE, U, PAL, painted, rng, clamp, lerp, smooth, canvasTex } from '../kit.js';
 import * as trees from '../parts/trees.js'; import { due } from '../parts/ahead.js';
-import { PIECES, BAY, MOD, WX, SX, HALF, SB, CROWN, inArch } from './form.js';
+import { PIECES, BAY, MOD, WX, SX, HALF, SB, CROWN, inArch, outline } from './form.js';
 import { LIGHT } from './baked.js';
-import { createOutside as outside, outsideMat } from './outside.js';
+import { createOutside as outside, outsideMat } from './outside.js'; import { hourNow, tone, setHour } from '../parts/hours.js';
 export { BAY, MOD, HALF, SX }; export const DOOR=-BAY*1.5, EYE=1.62, PLAT={z:5.4,x:21}, FRONT=BAY/2;
 const PI=Math.PI, INK='#1d4b57', SERIF="'Shippori Mincho',serif";
 
 /* ---------- light on white ---------- */
-export const I={ sunD:{value:new THREE.Vector3(-.37,.90,.20).normalize()}, sunK:{value:1}, end:{value:-50} };
-const WHITE=`uniform vec3 sunD; uniform float sunK,end;
+/* the hour, as it was chosen on the homepage. By day the hall is lit by the sky alone; toward evening the daylight sinks and the paper lanterns come on. Each row: noon, golden hour, sunset, blue hour, night */
+export const T=hourNow(), EVE=smooth(.20,.46,T); const lit=(...k)=>({value:tone(T,k)});
+export const I={ sunD:{value:new THREE.Vector3(-.37,.90,.20).lerp(new THREE.Vector3(-.74,.62,.24),smooth(.15,.45,T)*(1-smooth(.6,.75,T))).normalize()}, sunK:{value:1}, end:{value:-50}, eve:{value:EVE}, dark:{value:smooth(.1,.5,T)},
+  dayC:lit([1,1,1],[1.02,.90,.74],[.38,.25,.27],[.12,.12,.22],[.045,.062,.13]), sunC:lit([1,1,1],[1.05,.82,.54],[1.05,.42,.19],[.035,.045,.10],[.022,.046,.11]), topC:lit([1,1,1],[1,.93,.80],[1,.60,.48],[.24,.26,.56],[.045,.09,.24]),
+  airC:lit([.80,.83,.86],[.86,.77,.66],[.36,.21,.20],[.11,.08,.12],[.055,.045,.075]), lampC:{value:new THREE.Vector3(2.05,1.02,.40)}, photoC:lit([1,1,1],[1,.99,.97],[1,.965,.92],[.98,.93,.86],[.96,.90,.82]) };
+const LX=3.7, LY=4.5, PZ=FRONT+1.7, SY=3.30, STEP=3.6;   // where the lanterns hang: a pair every two bays of the great hall, a row along the platform, a row down each side hall
+const WHITE=`uniform vec3 sunD,dayC,sunC,topC,airC,lampC; uniform float sunK,end,eve,dark;
   float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
   // from an amount of light to a white: shade leans to a cool sky, light to a warm noon. It never gets dark in here
-  vec3 white(float e){ e=max(e,.24); float v=1.-exp(-.74*pow(e,1.30)); v=v*.90+.10; return vec3(pow(v,1.09),pow(v,1.04),pow(v,.95))*vec3(1.,.995,.985); }
+  vec3 white(vec3 e){ vec3 v=1.-exp(-.74*pow(max(e,1e-4),vec3(1.30))); v=v*.90+.10*(1.-dark*.86); return vec3(pow(v.r,1.09),pow(v.g,1.04),pow(v.b,.95))*vec3(1.,.995,.985); }
+  // a row of lanterns, summed as one soft line of light that swells and sinks along its length. q: how far off the line, k: turns per metre along it
+  float row(vec2 q,vec2 n,float up,float z,float k){ float r=sqrt(dot(q,q)+.05), a=dot(-q,n)/r; return (.42+.58*a)*(1.+.95*exp(-r*k*.85)*cos(z*k))/(r*r*.42+.55); }
+  float lanterns(vec3 p,vec3 n){ if(eve<=0.)return 0.; float ax=abs(p.x), s; if(ax>${SX.toFixed(2)}&&p.z<1.7){ float c=mod(p.z+12.25,14.)-7.; s=row(vec2(c,p.y-${SY.toFixed(2)}),vec2(n.z,n.y),0.,ax-${(SX+1.8).toFixed(2)},${(2*PI/STEP).toFixed(4)})*.92*smoothstep(${(SX-1.2).toFixed(2)},${(SX+1).toFixed(2)},ax); }
+    else if(p.z<2.4){ s=0.; for(int i=0;i<2;i++){ float e=i==0?1.:-1.; s+=row(vec2(p.x-e*${LX.toFixed(2)},p.y-${LY.toFixed(2)}),n.xy,0.,p.z,${(2*PI/7).toFixed(4)}); } }
+    else s=row(vec2(p.z-${PZ.toFixed(2)},p.y-${LY.toFixed(2)}),vec2(n.z,n.y),0.,p.x-3.5,${(2*PI/7).toFixed(4)})*1.1;
+    return max(s,0.)*eve; }
+  // all the light there is at a place: what the sky gives (worked out beforehand), the sun, the lanterns. ao: how open the place is
+  vec3 light(float e,float t,float s,vec3 p,vec3 n){ return max(e*t,.24)*dayC+s*sunK*2.6*sunC+lampC*lanterns(p,n)*(.35+.65*smoothstep(.05,.9,e)); }
   // faces turned to the roof and away from you catch more; the ones turned toward you stay a breath darker, so every rib has an edge
   float turn(vec3 n){ return mix(.70,1.16,.5+.5*dot(n,vec3(-.30,.74,-.60))); }
   // the sun: through the skylight of the great hall (cut by the fins that cross it), through the arched windows on its left, and through the slot over each side hall
@@ -21,8 +34,8 @@ const WHITE=`uniform vec3 sunD; uniform float sunK,end;
     if(ax>${SX.toFixed(2)}){ float t=(4.6-p.y)/sunD.y; if(t<0.)return 0.; vec3 h=p+sunD*t; float e=.02+t*.012, l=abs(mod(h.z+12.25,14.)-7.); float b=1.-smoothstep(.36-e,.36+e,l), r=abs(fract((abs(h.x)-${SX.toFixed(2)})/1.2)-.5)*1.2; return b*smoothstep(.02,.05+e,r); }
     if(p.y>${(CROWN-.3).toFixed(2)})return 0.; float t=(${CROWN.toFixed(2)}-p.y)/sunD.y; vec3 h=p+sunD*t; float e=.02+t*.009; float b=1.-smoothstep(.66-e,.66+e,abs(h.x)); float z=abs(fract(h.z/.875)-.5)*.875; b*=smoothstep(.07-e*.6,.10+e*.8,.4375-z+.02);
     float t2=(-5.15-p.x)/sunD.x; vec3 w=p+sunD*t2; float a=mod(-w.z,14.); a=min(abs(a-1.75),abs(a-12.25)); float e2=.02+t2*.02, hw=1.36*pow(max(0.,1.-pow(clamp((w.y-2.10)/1.72,0.,1.),2.05)),.7); float q=(1.-smoothstep(hw-e2,hw+e2,a))*smoothstep(.36-e2,.36+e2,w.y)*step(w.y,3.82)*smoothstep(.008,.022+e2,abs(a-.47))*smoothstep(.008,.022+e2,abs(w.y-2.45));
-    return max(b,q)*f; }
-  vec3 air(vec3 c,float d){ return mix(c,vec3(.80,.83,.86),(1.-exp(-max(0.,d-10.)*.014))*.5); }
+    return max(b,q*step(0.,t2))*f; }
+  vec3 air(vec3 c,float d){ return mix(c,airC,(1.-exp(-max(0.,d-10.)*.014))*.5); }
   vec3 fin(vec3 c){ return c+(hash(gl_FragCoord.xy)-.5)/255.; }
 `;
 const u=e=>({...I,...e});
@@ -33,7 +46,7 @@ const whiteMat=(o={})=>new THREE.ShaderMaterial({ side:o.side??THREE.FrontSide, 
     p=instanceMatrix*p; n=mat3(instanceMatrix)*n;
     #endif
     vec4 w=modelMatrix*p; vW=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader:WHITE+`uniform float uHot; varying float vE; varying vec3 vN,vW; void main(){ vec3 n=vN/max(length(vN),1e-4); float e=vE; vec3 c=white(e*turn(n)+sun(vW,n)*sunK*2.6*smoothstep(3.6,2.4,e)+uHot); c=mix(c,vec3(1.),smoothstep(2.6,3.6,e));
+  fragmentShader:WHITE+`uniform float uHot; varying float vE; varying vec3 vN,vW; void main(){ vec3 n=vN/max(length(vN),1e-4); float e=vE; vec3 c=white(light(min(e,3.6),turn(n),sun(vW,n)*smoothstep(3.6,2.4,e),vW,n)+uHot); c=mix(c,topC,smoothstep(2.6,3.6,e));
     gl_FragColor=vec4(air(c,distance(vW,cameraPosition)),1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb=fin(gl_FragColor.rgb); }` });
@@ -44,7 +57,7 @@ const floorMat=()=>new THREE.ShaderMaterial({ uniforms:u({tR:{value:null},mR:{va
     p=instanceMatrix*p;
     #endif
     vec4 w=modelMatrix*p; vW=w.xyz; vR=mR*w; gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader:WHITE+`uniform sampler2D tR; varying float vE; varying vec3 vW; varying vec4 vR; void main(){ float d=distance(vW,cameraPosition); vec3 V=(cameraPosition-vW)/d; float s=sun(vW,vec3(0.,1.,0.)); vec3 c=white(vE*.66+s*sunK*2.6);
+  fragmentShader:WHITE+`uniform sampler2D tR; varying float vE; varying vec3 vW; varying vec4 vR; void main(){ float d=distance(vW,cameraPosition); vec3 V=(cameraPosition-vW)/d; float s=sun(vW,vec3(0.,1.,0.)); vec3 c=white(light(vE*.66,1.,s,vW,vec3(0.,1.,0.)));
     vec2 q=vR.xy/vR.w; vec3 r=textureLod(tR,q,1.6).rgb*.40+(textureLod(tR,q+vec2(0.,.010),3.2).rgb+textureLod(tR,q-vec2(0.,.010),3.2).rgb+textureLod(tR,q+vec2(.006,0.),2.8).rgb+textureLod(tR,q-vec2(.006,0.),2.8).rgb)*.15;
     float f=.16+.66*pow(1.-clamp(V.y,0.,1.),2.2); c=mix(c,r*vec3(.985,.99,1.),f*(1.-s*.62));
     gl_FragColor=vec4(air(c,d),1.);
@@ -52,7 +65,7 @@ const floorMat=()=>new THREE.ShaderMaterial({ uniforms:u({tR:{value:null},mR:{va
     gl_FragColor.rgb=fin(gl_FragColor.rgb); }` });
 /* a photograph, shown exactly as it is. It comes up out of the white as it arrives */
 export const photoMaterial=()=>new THREE.ShaderMaterial({ uniforms:u({map:{value:null},uIn:{value:0},uDim:{value:1},uV:{value:new THREE.Vector4(1,1,0,0)}}), vertexShader:`uniform vec4 uV; varying vec2 vU,vQ; void main(){ vQ=uv; vU=uv*uV.xy+uV.zw; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }`,
-  fragmentShader:`uniform sampler2D map; uniform float uIn,uDim; varying vec2 vU,vQ; void main(){ vec3 p=vec3(.86,.87,.875),c=p; if(uIn>0.)c=mix(p,texture2D(map,vU).rgb,smoothstep(0.,1.,uIn*1.7-(1.-vQ.y)*.7)); gl_FragColor=vec4(mix(vec3(.93,.935,.94),c,uDim),1.);
+  fragmentShader:`uniform sampler2D map; uniform float uIn,uDim; uniform vec3 photoC,dayC,lampC; uniform float eve; varying vec2 vU,vQ; void main(){ vec3 b=min(dayC+lampC*eve*.36,vec3(1.)), p=vec3(.86,.87,.875)*b,c=p; if(uIn>0.)c=mix(p,texture2D(map,vU).rgb*photoC,smoothstep(0.,1.,uIn*1.7-(1.-vQ.y)*.7)); gl_FragColor=vec4(mix(vec3(.93,.935,.94)*b*(1.-.72*eve),c,uDim),1.);
     #include <colorspace_fragment>
   }` });
 /* the soft shadow a hung picture throws on its wall */
@@ -71,35 +84,53 @@ const constE=(g,f)=>{ const n=g.attributes.normal,E=new Float32Array(n.count); f
 /* the shafts the sun makes on its way down from the skylight: thin sheets of lit air, one between each pair of fins */
 function shafts(L){ const D=I.sunD.value, n=Math.floor(L/.875)-2, top=CROWN-.12, k=top/D.y, g=new THREE.PlaneGeometry(1,1,1,1), m=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:u({}),
   vertexShader:`uniform vec3 sunD; varying vec2 vU; varying float vD,vH; void main(){ vU=uv; float y=uv.y*${top.toFixed(2)}, t=(${top.toFixed(2)}-y)/sunD.y; vec3 p=vec3((uv.x-.5)*(1.36+t*.05),y,0.)-vec3(sunD.x,0.,sunD.z)*t+vec3(0.,0.,instanceMatrix[3].z); vec4 v=viewMatrix*vec4(p,1.); vD=-v.z; vH=hash_(p.z); gl_Position=projectionMatrix*v; }`.replace('void main','float hash_(float z){ return .72+.28*sin(z*2.3)*sin(z*.71+1.); } void main'),
-  fragmentShader:`varying vec2 vU; varying float vD,vH; void main(){ float e=smoothstep(0.,.22,vU.x)*smoothstep(1.,.78,vU.x), a=e*mix(.35,1.,pow(vU.y,1.3))*smoothstep(0.,.05,vU.y)*smoothstep(1.2,4.5,vD)*exp(-vD*.035)*.050*vH; gl_FragColor=vec4(vec3(1.,.93,.78)*a,1.); }`}),n), M=new THREE.Matrix4(); for(let i=0;i<n;i++)m.setMatrixAt(i,M.makeTranslation(0,0,-(i+1)*.875)); m.frustumCulled=false; m.renderOrder=30; return m }
+  fragmentShader:`uniform vec3 sunC; varying vec2 vU; varying float vD,vH; void main(){ float e=smoothstep(0.,.22,vU.x)*smoothstep(1.,.78,vU.x), a=e*mix(.35,1.,pow(vU.y,1.3))*smoothstep(0.,.05,vU.y)*smoothstep(1.2,4.5,vD)*exp(-vD*.035)*.050*vH; gl_FragColor=vec4(vec3(1.,.93,.78)*min(sunC*1.25,vec3(1.))*a,1.); }`}),n), M=new THREE.Matrix4(); for(let i=0;i<n;i++)m.setMatrixAt(i,M.makeTranslation(0,0,-(i+1)*.875)); m.frustumCulled=false; m.renderOrder=30; return m }
+/* what is painted and stands indoors takes the light of the lanterns, not of the sky outside */
+const IN_={uTSh:{value:new THREE.Color().setRGB(1,1,1)},uTMid:{value:new THREE.Color().setRGB(1,1,1)},uTHi:{value:new THREE.Color().setRGB(1,1,1)},uTLift:{value:new THREE.Color(0,0,0)},uKey:{value:new THREE.Vector4(.3,.8,.5,0)}}; { const k=EVE, n=smooth(.55,.95,T), s=(o,a,b)=>o.value.setRGB(...a.map((v,i)=>lerp(1,lerp(v,b[i],n),k))); s(IN_.uTSh,[.52,.38,.40],[.24,.19,.24]); s(IN_.uTMid,[.86,.64,.48],[.56,.40,.30]); s(IN_.uTHi,[.82,.64,.46],[.46,.37,.27]); IN_.uKey.value.w=.25*k }
+const inside_=new Map(), indoors=o=>{ if(!EVE)return o; o.traverse(m=>{ if(!m.isMesh||!m.material.uniforms?.uTMid)return; let k=inside_.get(m.material); if(!k){ const a=m.material; k=new THREE.ShaderMaterial({side:a.side,transparent:a.transparent,depthWrite:a.depthWrite,vertexColors:a.vertexColors,alphaToCoverage:a.alphaToCoverage,uniforms:{...a.uniforms,...IN_},vertexShader:a.vertexShader,fragmentShader:a.fragmentShader,defines:a.defines}); inside_.set(a,k) } m.material=k }); return o };
+/* a paper lantern on a long thread. In daylight it is one more white shape; in the evening it glows */
+const paper=()=>new THREE.ShaderMaterial({uniforms:u({}),vertexShader:`varying vec3 vN,vV,vO; void main(){ vec4 p=vec4(position,1.); vO=position; vec3 n=normal;
+    #ifdef USE_INSTANCING
+    p=instanceMatrix*p;
+    #endif
+    vec4 w=modelMatrix*p; vV=cameraPosition-w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader:WHITE+`varying vec3 vN,vV,vO; void main(){ float f=clamp(dot(normalize(vN),normalize(vV)),0.,1.), rib=smoothstep(.0,.16,abs(fract(vO.y*4.5)-.5)); vec3 c=mix(vec3(1.,.50,.17),vec3(1.,.90,.66),smoothstep(.05,.95,f+.10*vO.y))*(.90+.10*rib); gl_FragColor=vec4(mix(vec3(.9),min(c*1.12,vec3(1.)),eve),1.);
+    #include <colorspace_fragment>
+  }`});
+const halo=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:u({}),vertexShader:`varying vec2 vU; varying float vD; void main(){ vU=uv*2.-1.; vec4 v=viewMatrix*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); vD=-v.z; v.xy+=position.xy*length(instanceMatrix[0].xyz); v.z+=.3; gl_Position=projectionMatrix*v; }`,fragmentShader:`uniform float eve; varying vec2 vU; varying float vD; void main(){ float r=length(vU), a=pow(max(0.,1.-r),2.6)*smoothstep(.6,2.5,vD); gl_FragColor=vec4(vec3(1.,.50,.18)*a*eve*.42,1.); }`});
+function hangLanterns(list,G){ if(!EVE||!list.length)return; const S=new THREE.InstancedMesh(new THREE.SphereGeometry(1,28,18),paper(),list.length), C=new THREE.InstancedMesh(new THREE.CylinderGeometry(.006,.006,1,5),new THREE.MeshBasicMaterial({color:T>.6?'#3a2c2c':'#8a6a60'}),list.length), H=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),halo(),list.length), m=new THREE.Matrix4(), q=new THREE.Quaternion();
+  list.forEach(([x,y,z,r,top],i)=>{ S.setMatrixAt(i,m.compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(r,r*.86,r))); C.setMatrixAt(i,m.compose(new THREE.Vector3(x,(y+top)/2,z),q,new THREE.Vector3(1,top-y,1))); H.setMatrixAt(i,m.compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(r*9,r*9,r*9))) }); H.renderOrder=29; for(const o of[S,C,H]){ o.computeBoundingSphere(); G.add(o) } }
 /* a round white table with a bonsai on it, for the middle of the hall */
 export function planter(kind,q,mat,k=1){ const G=new THREE.Group(), lathe=(p,e)=>new THREE.Mesh(constE(new THREE.LatheGeometry(p.map(a=>new THREE.Vector2(...a)),48),e),mat);
   if(k===1){ G.add(lathe([[0,.30],[.86,.30],[.93,.287],[.95,.26],[.93,.225],[.78,.17],[.62,.09],[.60,0]].reverse(),(x,y,z)=>y>.5?1.25:y<-.2?.30:.62)); const s=new THREE.Mesh(new THREE.CircleGeometry(1.7,40).rotateX(-PI/2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexShader:`varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,fragmentShader:`varying vec2 p; void main(){ gl_FragColor=vec4(.20,.25,.34,.50*pow(1.-smoothstep(.45,1.65,length(p)),1.6)); }`})); s.position.y=.004; s.renderOrder=3; G.add(s) }
-  const y=k===1?.30:0, b=k===1?1:.62; const pot=lathe([[0,.13],[.30,.13],[.33,.155],[.36,.155],[.37,.13],[.33,.02],[.30,0]].reverse(),(x,y,z)=>y>.5?1.2:y<-.2?.35:.75); pot.position.y=y; pot.scale.set(b*1.1,b,b*.85); G.add(pot); const moss=new THREE.Mesh(new THREE.SphereGeometry(.31,24,8,0,PI*2,0,PI/2),painted({hi:PAL.grassHi,lit:PAL.grassLit,mid:PAL.grassMid,shade:PAL.grassShade,brush:.9})); moss.scale.set(b*1.1,b*.16,b*.85); moss.position.y=y+.13*b; G.add(moss);
-  const t=kind==='cherry'?trees.sakura(q):trees.bonsai(kind,q); { const h=new THREE.Box3().setFromObject(t).max.y; t.scale.setScalar(.97*b/h) } t.position.y=y+.15*b; G.add(t); return G }   // whatever tree it is, it ends well below your eyes, so the round window stays clear
+  const y=k===1?.30:0, b=k===1?1:.62; const pot=lathe([[0,.13],[.30,.13],[.33,.155],[.36,.155],[.37,.13],[.33,.02],[.30,0]].reverse(),(x,y,z)=>y>.5?1.2:y<-.2?.35:.75); pot.position.y=y; pot.scale.set(b*1.1,b,b*.85); G.add(pot); const moss=new THREE.Mesh(new THREE.SphereGeometry(.31,24,8,0,PI*2,0,PI/2),painted({hi:PAL.grassHi,lit:PAL.grassLit,mid:PAL.grassMid,shade:PAL.grassShade,brush:.9})); moss.scale.set(b*1.1,b*.16,b*.85); moss.position.y=y+.13*b; G.add(indoors(moss));
+  const t=kind==='cherry'?trees.sakura(q):trees.bonsai(kind,q); { const h=new THREE.Box3().setFromObject(t).max.y; t.scale.setScalar(.97*b/h) } t.position.y=y+.15*b; G.add(indoors(t)); return G }   // whatever tree it is, it ends well below your eyes, so the round window stays clear
 
 /* ---------- where each picture hangs in a side hall ---------- */
 const size=a=>{const h=1.80*Math.pow(a,-.32);return[h*a,h]};
 export function hangPictures(list){ const it=list.map((p,i)=>{const[w,h]=size(p.w/p.h);return{p,i,w,h,slot:w+.95}}), total=it.reduce((s,o)=>s+o.slot,0), walls=[[],[]]; let run=0; for(const o of it){ const k=run+o.slot*.5<=total/2||!walls[0].length?0:1; walls[k].push(o); run+=o.slot }
   const len=k=>walls[k].reduce((s,o)=>s+o.slot,0), D=Math.max(len(0),len(1)), L=Math.ceil((D+4.2)/SB)*SB;
   walls.forEach((A,k)=>{ const add=(D-len(k))/Math.max(1,A.length); let d=1.6; (k?[...A].reverse():A).forEach(o=>{o.d=d+(o.slot+add)/2;o.side=k?1:-1;d+=o.slot+add}) }); return {items:it,L,y:1.66} }
+let bar_,wash_; const barM=()=>bar_=bar_||new THREE.MeshBasicMaterial({color:'#ffe3b0'}), washM=()=>wash_=wash_||new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:u({}),vertexShader:`varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,fragmentShader:`uniform float eve; varying vec2 vU; void main(){ float x=abs(vU.x*2.-1.), y=1.-vU.y, a=smoothstep(1.,.25,x)*smoothstep(0.,.10,y)*exp(-y*2.1)*smoothstep(1.,.7,y); gl_FragColor=vec4(vec3(1.,.62,.30)*a*eve*.40,1.); }`});
 /* a picture in a plain white box frame. Its back is at z = 0, facing +z */
 function hung(w,h,mat,m=.10){ const G=new THREE.Group(), f=.028, W=w+2*m+2*f, H=h+2*m+2*f, d=.055; const add=(a,b,c,x,y,z)=>{const g=constE(new THREE.BoxGeometry(a,b,c),(nx,ny,nz)=>nz>.5?1.0:ny>.5?1.25:ny<-.5?.26:.52),k=new THREE.Mesh(g,mat);k.position.set(x,y,z);G.add(k)};
   for(const s of[-1,1]){ add(f,H,d,s*(W-f)/2,0,d/2); add(W-2*f,f,d,0,s*(H-f)/2,d/2) } const bg=constE(new THREE.PlaneGeometry(W-2*f,H-2*f),()=>1.12), b=new THREE.Mesh(bg,mat); b.position.z=.034; G.add(b);
   const sm=shadeMat(), pad=.5, s=new THREE.Mesh(new THREE.PlaneGeometry(W+2*pad,H+2*pad),sm); sm.uniforms.uS.value.set(W/2,H/2,W/2+pad,H/2+pad); s.position.z=.006; s.renderOrder=2; G.add(s);
+  if(EVE){ /* a slim lamp over the frame, and what it throws on the wall */ const bar=new THREE.Mesh(new THREE.BoxGeometry(Math.min(.8,w*.5),.018,.03),barM()); bar.position.set(0,H/2+.10,.15); G.add(bar); const a=new THREE.Mesh(new THREE.PlaneGeometry(W+1.1,H+1.0),washM()); a.position.set(0,.06,.008); a.renderOrder=3; G.add(a) }
   const p=new THREE.Mesh(new THREE.PlaneGeometry(1,1),photoMaterial()); p.scale.set(w,h,1); p.position.z=.038; G.add(p); return {G,p} }
 
 /* ---------- names ---------- */
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]};
 /* a name in real letters: only the ink, no board behind it. It faces +z, stands on y = 0 and starts at x = 0 (dir 1) or ends there (dir -1) */
+const GLOW=T>.36;   // in the evening the names are lit, with a soft dark edge so they read against a bright wall
 const FONT=(z,K)=>`500 ${z*K}px ${SERIF}`; let ruler; const wide=(name,z)=>{ ruler=ruler||canvas(4,4)[1]; ruler.font=FONT(1,100); return ruler.measureText(name).width/100*z };
-function letters(name,z,mat){ const K=z>.3?260:340, w=wide(name,z)+.06, h=z*1.36, [c,g]=canvas(Math.ceil(w*K),Math.ceil(h*K)); g.font=FONT(z,K); g.fillStyle='#000'; g.textBaseline='alphabetic'; g.fillText(name,.03*K,(h-z*.30)*K); const t=new THREE.CanvasTexture(c); t.anisotropy=8;
-  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:t},ink:{value:new THREE.Color(INK)}},vertexShader:'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D map; uniform vec3 ink; varying vec2 u; void main(){ float a=texture2D(map,u,-.6).a; if(a<.01)discard; gl_FragColor=vec4(ink,a);
+function letters(name,z,mat){ const K=z>.3?260:340, w=wide(name,z)+.06, h=z*1.36, [c,g]=canvas(Math.ceil(w*K),Math.ceil(h*K)); g.font=FONT(z,K); g.textBaseline='alphabetic'; if(GLOW){ g.fillStyle=g.shadowColor='#000'; g.shadowBlur=z*K*.22; g.globalAlpha=.55; for(let i=0;i<2;i++)g.fillText(name,.03*K,(h-z*.30)*K); g.globalAlpha=1; g.shadowBlur=0; g.fillStyle='#fff' } else g.fillStyle='#000'; g.fillText(name,.03*K,(h-z*.30)*K); const t=new THREE.CanvasTexture(c); t.anisotropy=8;
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:t},ink:{value:new THREE.Color(GLOW?'#fff0d2':INK)},glow:{value:GLOW?1:0}},vertexShader:'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D map; uniform vec3 ink; uniform float glow; varying vec2 u; void main(){ vec4 t=texture2D(map,u,-.6); float a=t.a; if(a<.01)discard; gl_FragColor=vec4(mix(ink,mix(vec3(.035,.018,.022),ink,t.r),glow),a);
     #include <colorspace_fragment>
   }`}); const G=new THREE.Group(); for(const s of[1,-1]){ const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m); p.position.set(0,h/2-z*.30,s*.012); if(s<0)p.rotation.y=PI; p.renderOrder=31; G.add(p) } G.w=w; return G }
 /* a slim rib, thick where it grows out of the building and fine at its tip */
 function rib(pts,r0,r1,mat,seg=40){ const cu=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal'), g=new THREE.TubeGeometry(cu,seg,1,10,false), p=g.attributes.position, n=g.attributes.normal, c=new THREE.Vector3(); for(let j=0;j<=seg;j++){ cu.getPointAt(j/seg,c); const r=lerp(r0,r1,Math.pow(j/seg,.7)); for(let i=0;i<=10;i++){ const k=j*11+i; p.setXYZ(k,c.x+n.getX(k)*r,c.y+n.getY(k)*r*.8,c.z+n.getZ(k)*r*1.25) } } return new THREE.Mesh(constE(g,(x,y,z)=>y>.4?1.05:y<-.4?.34:.62),mat) }
-const bead=(r,x,y,z=0)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),painted({hi:'#ffb39c',lit:'#f08a70',mid:'#e8745a',shade:'#c4543f',brush:.5,receive:false})); m.position.set(x,y,z); return m };
+const bead=(r,x,y,z=0)=>{ const m=indoors(new THREE.Mesh(new THREE.SphereGeometry(r,20,14),painted({hi:'#ffb39c',lit:'#f08a70',mid:'#e8745a',shade:'#c4543f',brush:.5,receive:false}))); m.position.set(x,y,z); return m };
 /* the name of a side hall: a fine branch grows out of the column beside its doorway and carries the letters. The coral bead at its root is on the side you turn to. All names are the same size */
 function branch(name,sd,mat,small){ const G=new THREE.Group(), z=small?.25:.28, X0=4.66, X1=small?3.80:4.22, w=wide(name,z)+.06, x2=X1-w-.10, y=3.02;
   G.add(rib([[sd*X0,y-.62,0],[sd*(X0-.05),y-.30,0],[sd*(X1+.10),y-.05,0],[sd*(X1-.25),y,0],[sd*(X1-w*.6),y+.012,0],[sd*x2,y,0]],.040,.013,mat)); G.add(bead(.030,sd*x2,y)); const t=letters(name,z,mat); t.position.set(sd*(X1-w/2),y+.055,0); G.add(t);
@@ -108,12 +139,15 @@ function branch(name,sd,mat,small){ const G=new THREE.Group(), z=small?.25:.28, 
 function hoop(name,mat){ const G=new THREE.Group(), z=.46, w=wide(name,z)+.06, X=w/2+.34, Y=2.35, a=.34, P=[[-X,0,0],[-X,Y-a-.3,0],[-X,Y-a,0],[-X+a*.3,Y-a*.3,0],[-X+a,Y,0],[0,Y+.03,0],[X-a,Y,0],[X-a*.3,Y-a*.3,0],[X,Y-a,0],[X,Y-a-.3,0],[X,0,0]]; G.add(rib(P,.034,.034,mat,90)); G.add(rib([[-X,1.52,0],[0,1.52,0],[X,1.52,0]],.018,.018,mat,8)); const t=letters(name,z,mat); t.position.set(0,1.60,0); G.add(t); G.add(bead(.04,X,1.52)); return G }
 
 /* ---------- everything together ---------- */
-export async function createHall({cats,q,small,nap}){ await Promise.all([document.fonts.load(`500 60px ${SERIF}`,'Photography'),document.fonts.ready]);
-  if(small)PLAT.z=11; const G=new THREE.Group(), rows=Math.ceil(cats.length/2), bays=rows*4+1, L=bays*BAY, wings=[],hits=[],pics=[], mat=whiteMat(), glass=outsideMat(), fm=floorMat(), floor=new THREE.Group(); I.end.value=-L; const mid=k=>-(k+.5)*BAY, list=n=>[...Array(n).keys()];
+export async function createHall({cats,q,small,nap}){ const F=document.getElementById('fonts'); if(F&&F.media!=='all')await Promise.race([new Promise(r=>{F.addEventListener('load',r,{once:true});F.addEventListener('error',r,{once:true})}),new Promise(r=>setTimeout(r,3000))]);   // the names are cut from the page's own letters
+  await Promise.all([document.fonts.load(`500 60px ${SERIF}`,'Photography'),document.fonts.ready]);
+  if(small||innerWidth<innerHeight)PLAT.z=11; const G=new THREE.Group(), rows=Math.ceil(cats.length/2), bays=rows*4+1, L=bays*BAY, wings=[],hits=[],pics=[], mat=whiteMat(), glass=outsideMat(), fm=floorMat(), floor=new THREE.Group(); I.end.value=-L; const mid=k=>-(k+.5)*BAY, list=n=>[...Array(n).keys()];
   row('fan',list(bays+1).map(k=>-k*BAY),mat,G); await nap();
   const kind=(k,s)=>{ const r=k>>2,t=k%4; return r<rows&&t===1&&cats[r*2+(s>0?1:0)]?'door':t===2&&r<rows?'plain':'window' };
   for(const s of[1,-1])for(const t of['door','plain','window']){ const zs=list(bays).filter(k=>kind(k,s)===t).map(mid); if(!zs.length)continue; const m=new THREE.InstancedMesh(piece(t),mat,zs.length); zs.forEach((z,i)=>m.setMatrixAt(i,M4.makeTranslation(0,0,z))); m.scale.x=s; m.computeBoundingSphere(); G.add(m) } await nap();
-  row('floorBay',[BAY/2,...list(bays).map(mid)],fm,floor);
+  // half a bay more of wall and floor, as far as the platform and no further
+  for(const s of[1,-1]){ const m=new THREE.Mesh(piece('plain'),mat); m.position.z=BAY/4; m.scale.set(s,1,.5); G.add(m) } { const m=new THREE.Mesh(piece('floorBay'),fm); m.position.z=BAY/4; m.scale.z=.5; floor.add(m) }
+  row('floorBay',list(bays).map(mid),fm,floor);
   const end=new THREE.Mesh(piece('hallEnd'),mat); end.position.z=-L; G.add(end); await nap();
   // the platform: the same bays again, running left and right of the way in
   const fr=new THREE.Mesh(piece('front'),mat); fr.position.z=FRONT; G.add(fr);
@@ -137,6 +171,7 @@ export async function createHall({cats,q,small,nap}){ await Promise.all([documen
     { const w=1.5,h=2.25,{G:k,p}=hung(w,h,mat,.12); k.position.set(sd*WX,2.02,z-BAY); k.rotation.y=-sd*PI/2; G.add(k); p.userData.hit={kind:'cover',wing}; hits.push(p); wing.cover={m:p,p:c.cover,w,h,crop:true} } await nap() }
   // three bonsai down the middle. swerve: how the path bends round them
   const pots=list(rows).map(j=>-(j*MOD+BAY*3)); pots.forEach((z,j)=>{ const b=planter(j%2?'cherry':j,q,mat); b.position.z=z; b.rotation.y=j*2.1+.4; G.add(b) }); const swerve=(x,z)=>{ pots.forEach((p,j)=>{ const d=(z-p)/(z<p&&j===pots.length-1?1.15:2.3), k=Math.exp(-d*d); x+=(j%2?-1:1)*1.75*k*Math.max(0,1-Math.abs(x)/2) }); return x };
+  { const top=x=>{ let y=5; while(y<CROWN&&outline(y)>x)y+=.05; return y }, A=[], hi=top(LX); for(let z=0;z>-L+3;z-=7)for(const s of[-1,1])A.push([s*LX,LY,z,.25,hi]); for(let x=-17.5;x<=17.5;x+=7)A.push([x,LY,PZ,.25,9.5]); for(const w of wings)for(let d=1.8;d<w.L-1;d+=STEP)A.push([w.side*(SX+d),SY,w.z,.15,4.55]); hangLanterns(A,G) }
   const beams=shafts(L); G.add(beams); G.add(floor); return {beams,swerve,o:G,W:SX-.35,L,wings,hits,pics,floor,fm,mat} }
 
 /* ---------- the world outside: see outside.js ---------- */

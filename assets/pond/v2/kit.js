@@ -51,11 +51,11 @@ Object.assign(U,{ tSh:{value:new THREE.Color(1,1,1)}, tMid:{value:new THREE.Colo
 export const GLSL = `
 uniform float uTime,uWind,uShadeOn,uFade,uNight; uniform vec3 uSun,uHaze; uniform vec2 uHazeRange; uniform sampler2D uShade;
 float hash21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
-float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+uniform sampler2D uNz; float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNz,(i+f+.5)*.00390625).r;}
 float fbm2(vec2 p){return vnoise(p)*.55+vnoise(p*2.1+3.)*.3+vnoise(p*4.3+7.)*.15;}
 vec3 aerial(vec3 c,float dist){float h=smoothstep(uHazeRange.x,uHazeRange.y,dist);c=mix(c,mix(c,vec3(dot(c,vec3(.3,.5,.2))),.25),h);return mix(c,uHaze,h*.82);}
 uniform vec3 uTSh,uTMid,uTHi,uTLift,uCl0,uCl1,uCl2,uCl3; uniform vec4 uKey; uniform float uClW; uniform vec4 uLamp[7]; uniform vec3 uLampC[7];
-vec3 lamps(vec3 w,vec3 n){ vec3 s=vec3(0.); if(uNight<.2||w.x<-10.6||w.y>12.5||w.z<-59.||w.z>8.)return s; for(int i=0;i<7;i++){ vec3 d=uLamp[i].xyz-w; float q=dot(d,d)*uLamp[i].w; if(q<7.)s+=uLampC[i]*exp(-q*.95)*(1.-q/7.)*clamp(dot(n,d)*inversesqrt(dot(d,d)+.05)*.62+.5,0.,1.); } return s; }
+vec3 lamps(vec3 w,vec3 n){ vec3 s=vec3(0.); if(uNight<.2||w.x<-10.6||w.y>12.5||w.z<-59.||w.z>20.)return s; for(int i=0;i<7;i++){ vec3 d=uLamp[i].xyz-w; float q=dot(d,d)*uLamp[i].w; if(q<7.)s+=uLampC[i]*exp(-q*.95)*(1.-q/7.)*clamp(dot(n,d)*inversesqrt(dot(d,d)+.05)*.62+.5,0.,1.); } return s; }
 vec3 toned(vec3 c){ if(uNight<=0.)return c; float L=dot(c,vec3(.3,.55,.15)); vec3 t=mix(uTSh,uTMid,smoothstep(.02,.26,L)); return c*mix(t,uTHi,smoothstep(.30,.86,L))+uTLift; }
 vec3 relight(vec3 c,vec3 w,vec3 n,vec3 warm){ if(uNight<=0.)return c; vec3 o=toned(c); float k=dot(n,uKey.xyz); o*=1.+uKey.w*(smoothstep(-.5,.75,k)-.45);
   if(k>0.&&uKey.w>0.){float r=1.-abs(dot(n,normalize(cameraPosition-w))); o+=uTHi*(r*r*r*smoothstep(.0,.6,k)*uKey.w*.16);} return o+c*warm; }
@@ -68,7 +68,11 @@ float treeShade(vec3 w){if(uShadeOn<.5)return 1.;vec2 p=w.xz-uSun.xz/uSun.y*w.y;
 export function patches(mesh,cell=14,pad=.6){ const g=mesh.geometry,p=g.attributes.position.array,n=g.index?g.index.count:p.length/3,at=g.index?i=>g.index.array[i]:i=>i,C=new Map(),G=new THREE.Group(); G.name=mesh.name;
   for(let i=0;i<n;i+=3){const a=at(i),k=Math.floor(p[a*3]/cell)+'_'+Math.floor(p[a*3+2]/cell);let c=C.get(k);if(!c)C.set(k,c={i:[],b:new THREE.Box3()});for(let j=0;j<3;j++){const v=at(i+j);c.i.push(v);c.b.expandByPoint(new THREE.Vector3(p[v*3],p[v*3+1],p[v*3+2]))}}
   for(const c of C.values()){const h=new THREE.BufferGeometry();for(const k in g.attributes)h.setAttribute(k,g.attributes[k]);h.setIndex(c.i);c.b.expandByScalar(pad);h.boundingBox=c.b;h.boundingSphere=c.b.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(h,mesh.material);m.name=mesh.name;G.add(m)} return G }
-export const uniforms = (extra={}) => Object.assign({uTime:U.time,uWind:U.wind,uSun:U.sun,uHaze:U.haze,uHazeRange:U.hazeRange,uShade:U.shade,uShadeOn:U.shadeOn,uFade:U.fade,uNight:U.night,uTSh:U.tSh,uTMid:U.tMid,uTHi:U.tHi,uTLift:U.tLift,uKey:U.key,uCl0:U.cl0,uCl1:U.cl1,uCl2:U.cl2,uCl3:U.cl3,uClW:U.clW,uLamp:U.lamp,uLampC:U.lampC}, extra);
+// the brush noise, worked out once and looked up from then on (it is asked for many times for every dot of every picture). The same numbers as hash21 gives, for -128..127
+const F1=Math.fround, fr1=v=>F1(v-Math.floor(v)), hash=(x,y)=>{ x=fr1(F1(x*F1(123.34)));y=fr1(F1(y*F1(345.45))); const d=F1(x*F1(x+F1(34.345))+y*F1(y+F1(34.345))); return fr1(F1(F1(x+d)*F1(y+d))) };
+const nz=()=>{ const n=256,a=new Uint16Array(n*n); for(let j=0;j<n;j++)for(let i=0;i<n;i++)a[j*n+i]=THREE.DataUtils.toHalfFloat(hash(i<128?i:i-n,j<128?j:j-n)); const t=new THREE.DataTexture(a,n,n,THREE.RedFormat,THREE.HalfFloatType); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.minFilter=t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return t };
+U.nz={value:typeof document==='undefined'?null:nz()};
+export const uniforms = (extra={}) => Object.assign({uNz:U.nz,uTime:U.time,uWind:U.wind,uSun:U.sun,uHaze:U.haze,uHazeRange:U.hazeRange,uShade:U.shade,uShadeOn:U.shadeOn,uFade:U.fade,uNight:U.night,uTSh:U.tSh,uTMid:U.tMid,uTHi:U.tHi,uTLift:U.tLift,uKey:U.key,uCl0:U.cl0,uCl1:U.cl1,uCl2:U.cl2,uCl3:U.cl3,uClW:U.clW,uLamp:U.lamp,uLampC:U.lampC}, extra);
 const C=c=>({value:new THREE.Color(c)});
 // Painted material for solid things (rock, wood, walls, terrain): flat gouache tones with slightly wobbly brushed edges.
 // opts: {hi,lit,mid,shade, brush=scale of brush texture, soft=edge softness, moss=color (settles on upward faces), mossAmt, vertexColors, side, receive=true}

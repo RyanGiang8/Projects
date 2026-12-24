@@ -48,9 +48,10 @@ nav a:hover,nav a[aria-current]{background:var(--mint);color:#15304f}
 #home{display:inline-flex;align-items:center;gap:7px}#home svg{width:18px;height:18px;color:#e8745a}
 
 /* the names of the halls: white, like everything else in here but the photographs */
+.dark{--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4ff;--mint:#dfeafc}html.dark{background:#141a33}.dark .slip:active{color:#15304f;background:var(--mint)}.dark #list h1{color:#bcd6ff}.dark .sheet img{background:#232c4e}.dark #shut i{background:linear-gradient(90deg,#1c1a28,#2a2632 12% 88%,#1a1824)}
 .slip{display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:4px 20px 5px;border-radius:30px;background:var(--paper);color:var(--ink);font-family:var(--display);font-weight:600;font-size:1.06rem;line-height:1.2;text-decoration:none;white-space:nowrap;box-shadow:0 2px 14px rgba(60,84,110,.16);transition:translate .3s cubic-bezier(.2,.8,.2,1),background .2s}
 .slip svg{width:18px;height:18px;flex:none}
-@media(hover:hover){.slip:hover{translate:0 -3px;background:var(--mint)}}
+@media(hover:hover){.slip:hover{translate:0 -3px;background:var(--mint)}.dark .slip:not(.name):hover{color:#15304f}}
 .slip:active{translate:0 1px}
 .low{position:fixed;z-index:9;left:0;right:0;bottom:calc(22px + var(--low));display:flex;justify-content:center;gap:9px;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s .45s}
 .low>*{pointer-events:auto}
@@ -61,6 +62,7 @@ nav a:hover,nav a[aria-current]{background:var(--mint);color:#15304f}
 /* what to do first. It leaves for good with the first step */
 #how{box-shadow:0 2px 14px rgba(60,84,110,.14);position:fixed;z-index:8;left:50%;bottom:calc(88px + var(--low));transform:translateX(-50%);padding:8px 20px;border-radius:24px;background:var(--paper);color:var(--on-sky);font-weight:600;line-height:1.5;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .6s}
 .in[data-mode=hall]:not(.walked) #how{opacity:1;transition:opacity .9s 1.2s}
+.riding #how{transition:opacity .2s!important}
 .touch{display:none}@media(pointer:coarse){.touch{display:inline}.wheel{display:none}}
 #listOn{box-shadow:0 2px 14px rgba(60,84,110,.14);position:fixed;z-index:9;left:16px;top:18px;display:flex;align-items:center;gap:8px;height:44px;padding:0 17px 0 14px;border-radius:30px;background:var(--paper);color:var(--on-sky);font-weight:600;font-size:.95rem;transition:background .3s,color .45s;opacity:0;visibility:hidden}
 .in #listOn,.as-list #listOn{opacity:1;visibility:visible}#listOn:hover{background:var(--mint);color:#15304f}#listOn svg{width:18px;height:18px}
@@ -83,19 +85,21 @@ nav a:hover,nav a[aria-current]{background:var(--mint);color:#15304f}
 @media(max-width:1000px){.slip{padding-left:12px;padding-right:12px;font-size:.96rem}.low{gap:6px}#listOn{padding:0 13px}#listOn span{display:none!important}}
 @media(max-width:699px){
   nav{top:calc(12px + env(safe-area-inset-top,0px));gap:0;padding:4px}nav a{padding:10px min(11px,2.5vw);font-size:min(.88rem,3.45vw);line-height:1.45}#home svg{display:none}
-  #halls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0 12px;bottom:calc(14px + var(--low))}#halls .slip{padding:3px 4px 4px;font-size:min(.95rem,3.75vw)}
+  #halls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0 12px;bottom:calc(14px + var(--low))}#halls .slip{padding:3px 4px 4px;font-size:min(.9rem,3.5vw)}
   #place{bottom:calc(14px + var(--low));padding:0 12px}#place .name{min-width:0;flex:1 1 auto;padding:4px 8px}#back span{display:none}#back{padding:4px 13px 5px}
   #how{bottom:calc(126px + var(--low));font-size:1rem}
-  #listOn{left:9px;top:auto;bottom:calc(128px + var(--low));width:44px;height:44px;padding:0;justify-content:center}.as-list #halls{display:none}.as-list #listOn{bottom:calc(16px + var(--low));width:auto;padding:0 18px 0 14px}
+  #listOn{left:12px;top:auto;bottom:calc(124px + var(--low));width:44px;height:44px;padding:0;justify-content:center}.as-list #halls{display:none}.as-list #listOn{bottom:calc(16px + var(--low));width:auto;padding:0 18px 0 14px}
   [data-mode=wing] #listOn,[data-mode=photo] #listOn{bottom:calc(72px + var(--low))}
   [data-mode=photo] #listOn{opacity:0!important;visibility:hidden!important}
   #list{padding:92px 14px 90px}.sheet{columns:2;column-gap:9px}.sheet a{margin-bottom:9px}
 }
+@media(max-width:350px){#place{gap:4px;padding:0 8px}#place .slip{padding-left:8px;padding-right:8px}#place .name{padding:4px 6px;font-size:.86rem;gap:6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script>try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash)document.documentElement.classList.add('as-list')}catch(e){}</script>
 </head>
 <body>
+<script>try{var h=parseFloat(localStorage.getItem('pond-hour'));if(h>.57)document.documentElement.classList.add('dark')}catch(e){}</script>
 <script src="/assets/pond/ride/ride.js"></script>
 <canvas id="scene" aria-hidden="true"></canvas>
 <nav aria-label="Main">

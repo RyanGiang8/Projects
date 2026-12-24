@@ -2,24 +2,9 @@
 // sky, sun, moon, stars, light on every painted surface, the lamps, one floating lantern, the page's own clouds and type,
 // and the little strip at the side of the screen that sets it.
 import {THREE,U,GLSL,LAMPS,uniforms,rng,clamp,lerp,smooth,merge} from '../kit.js';
-import {NIGHT_U} from './distance.js';
+import {NIGHT_U} from './distance.js'; import {KEYS,at} from './hours.js';
 const root=document.documentElement, col=c=>Array.isArray(c)?new THREE.Color().setRGB(...c):new THREE.Color(c);
 
-/* ---------- the palette through the day ---------- */
-const T=[0,.27,.50,.72,1];                     // noon, golden hour, sunset, blue hour, night
-export const KEYS={                                   // null = whatever the day scene already uses, so noon is untouched
-  a0:[null,'#3f88d2','#4a4fa4','#1a2f80','#081a56'], a1:[null,'#7fb9e2','#b06fae','#34529f','#0d3178'], a2:[null,'#ffe3b4','#ff9c86','#7c79bd','#125a98'], a3:[null,'#ffd694','#ffbd78','#d98fae','#1f8aa8'], a4:[null,'#ffc27c','#ffe08f','#f8b596','#63c0bd'],
-  b0:[null,'#5b96d6','#4a56a6','#1a2c78','#0a184b'], b1:[null,'#97bfe0','#8a72bd','#2d4e9c','#102f6e'], b2:[null,'#dcdcd2','#e091ac','#6673b9','#184f8c'], b3:[null,'#ffe0ac','#ffb287','#c08bbb','#2a78a0'], b4:[null,'#ffca86','#ffd995','#f0aa9b','#58a6b4'],
-  haze:[null,'#f3dfc2','#dd9fae','#6d83c0','#2d6694'],
-  mist:[null,'#f6d9b4','#e3a1a4','#7f8fc8','#3d7ba6'],
-  tSh:[[1,1,1],[.80,.72,.84],[.40,.33,.62],[.12,.17,.42],[.028,.085,.24]], tMid:[[1,1,1],[1.05,.86,.72],[.84,.52,.54],[.23,.31,.62],[.052,.155,.365]], tHi:[[1,1,1],[1.14,.90,.70],[1.22,.74,.54],[.44,.50,.84],[.128,.315,.625]], tLift:[[0,0,0],[.004,.002,.0],[.012,.004,.018],[.005,.010,.032],[.001,.009,.030]],
-  cl0:['#a3bbe6','#a99fc8','#7f64a8','#3b478f','#1f3a7a'], cl1:['#bdd5f0','#d9b9bf','#c47ba6','#5f69b0','#33589e'], cl2:['#d9e9f7','#ffdcb4','#f7a58f','#9088c6','#6690cd'], cl3:['#fffdf3','#fff3d3','#ffe0a4','#e3b6cb','#c4dcf8'],
-  ci:[null,'#fff0d6','#ffc0a0','#b79ad0','#6f9fd4'], sun:[[1,.8,.5],[1,.74,.36],[1.10,.52,.20],[.75,.26,.26],[.2,.1,.2]],
-  cShal:[null,'#c9dcc0','#cfa3a8','#5a84b6','#1f7a94'], cMid:[null,'#7cb9c4','#8c7cb2','#2f69a6','#0f5278'], cDeep:[null,'#4e93b6','#565ca4','#1b478c','#08305c'], cPeb:[null,'#f3e6c6','#dcb0b4','#6f90bd','#3d83a0'], cPeb2:[null,'#8fb0ae','#8f84ab','#3f6a9c','#1d5672'], cLight:[null,'#fff3cf','#ffc9a4','#8fa6dc','#5fb0cc'],
-  foam:[[1,1,1],[1.02,.92,.78],[1.02,.68,.58],[.44,.50,.80],[.17,.37,.60]], koi:[[1,1,1],[1,.94,.84],[.86,.68,.72],[.50,.56,.80],[.38,.54,.78]],
-  over:[[1,1,1],[1,.95,.86],[.95,.76,.76],[.62,.66,.90],[.50,.64,.90]],
-  glint:[[1,.9,.6],[1.1,.86,.46],[1.25,.74,.36],[.8,.55,.6],[.70,.88,1]] };
-export const at=(t,f)=>{ let i=0; while(i<T.length-2&&t>T[i+1])i++; f(i,clamp((t-T[i])/(T[i+1]-T[i]))) };
 const bump=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t));
 
 /* ---------- the lantern on the pond ---------- */
@@ -58,8 +43,8 @@ function floating(){ const L=[], tag=(g,k,s)=>{const n=g.attributes.position.cou
 function halos(list){ const g=new THREE.InstancedBufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3)); g.setIndex([0,1,2,0,2,3]); const n=list.length,a=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4),b=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4);
   list.forEach((h,i)=>{a.setXYZW(i,h.p.x,h.p.y,h.p.z,h.r);b.setXYZW(i,...h.c,0)}); a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP',a); g.setAttribute('aC',b); g.instanceCount=n;
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:uniforms(),
-    vertexShader:`attribute vec4 aP,aC; varying vec2 vU; varying vec4 vC; void main(){ vU=position.xy; vC=aC; if(aC.w<=.002){gl_Position=vec4(2.,2.,2.,1.);return;} vec3 d=normalize(cameraPosition-aP.xyz); vec4 v=viewMatrix*vec4(aP.xyz+d*min(aP.w*.35,1.2),1.); v.xy+=position.xy*aP.w; gl_Position=projectionMatrix*v; }`,
-    fragmentShader:`varying vec2 vU; varying vec4 vC; void main(){ float r=length(vU); if(r>1.)discard; float k=1.-r; gl_FragColor=vec4(vC.rgb*(k*k*k*.55+exp(-r*9.)*.5)*vC.w,1.);
+    vertexShader:`attribute vec4 aP,aC; varying vec2 vU; varying float vH; varying vec4 vC; void main(){ vU=position.xy; vC=aC; vH=0.; if(aC.w<=.002){gl_Position=vec4(2.,2.,2.,1.);return;} vec3 d=normalize(cameraPosition-aP.xyz); vec4 v=viewMatrix*vec4(aP.xyz+d*min(aP.w*.35,1.2),1.); v.xy+=position.xy*aP.w; vH=aP.y+d.y*min(aP.w*.35,1.2)+(viewMatrix[1][0]*position.x+viewMatrix[1][1]*position.y)*aP.w; gl_Position=projectionMatrix*v; }`,
+    fragmentShader:`varying vec2 vU; varying float vH; varying vec4 vC; void main(){ float r=length(vU); if(r>1.)discard; float k=1.-r; gl_FragColor=vec4(vC.rgb*(k*k*k*.55+exp(-r*9.)*.5)*vC.w*smoothstep(0.,.35,vH),1.);
       #include <colorspace_fragment>
     }`})); m.frustumCulled=false; m.renderOrder=6; m.userData={a,b}; return m }
 

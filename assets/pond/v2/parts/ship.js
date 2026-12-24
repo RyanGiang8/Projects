@@ -143,7 +143,7 @@ export async function createShip({q,small,cam,calm}){ await Promise.all([documen
   /* far off, it is drawn as if a little nearer than it is, so drifting clouds pass behind it and it is never lost to view */
   let near=1; const air={value:new THREE.Vector2(60,640)};   // and the haze is kept thin enough to pick it out against the snow
   G.traverse(m=>{ if(!m.isMesh)return; if(m.material.uniforms?.uHazeRange)m.material.uniforms.uHazeRange=air; const f=m.onBeforeRender; m.onBeforeRender=function(r,...a){f.call(this,r,...a);r.getContext().depthRange(0,near)}; m.onAfterRender=r=>r.getContext().depthRange(0,1) });
-  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null; const FROM=.80, FLIGHT=3.0;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
+  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null; const FROM=1.22, FLIGHT=4.8;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
   const onScreen=(o,x,y,d)=>{const T=Math.tan(cam.fov*PI/360);return o.set(x*T*cam.aspect*d,y*T*d,-d).applyQuaternion(cam.quaternion).add(cam.position)};
   const tick=(t,dt,p,k,mx,hot)=>{ const tall=cam.aspect<.8, a=clamp((p-.04)/.84), tgt=a+.42*k;
     if(u===null||calm){ u=tgt;vel=0;yv=0;w=calm&&tgt<=0?0:1;dir=tgt>0?1:-1;yaw=dir>0?PI:0; if(!calm&&tgt<=0){come=0;u=FROM;yaw=0} }

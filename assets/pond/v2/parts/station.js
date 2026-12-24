@@ -3,7 +3,7 @@
 import { THREE, U, PAL, GLSL, uniforms, painted, rng, clamp, lerp, smooth, fbm, canvasTex, groundY } from '../kit.js';
 import { Geo, MI, mat4, rect, face, boards, shoji, lantern, shingles, backing, frame, pot, firewood } from './village.js';
 import * as F from './trees.js'; import { overhead, verge, bank } from './trackside.js';
-export const FLOOR=1.08, EDGE=1.56, VIEW={x:-5.2,y:2.95,z:3.75,yaw:-1.06,pitch:-.01}, PEAK=-.80, BACK=42;   // BACK: how far behind the pond's viewer the platform stands   // the platform's height and edge; where you stand when you have turned round
+export const FLOOR=1.08, EDGE=1.56, VIEW={x:-5.4,y:1.08+1.5,z:3.75,yaw:-1.0,pitch:-.01}, PEAK=-.80, BACK=42;   // the platform's height and edge; where you stand while the train rolls in, eyes as high as they are aboard. BACK: how far behind the pond's viewer the platform stands
 const TAU=Math.PI*2, SERIF="'Shippori Mincho',serif", INK='#1d4b57', LAKE=-1.5;
 
 /* ---------- the line: straight past the platform, then a long bend out over the lake ---------- */
@@ -12,8 +12,8 @@ export function track(s){ if(s<=S0)return{x:s,z:0,a:0}; const t=Math.min(BEND,(s
 /* put the whole train on the line, its front car's middle door s metres short of the stop */
 export function onTrack(train,s,L){ train.cars.forEach((c,i)=>{ const m=s+i*L, A=track(m-4.1),B=track(m+4.1); c.position.set((A.x+B.x)/2,0,(A.z+B.z)/2); c.rotation.y=Math.atan2(-(B.z-A.z),B.x-A.x) }) }
 
-/* from here to the pond's own space and back. Turning right round from the pond brings you to VIEW */
-const TH=VIEW.yaw-Math.PI, cT=Math.cos(TH), sT=Math.sin(TH);
+/* from here to the pond's own space and back. Turning right round from the pond, half a turn to the left, brings you face to face with the doors; VIEW is on the way there */
+const TH=-Math.PI, cT=Math.cos(TH), sT=Math.sin(TH);
 export const toHere=p=>({x:VIEW.x+p.x*cT+(p.z-BACK)*sT,y:p.y,z:VIEW.z-p.x*sT+(p.z-BACK)*cT,yaw:p.yaw+TH,pitch:p.pitch}), toPond=p=>{const a=p.x-VIEW.x,b=p.z-VIEW.z;return{x:a*cT-b*sT,y:p.y,z:BACK+a*sT+b*cT,yaw:p.yaw-TH,pitch:p.pitch}};
 const pondZ=(x,z)=>BACK+(x-VIEW.x)*sT+(z-VIEW.z)*cT, pondX=(x,z)=>(x-VIEW.x)*cT-(z-VIEW.z)*sT;
 
@@ -89,7 +89,7 @@ function building(q){ const hi=q>.7, g=new Geo(1204), r=g.r, Y=FLOOR, X0=-8.6, X
     const bench=(x,z)=>{ for(let k=0;k<4;k++)g.beam([x-.85,.44,z-.02-k*.11],[x+.85,.44,z-.02-k*.11],.095,.035,{mat:'deck',tone:.4}); for(let k=0;k<3;k++)g.beam([x-.85,.62+k*.13,z+.09+k*.02],[x+.85,.62+k*.13,z+.09+k*.02],.03,.10,{mat:'deck',tone:.3}); for(const e of[-1,1]){ g.post(x+e*.66,z-.30,0,.43,.06,{mat:'dark'}); g.post(x+e*.66,z+.05,0,.95,.06,{mat:'dark'}); g.beam([x+e*.66,.40,z-.36],[x+e*.66,.40,z+.06],.05,.05,{mat:'dark',bev:0}) } }; bench(x0+1.15,z0-.22); bench(x1-1.1,z0-.22); bench(-4.6,6.9);
     pot(g,x0+.10,z0-.40,1.0,'pink',q); pot(g,x0-.35,z0+.2,1.25,'green',q); pot(g,c+1.25,z0-.35,.95,'green',q); pot(g,x0-.42,z0+.9,.9,'pink',q); g.box(x1+.75,.26,z0+.3,.62,.46,.48,{mat:'deck',bev:.02,tone:-.2}); g.box(x1+.70,.62,z0+.32,.44,.28,.36,{mat:'wood',bev:.02,tone:.4}); g.beam([x1+.42,.27,z0+.05],[x1+1.08,.27,z0+.05],.02,.05,{mat:'straw',bev:0});
     // the tall name board
-    for(const e of[-1,1])g.post(-2.9+e*1.12,7.35,0,2.05,.11,{}); g.box(-2.9,1.55,7.35,2.36,.90,.06,{mat:'wood',bev:.02,tone:.2}); g.beam([-4.2,2.07,7.35],[-1.6,2.07,7.35],.20,.06,{tone:.2});
+    for(const e of[-1,1])g.post(1.6+e*1.12,7.35,0,2.05,.11,{}); g.box(1.6,1.55,7.35,2.36,.90,.06,{mat:'wood',bev:.02,tone:.2}); g.beam([.3,2.07,7.35],[2.9,2.07,7.35],.20,.06,{tone:.2});
     // fence along the back
     for(let x=X0+.2;x<HX[0]-.4;x+=1.35)g.post(x,Z1-.22,0,.98,.10,{}); for(const y of[.45,.86])g.beam([X0,y,Z1-.22],[HX[0]-.3,y,Z1-.22],.05,.10,{tone:.3});
     for(let x=xb+.3;x<X1;x+=1.2)g.post(x,Z1-.22,0,.98,.10,{}); for(const y of[.45,.86])g.beam([xb+.1,y,Z1-.22],[X1,y,Z1-.22],.05,.10,{tone:.3}); g.lights.push([c,1.5,z0-.5,.55,2.6],[x0-.5,1.5,(z0+z1)/2,.35,1.8]) });
@@ -113,7 +113,7 @@ function line(q){ const hi=q>.7, g=new Geo(77), r=g.r, END=hi?150:120, at=(s,o,y
 export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([document.fonts.load(`600 60px ${SERIF}`,'Train Station')]); const G=new THREE.Group(), r=rng(31), hi=q>.7, lo=Math.min(q,.6);
   const isle=isles(); G.add(ground(q),lake(),isle); await nap(); G.add(building(q)); await nap(); G.add(line(q)); await nap();
   if(far){ far.position.set(12,-6.4,14); far.rotation.y=PEAK; far.children[0].visible=false; G.add(far,shoreline(q)) }   // its open hills would hang over the lake; woods run along the shore instead
-  { const a=nameBoard(2.2,.76,'Train Station'); a.position.set(-2.9,FLOOR+1.55,7.315); a.rotation.y=Math.PI; G.add(a); const h=new Geo(5); for(const e of[-1,1])h.beam([HX[0]-1.42,FLOOR+3.0,EDGE+1.62+e*.62],[HX[0]-1.42,FLOOR+2.66,EDGE+1.62+e*.62],.02,.02,{mat:'dark',bev:0}); h.box(HX[0]-1.42,FLOOR+2.45,EDGE+1.62,.05,.46,1.62,{mat:'wood',bev:.015}); G.add(h.finish({name:'hang',map:256,cell:.1})); for(const e of[-1,1]){ const b=hangBoard(1.54,.38,'Train Station'); b.position.set(HX[0]-1.42+e*.029,FLOOR+2.45,EDGE+1.62); b.rotation.y=e*Math.PI/2; G.add(b) } }
+  { const a=nameBoard(2.2,.76,'Train Station'); a.position.set(1.6,FLOOR+1.55,7.315); a.rotation.y=Math.PI; G.add(a); const h=new Geo(5); for(const e of[-1,1])h.beam([HX[0]-1.42,FLOOR+3.0,EDGE+1.62+e*.62],[HX[0]-1.42,FLOOR+2.66,EDGE+1.62+e*.62],.02,.02,{mat:'dark',bev:0}); h.box(HX[0]-1.42,FLOOR+2.45,EDGE+1.62,.05,.46,1.62,{mat:'wood',bev:.015}); G.add(h.finish({name:'hang',map:256,cell:.1})); for(const e of[-1,1]){ const b=hangBoard(1.54,.38,'Train Station'); b.position.set(HX[0]-1.42+e*.029,FLOOR+2.45,EDGE+1.62); b.rotation.y=e*Math.PI/2; G.add(b) } }
   const put=(o,x,z,s=1,ry=r()*TAU,y=land(x,z)-.12)=>{ o.position.set(x,y,z); o.scale.setScalar(s); o.rotation.y=ry; G.add(o); return o };
   // ivy: small bushes growing along the edge of the canopy, over the roof and up the posts
   const grow=(x,y,z,k,sx=1,sy=1,kind='green')=>{ const o=F.bush(1+(r()*4|0),kind,lo); o.position.set(x,y,z); o.rotation.y=r()*TAU; o.scale.set(k*sx,k*sy,k*sx); G.add(o) }; const yc=FLOOR+2.98, zc=EDGE+.62, up=z=>yc+(z-zc)*.262;

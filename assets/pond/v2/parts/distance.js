@@ -155,7 +155,7 @@ export function nameCumulus(w,h,scale=1,seed=3){ const pl=.13,pt=.055,pb=.05, ew
 // DataTexture keeps the cloud colour under transparent texels, so billboards never get a dark fringe when filtered.
 const dataTex=(d,w,h)=>{const t=new THREE.DataTexture(d,w,h,THREE.RGBAFormat);t.colorSpace=THREE.SRGBColorSpace;t.flipY=true;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t};
 const cache={};
-export const cloudSet=k=>[['tower',900,620,1],['tower',900,620,9],['bank',1000,360,4],['bank',1000,360,3],['fair',560,340,5],['fair',560,340,12],['wisp',768,240,7]].map(([kind,w,h,s])=>[kind,Math.round(w*k),Math.round(h*k),s]);
+export const cloudSet=k=>[['tower',900,620,1],['tower',900,620,14],['bank',1000,360,4],['bank',1000,360,3],['fair',560,340,6],['fair',560,340,12],['wisp',768,240,7]].map(([kind,w,h,s])=>[kind,Math.round(w*k),Math.round(h*k),s]);
 export function cloudTextures(q=1){ const k=q>.7?1:.62; return cache[k]||(cache[k]=cloudSet(k).map(([kind,w,h,s],i)=>({tex:dataTex(new Uint8Array(given('cloud'+i,()=>cloudData(w,h,s,{kind})).buffer),w,h),aspect:w/h,kind}))) }
 
 /* one long bank of cloud that repeats sideways: three ranks of cumulus, each standing in the soft top of the mist before it, solid below */
