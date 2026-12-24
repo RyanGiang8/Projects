@@ -1,7 +1,7 @@
 /* The little train between the homepage and the gallery: two cars, a round nose at each end, three pairs of doors a side.
    x runs along the car (the train travels toward -x), z across it (you board from +z), y = 0 is the floor inside. The rails lie at y = CAR.RAIL.
    The body is one smooth skin. Its windows, doorways and painted bands are drawn on it by the shader as rounded shapes, so every corner is soft at any size. */
-import { THREE, GLSL, uniforms, lerp, canvasTex } from '../kit.js';
+import { THREE, U, GLSL, uniforms, lerp, canvasTex } from '../kit.js';
 import { Geo, MI, mat4, rect } from './village.js';
 export const CAR={X:6.3,Z:1.38,DOOR:.66,TOP:2.04,EYE:1.5,D:2.6,RAIL:-1.08,AT:[-4.1,0,4.1],GAP:.42};   // half length, half width, half a doorway, its height; how high your eyes are, how far you stand from the doors once aboard; where the doors are; the space between the cars
 export const BOARD={y:2.235,w:1.90,h:.285};   // the display over the doors: its middle, width and height
@@ -165,12 +165,18 @@ function leaf(s,u,hi){ const w=DW, G=new THREE.BufferGeometry(), P=[],N=[],S=[];
 /* one: just the car you ride in, for the picture of the inside. Otherwise the whole train; o's origin is the middle door of the front car */
 /* all at once, or (trainSoon) a piece at a time with a breath between, so nothing on screen stumbles */
 export const createTrain=(q=1,o)=>{ const w=carBody(q); let s; while(!(s=w.next()).done); return couple(q,s.value,o) }, trainSoon=async(nap,q=1,o)=>{ const w=carBody(q); let s; while(!(s=w.next()).done)await nap(); await nap(); return couple(q,s.value,o) };
-function couple(q,B,{one=false,name='Photography'}={}){ const G=new THREE.Group(), cars=[], near=[], LR=[leaf(-1,B.u,q>.7),leaf(1,B.u,q>.7)], b=board(name,.98,.17);
+function couple(q,B,{one=false,name='Photography',to='/photography'}={}){ const G=new THREE.Group(), cars=[], near=[], LR=[leaf(-1,B.u,q>.7),leaf(1,B.u,q>.7)], b=board(name,.98,.17);
   for(let i=0;i<(one?1:2);i++){ const c=new THREE.Group(), k=o=>i?o.clone():o; c.add(k(B.body),k(B.shell),k(B.inner),k(B.glass)); if(!i)c.scale.x=-1; for(const side of[1,-1])for(const a of AT)LR.forEach((L,j)=>{ const o=L.clone(), s=j?1:-1; o.position.set(a,0,side*(DZ-IN_/2)); if(side<0)o.traverse(m=>{ if(m.material?.uniforms?.uIn){ m.material=m.material.clone(); Object.assign(m.material.uniforms,L.children[1].material.uniforms,{uIn:{value:-1}}) } }); c.add(o); if(side>0)near.push([o,a,s]) });
     const t=b.clone(); t.rotation.y=PI/2; t.position.set(XN+depthAt(1.98)-.10,1.985,0); if(!i)t.scale.x=-1; c.add(t); if(i)c.position.x=2*LX+CAR.GAP; G.add(c); cars.push(c) }
-  const door=v=>{ for(const[o,a,s]of near)o.position.x=a+s*v*(DW-.02) }; door(0); return {o:G,cars,body:[B.body,B.shell,B.inner],glass:B.glass,near,door} }
-/* going aboard, in the train's own space (its middle door is the origin). A: where you stand when it has stopped. Seconds: the train is in at 3.4, you are inside with the doors shut at IN */
-const span=(t,a,b)=>sm(Math.min(1,Math.max(0,(t-a)/(b-a)))), glide=t=>Math.pow(1-Math.min(1,Math.max(0,(t-.2)/3.2)),2.3)*78;
-/* going aboard, seconds from the click: the train rolls in and stops at 3.4, the doors open, you walk along the platform and in, and look straight out of the far side. The one turn there is, is the turn to the doors.
+  /* the display over the doors shows the next stop from the moment you see it */
+  const signs=globalThis.window?.__ride?.board?.(to); if(signs&&!one){ const m=new THREE.MeshBasicMaterial({map:canvasTex(signs),transparent:true,depthWrite:false,toneMapped:false}), g=new THREE.PlaneGeometry(1.86,.256); cars.forEach((c,i)=>{ for(const a of AT){ const t=new THREE.Mesh(g,m); t.position.set(a,BOARD.y,-(DZ-IN_-.074)+.016); if(!i)t.scale.x=-1; t.name='sign'; c.add(t) } }); m.side=THREE.DoubleSide }
+  /* its lamps, lit in the evening */
+  if(!one&&globalThis.document){ const cv=document.createElement('canvas'),x=cv.getContext('2d'); cv.width=cv.height=128; const h=x.createRadialGradient(64,64,0,64,64,64); for(const[k,v]of[[0,'rgba(255,246,214,1)'],[.13,'rgba(255,236,180,.95)'],[.22,'rgba(255,205,120,.42)'],[.5,'rgba(255,180,90,.12)'],[1,'rgba(255,170,80,0)']])h.addColorStop(k,v); x.fillStyle=h;x.fillRect(0,0,128,128);
+    const m=new THREE.SpriteMaterial({map:canvasTex(cv),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0,toneMapped:false}); for(const e of[-1,1]){ const s=new THREE.Sprite(m), p=nose(e*.80,.40,.16).p; s.position.set(...p); s.scale.setScalar(1.25); s.renderOrder=31; s.onBeforeRender=()=>{ m.opacity=sm(Math.min(1,Math.max(0,(U.night.value-.30)/.24))) }; cars[0].add(s) } }
+  /* a leaf goes into the wall beside the doorway: it draws in as it opens, so it never shows behind the next window or the nose */
+  const door=v=>{ for(const[o,a,s]of near){ o.position.x=a+s*v*(DW-.02); o.scale.x=1-.74*v } }; door(0); return {o:G,cars,body:[B.body,B.shell,B.inner],glass:B.glass,near,door} }
+/* going aboard, in the train's own space (its middle door is the origin). A: where you stand when it has stopped. Seconds: the train is in at 2.9, you are inside with the doors shut at IN */
+const span=(t,a,b)=>sm(Math.min(1,Math.max(0,(t-a)/(b-a)))), glide=t=>Math.pow(1-Math.min(1,Math.max(0,t/2.9)),1.9)*92;
+/* going aboard, seconds from the click: the train rolls in and stops at 2.9 while you look on, its doors open before you, you walk along the platform and in, and look straight out of the far side. Your eyes stay on the open door all the way.
    s: how far off the train still is. WALK: when you set off, IN: when you are aboard */
-export const WALK=2.75, IN=4.85; export function stepIn(t,A){ const u=span(t,WALK,IN-.45), w=span(t,WALK+.45,IN-.05), y=span(t,WALK-.1,IN-.4); return { s:glide(t), open:span(t,3.2,3.75), turn:span(t,3.7,IN-.05), x:A.x*(1-u), y:lerp(A.y,CAR.EYE,w), z:lerp(A.z,CAR.D-CAR.Z,w), yaw:A.yaw*(1-y), pitch:A.pitch*(1-w) } }
+export const WALK=2.7, IN=4.45; const aim=(x,z)=>Math.atan2(x,Math.max(.4,z-.28)); export function stepIn(t,A){ const u=span(t,WALK,IN-.5), w=span(t,WALK+.5,IN-.05), z=lerp(A.z,CAR.D-CAR.Z,w), x=A.x*(1-u); return { s:glide(t), open:span(t,2.75,3.3), turn:span(t,3.4,IN-.05), x, y:lerp(A.y,CAR.EYE,w), z, yaw:aim(x,z)+(A.yaw-aim(A.x,A.z))*(1-u), pitch:A.pitch*(1-w) } }

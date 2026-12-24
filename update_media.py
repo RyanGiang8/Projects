@@ -224,7 +224,7 @@ def render_photo_list(categories):
             wide = lambda m: round(w * min(1, m / max(w, h)))
             out.append(
                 f'    <a href="/Media/{quote(folder)}/{quote(f)}"><img src="/assets/gallery/{name}" '
-                f'srcset="/assets/gallery/s/{name} {wide(SMALL_MAX)}w, /assets/gallery/{name} {wide(THUMB_MAX)}w" sizes="(max-width:540px) 90vw, (max-width:1000px) 45vw, 300px" '
+                f'srcset="/assets/gallery/s/{name} {wide(SMALL_MAX)}w, /assets/gallery/{name} {wide(THUMB_MAX)}w" sizes="(max-width:540px) 90vw, (max-width:1000px) 45vw, 420px" '
                 f'width="{w}" height="{h}" loading="lazy" decoding="async" alt="{folder} photography by Ryan Giang, {i + 1} of {len(files)}"></a>'
             )
         out.append("  </div>")

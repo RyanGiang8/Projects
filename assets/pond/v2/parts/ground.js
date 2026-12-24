@@ -71,6 +71,13 @@ export const MEADOW = `
 uniform sampler2D uField;
 const vec3 gHi=vec3(HI), gLit=vec3(LIT), gMid=vec3(MID), gSh=vec3(SH), gCool=vec3(COOL);
 vec4 fieldAt(vec2 p){return texture2D(uField,(p-vec2(-48.,-64.))/vec2(96.,88.));}
+// the hills on either side: ribbons of low blossom that follow the slope, each its own colour, with grass left between them
+vec3 blossom(vec3 w,vec3 c,float sun,float br,float fine){
+  vec2 p=w.xz; float k=w.y*.86+fbm2(p*.075+11.)*2.2, i=floor(k), f=fract(k)+br*.16, g=fbm2(p*vec2(.055,.085)+i*5.7);
+  float m=smoothstep(.10,.18,f)*smoothstep(.74,.64,f)*smoothstep(.33,.43,g+fine*.12), h=fract(i*.381966+.12);
+  vec3 a=h<.30?vec3(.90,.36,.58):h<.52?vec3(.48,.38,.82):h<.76?vec3(.94,.50,.62):vec3(.95,.78,.30), t=h<.30?vec3(.98,.66,.78):h<.52?vec3(.72,.62,.95):h<.76?vec3(1.,.80,.84):vec3(1.,.93,.58);
+  float s=vnoise(p*vec2(1.5,2.6)+i*3.)+fine*.5; vec3 b=mix(a,t,smoothstep(.40,.50,s)); b=mix(b,mix(t,vec3(1.),.45),smoothstep(.70,.78,s)*.8); b=mix(b*vec3(.60,.62,.84),b,.25+.75*sun);
+  return mix(c,b,m*smoothstep(.18,.30,vnoise(p*vec2(2.6,4.4)+7.)+.10)); }
 // returns meadow colour; sun = 0 in shadow .. 1 in light
 vec3 meadow(vec3 w,vec3 n,out float sun){
   vec2 p=w.xz; float wob=vnoise(p*.42+3.);
@@ -82,7 +89,8 @@ vec3 meadow(vec3 w,vec3 n,out float sun){
   float l=.60+(big-.47)*1.75+(dot(n,uSun)-.74)*1.15+br*.24+fine*.09-.20*smoothstep(8.5,12.5,p.y);
   vec3 c=mix(gSh,gMid,smoothstep(.20,.29,l)); c=mix(c,gLit,smoothstep(.44,.52,l)); c=mix(c,gHi,smoothstep(.76,.86,l)*.9);
   vec3 d=mix(gCool,gSh,smoothstep(.35,.6,l+fine*.3)); d=mix(d,gMid,smoothstep(.8,.9,l)*.35);
-  return mix(d,c,sun);
+  c=mix(d,c,sun); float hx=abs(p.x); if(hx>13.5)c=mix(c,blossom(w,c,sun,br,fine),smoothstep(14.,17.,hx+br*3.)*smoothstep(46.,38.,hx)*smoothstep(23.,17.5,p.y));
+  return c;
 }
 vec3 windAt(vec2 p){ float t=uTime*uWind; vec2 d=vec2(.92,.39);            // xy push, z gust strength: long waves crossing the field
   float g=vnoise(p*vec2(.13,.085)-d*t*.42)*.72+vnoise(p*.4-d*t*.95+9.)*.28, gust=smoothstep(.34,.78,g);

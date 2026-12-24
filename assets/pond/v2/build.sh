@@ -7,6 +7,6 @@ pack(){ local T=$(mktemp -d); $ES pond=world.js gallery=gallery/walk.js --bundle
   [[ $(ls $T | wc -l) -eq 3 ]] || { echo "error: expected pond, gallery and shared, got: $(ls $T)"; return 1 }
   # the background helper gets small stand-ins for three.js, so it stays small
   local B=$(mktemp -d); cp -R kit.js parts ahead-worker.js $B/ && cp ahead-three.js $B/three.module.js && $ES $B/ahead-worker.js --bundle --minify --format=iife --target=es2020 --outfile=$T/ahead.min.js --log-level=error --log-override:import-is-undefined=silent || return 1
-  cp $T/*.js . && for f in pond gallery shared ahead; do echo "$f $(gzip -c $f.min.js | wc -c) bytes gzipped"; done }
+  cp $T/*.js . && rm -rf "$T" "$B" && for f in pond gallery shared ahead; do echo "$f $(gzip -c $f.min.js | wc -c) bytes gzipped"; done }
 if [[ $1 == light ]]; then T=$(mktemp -d)/bake.mjs; $ES gallery/bake.js --bundle --platform=node --format=esm --outfile=$T --log-level=warning && node $T "$PWD/gallery/baked.js"; exit; fi
 pack
