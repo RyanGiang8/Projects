@@ -28,9 +28,9 @@
 const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
 h=h<.30?'day':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
 <script>/* a helper on another processor core starts on the clouds, mountains and leaves while the page is still arriving: assets/pond/v2/parts/ahead.js */
-(()=>{try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'gallery',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
-<link rel="modulepreload" href="/assets/pond/v2/gallery.min.js">
-<link rel="modulepreload" href="/assets/pond/v2/shared.min.js">
+(()=>{try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js?v=36ec7392');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'gallery',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
+<link rel="modulepreload" href="/assets/pond/v2/gallery.min.js?v=af3564da">
+<link rel="modulepreload" href="/assets/pond/v2/shared.min.js?v=617d00c9">
 <link id="fonts" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{--ink:#1d4b57;--leaf:#2f7f6d;--mint:#d4efcb;--paper:rgba(255,255,255,.96);--on-sky:var(--ink);--display:'Shippori Mincho',Georgia,serif;--body:'Hanken Grotesk',system-ui,sans-serif;--low:env(safe-area-inset-bottom,0px)}
@@ -119,7 +119,7 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
 </head>
 <body>
 <script>try{var h=parseFloat(localStorage.getItem('pond-hour'));if(h>.57)document.documentElement.classList.add('dark')}catch(e){}</script>
-<script src="/assets/pond/ride/ride.js"></script>
+<script src="/assets/pond/ride/ride.js?v=4773e545"></script>
 <canvas id="scene" aria-hidden="true"></canvas>
 <nav aria-label="Main">
   <a href="/" id="home"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="2.500" width="13" height="12.500" rx="3"/><path d="M3.500 9.500H16.500M10 5v4.500M6.500 15l-2 3M13.500 15l2 3M7 12.300h.01M13 12.300h.01"/></svg>Home</a>
@@ -276,6 +276,6 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
     A=[...document.querySelectorAll('#list section:not([hidden]) .sheet a')]; show(A.indexOf(a)); root.style.overflow='hidden'; box.showModal() };
   if(window.HTMLDialogElement)document.getElementById('list').addEventListener('click',e=>{ const a=e.target.closest('.sheet a'); if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return; e.preventDefault(); open(a) }) })();
 </script>
-<script type="module" src="/assets/pond/v2/gallery.min.js"></script>
+<script type="module" src="/assets/pond/v2/gallery.min.js?v=af3564da"></script>
 </body>
 </html>

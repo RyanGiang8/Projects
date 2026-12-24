@@ -138,16 +138,17 @@ function wanderer(q){ const G=new THREE.Group(),g=new Geo(881),r=g.r; g.sc=true;
 
 /* where it is, and how it gets there. u is the distance along the way out: 0 at home, 1 when you reach the clouds, a little more to the end of the page.
    It only ever moves the way it is facing: to come back it first has to turn round. */
-export async function createShip({q,small,cam,calm}){ await Promise.all([document.fonts.load(`600 80px ${SERIF}`,NAME),document.fonts.load(`600 40px ${SANS}`,SAY.join(''))]);
+export async function createShip({q,small,cam:lens,calm}){ let cam=lens;   // the eye it keeps its place by. While you turn to the station that is where you stood, so it stays by the pond and does not come along
+  await Promise.all([document.fonts.load(`600 80px ${SERIF}`,NAME),document.fonts.load(`600 40px ${SANS}`,SAY.join(''))]);
   const M=wanderer(q), G=new THREE.Group(), A=v(), B=v(), PI=Math.PI; G.add(M.o); G.name='ship';
   /* far off, it is drawn as if a little nearer than it is, so drifting clouds pass behind it and it is never lost to view */
   let near=1; const air={value:new THREE.Vector2(60,640)};   // and the haze is kept thin enough to pick it out against the snow
   G.traverse(m=>{ if(!m.isMesh)return; if(m.material.uniforms?.uHazeRange)m.material.uniforms.uHazeRange=air; const f=m.onBeforeRender; m.onBeforeRender=function(r,...a){f.call(this,r,...a);r.getContext().depthRange(0,near)}; m.onAfterRender=r=>r.getContext().depthRange(0,1) });
-  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null; const FROM=1.22, FLIGHT=4.8;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
+  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null; const FROM=1.22, FLIGHT=3.4;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
   const onScreen=(o,x,y,d)=>{const T=Math.tan(cam.fov*PI/360);return o.set(x*T*cam.aspect*d,y*T*d,-d).applyQuaternion(cam.quaternion).add(cam.position)};
   const tick=(t,dt,p,k,mx,hot)=>{ const tall=cam.aspect<.8, a=clamp((p-.04)/.84), tgt=a+.42*k;
     if(u===null||calm){ u=tgt;vel=0;yv=0;w=calm&&tgt<=0?0:1;dir=tgt>0?1:-1;yaw=dir>0?PI:0; if(!calm&&tgt<=0){come=0;u=FROM;yaw=0} }
-    else if(come>=0&&tgt<=0){ if(dt){ come+=dt; const k=clamp(come/FLIGHT), was=u; u=FROM*Math.pow(1-Math.pow(k,1.35),2.4); vel=(u-was)/dt; if(k>.76)w=clamp(w-dt/1.9); if(k>=1){come=-1;u=0;vel=0;rest=0} } }   // in from the mountains: gently off while the curtain lifts, slowing as it nears, and the board starts down as it settles
+    else if(come>=0&&tgt<=0){ if(dt){ come+=dt; const k=clamp(come/FLIGHT), was=u; u=FROM*Math.pow(1-Math.pow(k,1.35),2.4); vel=(u-was)/dt; if(k>.76)w=clamp(w-dt/1.35); if(k>=1){come=-1;u=0;vel=0;rest=0} } }   // in from the mountains: gently off while the curtain lifts, slowing as it nears, and the board starts down as it settles
     else { come=-1; const e=tgt-u; if(tgt<=0&&u<.03)dir=-1; else if(Math.abs(e)>.03||(tgt<=0&&e<0))dir=e>0?1:-1;
       const away=tgt>0||u>.035||Math.abs(yaw)>.4; if(!away&&rest>0)rest-=dt; else w=clamp(w+dt/(away?1.45:-1.9));
       const to=dir>0&&(u>.03||w>.72)?PI:0; yv+=((to-yaw)*7.5-5.2*yv)*dt; yaw+=yv*dt;
@@ -166,4 +167,4 @@ export async function createShip({q,small,cam,calm}){ await Promise.all([documen
     const roll=(Math.sin(t*.63+.6)*.026+Math.sin(t*.34)*.014)*n-yv*.05-bank; sv+=(-sg*7-1.5*sv-roll*4.2+Math.sin(t*1.3)*.05*n)*dt; sg+=sv*dt;
     G.rotation.set((Math.sin(t*.55)*.02)*n+Math.abs(vel)*.22,yaw+(Math.sin(t*.31)*.085+Math.sin(t*.19+1)*.05)*n+mx*.05*(1-far)+bank*1.5-.42*far*(1-smooth(1.1,1.4,u)*.4),roll,'YXZ');
     G.scale.setScalar((small?.73:tall?.80:.68)*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))); M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
-  return {o:G,tick,box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }
+  return {o:G,tick,moor:on=>{ cam=on?lens.clone():lens },box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }

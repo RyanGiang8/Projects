@@ -14,7 +14,7 @@ export const T=hourNow(), EVE=smooth(.20,.46,T); const lit=(...k)=>({value:tone(
 export const I={ sunD:{value:new THREE.Vector3(-.37,.90,.20).lerp(new THREE.Vector3(-.74,.62,.24),smooth(.15,.45,T)*(1-smooth(.6,.75,T))).normalize()}, sunK:{value:1}, end:{value:-50}, eve:{value:EVE}, dark:{value:smooth(.1,.5,T)},
   dayC:lit([1,1,1],[1.02,.90,.74],[.38,.25,.27],[.12,.12,.22],[.045,.062,.13]), sunC:lit([1,1,1],[1.05,.82,.54],[1.05,.42,.19],[.035,.045,.10],[.022,.046,.11]), topC:lit([1,1,1],[1,.93,.80],[1,.60,.48],[.24,.26,.56],[.045,.09,.24]),
   airC:lit([.80,.83,.86],[.86,.77,.66],[.36,.21,.20],[.11,.08,.12],[.055,.045,.075]), lampC:{value:new THREE.Vector3(2.05,1.02,.40)}, photoC:lit([1,1,1],[1,.99,.97],[1,.965,.92],[.98,.93,.86],[.96,.90,.82]) };
-const LX=3.7, LY=4.5, PZ=FRONT+1.7, SY=3.30, STEP=3.6;   // where the lanterns hang: a pair every two bays of the great hall, a row along the platform, a row down each side hall
+const LX=3.7, LY=4.5, UPRIGHT=innerWidth<700||innerWidth<innerHeight, PZ=UPRIGHT?8.9:FRONT+1.75, PY=3.05, SY=3.30, STEP=3.6;   // where the lanterns hang: a pair every two bays of the great hall, a row along the platform, a row down each side hall
 const WHITE=`uniform vec3 sunD,dayC,sunC,topC,airC,lampC; uniform float sunK,end,eve,dark;
   float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
   // from an amount of light to a white: shade leans to a cool sky, light to a warm noon. It never gets dark in here
@@ -23,7 +23,7 @@ const WHITE=`uniform vec3 sunD,dayC,sunC,topC,airC,lampC; uniform float sunK,end
   float row(vec2 q,vec2 n,float up,float z,float k){ float r=sqrt(dot(q,q)+.05), a=dot(-q,n)/r; return (.55+.45*a)*(1.+.95*exp(-r*k*.85)*(1.-up)*cos(z*k))/(r*r*.42+.55); }
   float lanterns(vec3 p,vec3 n){ if(eve<=0.)return 0.; float ax=abs(p.x), s; if(ax>${(SX-.05).toFixed(2)}&&p.z<1.7){ float c=mod(p.z+12.25,14.)-7.; s=row(vec2(c,p.y-${SY.toFixed(2)}),vec2(n.z,n.y),0.,ax-${(SX+1.8).toFixed(2)},${(2*PI/STEP).toFixed(4)})*.92*smoothstep(${(SX-2.2).toFixed(2)},${(SX+.8).toFixed(2)},ax); }
     else if(p.z<2.4){ s=0.; for(int i=0;i<2;i++){ float e=i==0?1.:-1.; s+=row(vec2(p.x-e*${LX.toFixed(2)},p.y-${LY.toFixed(2)}),n.xy,/* even where the row meets the end wall */1.-smoothstep(end+.6,end+3.5,p.z),p.z,${(2*PI/7).toFixed(4)}); } }
-    else s=row(vec2(p.z-${PZ.toFixed(2)},p.y-${LY.toFixed(2)}),vec2(n.z,n.y),0.,p.x-3.5,${(2*PI/7).toFixed(4)})*1.1;
+    else s=row(vec2(p.z-${PZ.toFixed(2)},p.y-${PY.toFixed(2)}),vec2(n.z,n.y),0.,p.x-3.5,${(2*PI/7).toFixed(4)})*1.1;
     return max(s,0.)*eve; }
   // all the light there is at a place: what the sky gives (worked out beforehand), the sun, the lanterns. ao: how open the place is
   vec3 light(float e,float t,float s,vec3 p,vec3 n){ return max(e*t,.24)*dayC+s*sunK*2.6*sunC+lampC*lanterns(p,n)*(.35+.65*smoothstep(.05,.9,e)); }
@@ -93,6 +93,7 @@ function shafts(L){ const D=I.sunD.value, n=Math.floor(L/.875)-2, top=CROWN-.12,
 const IN_={uTSh:{value:new THREE.Color().setRGB(1,1,1)},uTMid:{value:new THREE.Color().setRGB(1,1,1)},uTHi:{value:new THREE.Color().setRGB(1,1,1)},uTLift:{value:new THREE.Color(0,0,0)},uKey:{value:new THREE.Vector4(.3,.8,.5,0)}}; { const k=EVE, n=smooth(.55,.95,T), s=(o,a,b)=>o.value.setRGB(...a.map((v,i)=>lerp(1,lerp(v,b[i],n),k))); s(IN_.uTSh,[.52,.38,.40],[.24,.19,.24]); s(IN_.uTMid,[.86,.64,.48],[.56,.40,.30]); s(IN_.uTHi,[.82,.64,.46],[.46,.37,.27]); IN_.uKey.value.w=.25*k }
 const inside_=new Map(), indoors=o=>{ if(!EVE)return o; o.traverse(m=>{ if(!m.isMesh||!m.material.uniforms?.uTMid)return; let k=inside_.get(m.material); if(!k){ const a=m.material; k=new THREE.ShaderMaterial({side:a.side,transparent:a.transparent,depthWrite:a.depthWrite,vertexColors:a.vertexColors,alphaToCoverage:a.alphaToCoverage,uniforms:{...a.uniforms,...IN_},vertexShader:a.vertexShader,fragmentShader:a.fragmentShader,defines:a.defines}); inside_.set(a,k) } m.material=k }); return o };
 /* a paper lantern on a long thread. In daylight it is one more white shape; in the evening it glows */
+const POLES=UPRIGHT?[-9.4,-5.6,-1.95,1.95,5.6,9.4]:[-17.5,-10.5,-3.5,3.5,10.5,17.5];
 const paper=()=>new THREE.ShaderMaterial({uniforms:u({}),vertexShader:`varying vec3 vN,vV,vO; void main(){ vec4 p=vec4(position,1.); vO=position; vec3 n=normal;
     #ifdef USE_INSTANCING
     p=instanceMatrix*p;
@@ -110,12 +111,9 @@ export function planter(kind,q,mat,k=1){ const G=new THREE.Group(), lathe=(p,e)=
   const y=k===1?.30:0, b=k===1?1:.62; const pot=lathe([[0,.13],[.30,.13],[.33,.155],[.36,.155],[.37,.13],[.33,.02],[.30,0]].reverse(),(x,y,z)=>y>.5?1.2:y<-.2?.35:.75); pot.position.y=y; pot.scale.set(b*1.1,b,b*.85); G.add(pot); const moss=new THREE.Mesh(new THREE.SphereGeometry(.31,24,8,0,PI*2,0,PI/2),painted({hi:PAL.grassHi,lit:PAL.grassLit,mid:PAL.grassMid,shade:PAL.grassShade,brush:.9})); moss.scale.set(b*1.1,b*.16,b*.85); moss.position.y=y+.13*b; G.add(indoors(moss));
   const t=kind==='cherry'?trees.sakura(q):trees.bonsai(kind,q); { const h=new THREE.Box3().setFromObject(t).max.y; t.scale.setScalar(.97*b/h) } t.position.y=y+.15*b; G.add(indoors(t)); return G }   // whatever tree it is, it ends well below your eyes, so the round window stays clear
 
-/* a slim white stand for a small tree, a plain white bench, and the petals the wind leaves on the platform */
+/* a slim white stand for a small tree and a plain white bench */
 const stand=mat=>{ const G=new THREE.Group(); G.add(new THREE.Mesh(constE(new THREE.LatheGeometry([[0,.62],[.27,.62],[.295,.605],[.295,.575],[.25,.55],[.155,.44],[.135,.28],[.17,.09],[.25,.03],[.26,0]].reverse().map(a=>new THREE.Vector2(...a)),40),(x,y,z)=>y>.5?1.2:y<-.2?.34:.66),mat)); return G };
 const bench=(w,mat)=>{ const s=new THREE.Shape(), a=.62, b=.44, t=.09; s.moveTo(-w/2+a*.55,0); s.quadraticCurveTo(-w/2+a*.35,b-t,-w/2,b-t*.6); s.quadraticCurveTo(-w/2,b,-w/2+.10,b); s.lineTo(w/2-.10,b); s.quadraticCurveTo(w/2,b,w/2,b-t*.6); s.quadraticCurveTo(w/2-a*.35,b-t,w/2-a*.55,0); s.lineTo(w/2-a*1.0,0); s.quadraticCurveTo(w/2-a*.9,b-t,w/2-a*1.7,b-t); s.lineTo(-w/2+a*1.7,b-t); s.quadraticCurveTo(-w/2+a*.9,b-t,-w/2+a,0); const g=new THREE.ExtrudeGeometry(s,{depth:.46,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:2,curveSegments:14}); g.translate(0,0,-.23); return new THREE.Mesh(constE(g,(x,y,z)=>y>.5?1.25:y<-.4?.24:.60),mat) };
-const petals=(n,spots)=>{ let a=7; const rnd=()=>(a=(a*16807)%2147483647)/2147483647, g=new THREE.CircleGeometry(.030,7).rotateX(-PI/2); g.scale(1,1,.68); const m=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({uniforms:u({}),vertexShader:`varying float vK; varying vec3 vW; void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vW=w.xyz; vK=fract(instanceMatrix[3].x*7.31+instanceMatrix[3].z*3.7); gl_Position=projectionMatrix*viewMatrix*w; }`,fragmentShader:`uniform vec3 dayC,lampC; uniform float eve; varying float vK; varying vec3 vW; void main(){ vec3 c=mix(vec3(.93,.42,.56),vec3(1.,.72,.80),vK)*min(dayC*1.02+lampC*eve*.20,vec3(1.)); gl_FragColor=vec4(c,1.);
-    #include <colorspace_fragment>
-  }`}),n), o=new THREE.Object3D(); for(let i=0;i<n;i++){ const s=spots[i%spots.length], t=rnd()*2*PI, d=Math.pow(rnd(),.75); o.position.set(s[0]+Math.cos(t)*s[2]*d,.006+rnd()*.004,Math.min(PLAT.z-.05,s[1]+Math.sin(t)*s[3]*d)); o.rotation.set((rnd()-.5)*.5,rnd()*6.3,(rnd()-.5)*.5); o.scale.setScalar(.7+rnd()*.7); o.updateMatrix(); m.setMatrixAt(i,o.matrix) } m.frustumCulled=false; return m };
 
 /* ---------- where each picture hangs in a side hall ---------- */
 const size=a=>{const h=1.80*Math.pow(a,-.32);return[h*a,h]};
@@ -169,9 +167,8 @@ export async function createHall({cats,q,small,nap}){ const F=document.getElemen
       let z=FRONT-.5; for(let j=0;j<=rows;j++){ const has=cats[j*2+(s>0?1:0)], z2=j<rows&&has?DOOR-j*MOD+HALF+.16:-L-1; if(z-z2>.1){ const d=new THREE.Mesh(new THREE.PlaneGeometry(z-z2,12),glass); d.rotation.y=s*PI/2; d.position.set(s*(WX+.42),5.4,(z+z2)/2); G.add(d) } if(!(j<rows&&has))break; z=z2-2*(HALF+.16) } } }   // the platform's wall and the great hall's, from the garden side
   await nap();
   await due('atlas');
-  { /* what stands on the platform, clear of the way from the hall to the doors */ const deep=PLAT.z>8, x=deep?1.95:3.2, z=deep?8.3:3.55; for(const s of[-1,1]){ const p=planter(s<0?'cherry':3,q,mat); p.position.set(s*x+(deep||s>0?0:.42),0,z); p.rotation.y=s*1.1+.6; G.add(p); const b=bench(2.5,mat); b.position.set(s*(deep?4.5:6.4),0,z+.1); G.add(b); const e=planter(s<0?2:'cherry',q,mat,.62), S=stand(mat); e.position.y=.62; e.rotation.y=s*2; S.add(e); S.position.set(s*(WX-.72),0,.55); G.add(S);
-      if(deep){ /* upright screens see mostly floor: two more by the way to the doors */ const t=planter(s<0?1:'cherry',q,mat,.62), K=stand(mat); t.position.y=.62; t.rotation.y=s*.7; K.add(t); K.position.set(s*1.12,0,5.3); G.add(K) } }
-    G.add(petals(small?150:320,[[-x,z,2.4,1.9],[0,PLAT.z-.8,7,1.2],[-x*.4,z,3.2,2.2],[x*2,PLAT.z-1.2,5,1.4]])) }
+  { /* the platform: plain benches between slim lamps, and nothing in the way to the doors */ const up=PLAT.z>8, poleY=PY+.27; for(const x of POLES){ const g=new THREE.LatheGeometry([[0,0],[.17,0],[.17,.035],[.06,.09],[.036,.30],[.030,poleY-.62],[.0,poleY-.60]].map(a=>new THREE.Vector2(...a)),20), sd=Math.sign(x), X=x+sd*.42; const p=new THREE.Mesh(constE(g,(a,y,b)=>y>.5?1.2:.60),mat); p.position.set(X,0,PZ); G.add(p); const n=rib([[X,poleY-.64,PZ],[X,poleY-.30,PZ],[X-sd*.10,poleY-.05,PZ],[x+sd*.10,poleY,PZ],[x,poleY-.03,PZ]],.030,.016,mat,28); G.add(n); if(!EVE){ const l=new THREE.Mesh(constE(new THREE.SphereGeometry(.21,28,18),(a,y,b)=>1.75+.35*y),mat); l.position.set(x,PY,PZ); G.add(l) } }
+    for(const s of[-1,1])for(const x of up?[3.35,8.2]:[5.05,8.8]){ const b=bench(2.0,mat); b.position.set(s*x,0,PZ-.05); G.add(b) } }
   await nap();
   for(let i=0;i<cats.length;i++){ const c=cats[i], sd=i%2?1:-1, z=-(i>>1)*MOD+DOOR, plan=hangPictures(c.photos), o=new THREE.Group(), n=Math.round(plan.L/SB); o.position.set(sd*SX,0,z); o.rotation.y=-sd*PI/2; G.add(o);
     const wing={i,id:c.id,name:c.name,side:sd,z,o,L:plan.L,plan,pics:[]}; wings.push(wing); const zs=list(n).map(k=>-(k+.5)*SB); row('side',zs,mat,o); const F=new THREE.Group(); F.position.copy(o.position);F.rotation.copy(o.rotation);row('floorSide',zs,fm,F);floor.add(F);wing.floor=F;
@@ -187,7 +184,7 @@ export async function createHall({cats,q,small,nap}){ const F=document.getElemen
     { const w=1.5,h=2.25,{G:k,p}=hung(w,h,mat,.12); k.position.set(sd*WX,2.02,z-BAY); k.rotation.y=-sd*PI/2; G.add(k); p.userData.hit={kind:'cover',wing}; hits.push(p); wing.cover={m:p,p:c.cover,w,h,crop:true} } await nap() }
   // three bonsai down the middle. swerve: how the path bends round them
   const pots=list(rows).map(j=>-(j*MOD+BAY*3)); pots.forEach((z,j)=>{ const b=planter(j%2?'cherry':j,q,mat); b.position.z=z; b.rotation.y=j*2.1+.4; G.add(b) }); const swerve=(x,z)=>{ pots.forEach((p,j)=>{ const d=(z-p)/(z<p&&j===pots.length-1?1.15:2.3), k=Math.exp(-d*d); x+=(j%2?-1:1)*1.75*k*Math.max(0,1-Math.abs(x)/2) }); return x };
-  { const top=x=>{ let y=5; while(y<CROWN&&outline(y)>x)y+=.05; return y }, A=[], hi=top(LX); for(let z=0;z>-L+3;z-=7)for(const s of[-1,1])A.push([s*LX,LY,z,.25,hi]); for(let x=-17.5;x<=17.5;x+=7)A.push([x,LY,PZ,.25,9.5]); hangLanterns(A,G); for(const w of wings){ const a=[]; for(let d=1.8;d<w.L-1;d+=STEP)a.push([w.side*(SX+d),SY,w.z,.15,4.55]); w.lamps=new THREE.Group(); hangLanterns(a,w.lamps); G.add(w.lamps) } }
+  { const top=x=>{ let y=5; while(y<CROWN&&outline(y)>x)y+=.05; return y }, A=[], hi=top(LX); for(let z=0;z>-L+3;z-=7)for(const s of[-1,1])A.push([s*LX,LY,z,.25,hi]); for(const x of POLES)A.push([x,PY,PZ,.21,PY+.24]); hangLanterns(A,G); for(const w of wings){ const a=[]; for(let d=1.8;d<w.L-1;d+=STEP)a.push([w.side*(SX+d),SY,w.z,.15,4.55]); w.lamps=new THREE.Group(); hangLanterns(a,w.lamps); G.add(w.lamps) } }
   const beams=shafts(L); G.add(beams); G.add(floor); return {beams,swerve,o:G,W:SX-.35,L,wings,hits,pics,floor,fm,mat} }
 
 /* ---------- the world outside: see outside.js ---------- */
