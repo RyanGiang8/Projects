@@ -1,0 +1,676 @@
+/* My Budget: Home, Invest, dialogs, live data and the frame around every screen. */
+import * as S from './store.js';
+import { APP, html, raw, $, cash, round, signed, pct, units, tone, date, toast, dialog, icon, options, field, pills, ghost } from './ui.js';
+import { flow, line, spark, css } from './charts.js';
+import { board, BOARD } from './board.js';
+import { slide } from './glass.js';
+import { reveal } from './reveal.js';
+import makeActivity, { glyph, chev, spans, monthLabel, period, monthIn } from './activity.js';
+import makePlan from './plan.js';
+import makeNews, { TOPICS, topicOf, sourceOf, ago, curly } from './news.js';
+import makeStart, { nudge, untouched } from './start.js';
+
+const main = $('#main');
+const ui = { month: null, worth: '6M', port: '1Y', split: 'sector', chart: '6mo', q: '', cat: '', acct: '', when: null, way: '', sel: null, stripEnd: null, cal: null, step: null, shown: 60, picks: false, releases: false, newsAll: false, newsFind: false, heads: '' };
+const col = g => css('--g-' + g);
+const link = s => '#/portfolio/' + encodeURIComponent(s);
+const listed = s => /^[A-Z0-9^][A-Z0-9.^=-]{0,14}$/.test(s) && !S.db.holdings.some(h => h.symbol === s && h.custom);
+const short = s => s.replace(/\.(TO|V|NE|CN)$/, '').replace(/-(CAD|USD)$/, '');
+
+/* ---------- live data ---------- */
+const net = { state: 'idle', at: 0 };
+async function api(op, params = {}) {
+  const r = await fetch('/api/market?' + new URLSearchParams({ op, ...params }), { cache: 'no-store' }), d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'No answer');
+  return d;
+}
+async function getQuotes(list) {
+  if (!list.length) return;
+  const { quotes } = await api('quotes', { symbols: list.join(',') });
+  quotes.forEach(q => { const had = S.market.quotes[q.symbol]; if (!had || q.time >= had.time) S.market.quotes[q.symbol] = q; }); // the feed can slip back a day; never swap a newer price for an older one
+}
+let refreshing = null;
+/* asked while a run is going (a holding just added), it runs once more when that one ends: the run's list was made before */
+let askedAgain = false;
+function refresh() {
+  if (refreshing) { askedAgain = true; return refreshing; }
+  return refreshing = doRefresh().finally(() => { refreshing = null; if (askedAgain) { askedAgain = false; refresh(); soften(); } else settle(); });
+}
+const waiting = () => !!refreshing || net.state === 'idle';
+/* once the feed has answered or given up, any placeholder still showing is swapped for what is true */
+function settle() { if (refreshing || !$('.ghost.live', main)) return; soften(); setTimeout(settle, 2500); }
+/* News is not redrawn for new prices, so the changes in its list are filled in where they stand */
+const days = () => main.querySelectorAll('[data-day]').forEach(e => { const p = S.quote(e.dataset.day)?.changePct; e.textContent = pct(p); e.className = tone(p); });
+async function doRefresh() {
+  net.state = 'loading'; status();
+  try {
+    const held = S.db.holdings.map(h => h.symbol).filter(listed);
+    await getQuotes([...new Set([...held, ...S.db.watch, ...BOARD.map(b => b[0])])]); paintBoard(true);
+    const curs = [...new Set(held.map(s => S.quote(s)?.currency).filter(c => c && c !== 'CAD'))].map(c => (c === 'GBp' ? 'GBP' : c) + 'CAD=X');
+    await getQuotes(curs.filter(c => c !== 'USDCAD=X'));
+    S.db.holdings.forEach(h => { const q = S.quote(h.symbol); if (q) { h.currency = q.currency; h.name = q.name; h.manual = q.price; h.quoted = true; } });
+    S.market.at = Date.now(); net.state = 'live'; S.save(); S.saveMarket(); soften(); days();
+    const want = [...held, ...curs, 'USDCAD=X'], stale = Date.now() - S.market.historyAt > 6 * 36e5, need = [...new Set(stale ? want : want.filter(s => !S.market.history[s]))];
+    if (need.length) { (await api('history', { symbols: need.join(',') })).history.forEach(h => { S.market.history[h.symbol] = h; }); if (stale) S.market.historyAt = Date.now(); S.saveMarket(); soften(); }
+    for (const h of S.db.holdings.filter(h => !h.sector && !h.looked)) {
+      const q = S.quote(h.symbol); if (!q) continue;
+      if (q.type === 'CRYPTOCURRENCY') h.sector = 'Crypto';
+      else if (q.type === 'EQUITY') h.sector = (await api('search', { q: h.symbol })).results.find(r => r.symbol === h.symbol)?.sector || '';
+      h.looked = true; S.save();
+    }
+    S.market.rates = await api('rates').catch(() => S.market.rates); S.saveMarket();
+  } catch { if (net.state === 'loading') { net.state = 'offline'; paintBoard(false); } }
+  status(); fillRates();
+}
+function status() {
+  const b = $('#status'), at = S.market.at;
+  b.className = net.state; b.innerHTML = html`${icon('refresh')}<span>${net.state === 'loading' ? 'Updating prices' : net.state === 'offline' ? (at ? `Prices from ${date(at)}, ${date(at, 't')}` : 'Prices unavailable') : at ? `Prices at ${date(at, 't')}` : 'Prices'}</span>`;
+}
+/* redraw after new prices, but never under someone's cursor, mid-scroll, or while a screen is still arriving */
+let navAt = 0, scrolledAt = 0, later = 0, pressed = false;
+addEventListener('pointerdown', () => { pressed = true; }, true);
+['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => { pressed = false; }, true));
+/* an element on the screen, described well enough to find it again once the screen has been drawn afresh */
+const mark = e => { const data = Object.entries(e.dataset).join(), own = e.id || e.getAttribute('name') || e.getAttribute('href') || data; return [e.tagName, e.id, e.getAttribute('name'), e.getAttribute('href'), data, own ? '' : [...e.classList].find(c => c !== 'pre' && c !== 'unfold') + (e.getAttribute('aria-label') || '')].join('|'); };
+const address = e => { const key = mark(e); return { tag: e.tagName, key, n: [...main.getElementsByTagName(e.tagName)].filter(x => mark(x) === key).indexOf(e) }; };
+const at = a => [...main.getElementsByTagName(a.tag)].filter(x => mark(x) === a.key)[a.n];
+const tick = e => e.type === 'checkbox' || e.type === 'radio';
+const changed = e => tick(e) ? e.checked !== e.defaultChecked : e.tagName === 'SELECT' ? e.selectedIndex !== Math.max(0, [...e.options].findIndex(o => o.defaultSelected)) : e.type !== 'file' && e.value !== e.defaultValue;
+/* draw the screen again for new data, leaving whatever the person had in place: the page and every box that scrolls,
+   the focused control, anything typed or set and not yet saved, and what was folded open */
+function redraw() {
+  const all = [...main.querySelectorAll('*')], on = document.activeElement, focused = on !== main && main.contains(on) && address(on);
+  const scrolled = all.filter(e => e.scrollLeft || e.scrollTop).map(e => [address(e), e.scrollLeft, e.scrollTop]);
+  const typed = all.filter(e => e.matches('input,select,textarea') && changed(e)).map(e => [address(e), tick(e) ? e.checked : e.value]);
+  const folds = all.filter(e => e.tagName === 'DETAILS').map(e => [address(e), e.open]);
+  const y = scrollY, here = location.hash;
+  const settleIn = () => {
+    scrolled.forEach(([a, x, t]) => { const e = at(a); if (e) { e.scrollLeft = x; e.scrollTop = t; } });
+    if (focused && (!document.activeElement || document.activeElement === document.body || document.activeElement === main)) at(focused)?.focus({ preventScroll: true });
+  };
+  main.style.minHeight = main.offsetHeight + 'px'; // so the page cannot shorten under the reader while parts of it arrive
+  render();
+  folds.forEach(([a, open]) => { const e = at(a); if (e) e.open = open; });
+  typed.forEach(([a, v]) => { const e = at(a); if (!e) return; if (tick(e)) e.checked = v; else e.value = v; if (e.type !== 'range') e.dispatchEvent(new Event('input', { bubbles: true })); }); // a slider only follows; telling it would clip a typed number to its end
+  settleIn(); scrollTo(0, y);
+  const drawn = performance.now();
+  setTimeout(() => { if (location.hash === here && scrolledAt < drawn + 50 && !pressed) settleIn(); main.style.minHeight = ''; }, 500);
+}
+function soften() { const wait = Math.max(navAt + 1900, scrolledAt + 350) - performance.now(); clearTimeout(later); if (wait > 0 || pressed) { later = setTimeout(soften, Math.max(wait, 200) + 20); return; } if ($('dialog') || main.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (/^#\/(news|start|plan\/future)/.test(location.hash)) return; redraw(); }
+
+
+/* the currency is said wherever two of them meet */
+const inCad = v => v.rows.some(r => r.cur !== 'CAD') ? '\u00a0(CAD)' : '';
+const unit = cur => cur && cur !== 'CAD' ? html`\u00a0<small class="cur">${cur}</small>` : '';
+/* said wherever a total has to leave something out or count it at cost */
+const listOf = rows => { const n = rows.map(r => short(r.h.symbol)); return n.length < 3 ? n.join(' and ') : `${n.length} holdings`; };
+const gapNote = v => [v.missing.length && `${listOf(v.missing)} ${v.missing.length > 1 ? 'aren’t' : 'isn’t'} counted until the exchange rate loads.`, v.unpriced.length && `${listOf(v.unpriced)} ${v.unpriced.length > 1 ? 'have' : 'has'} no price yet, so what you paid is counted.`].filter(Boolean).join(' ');
+const pending = v => waiting() && v.missing.length + v.unpriced.length > 0;
+const priceNote = r => ({ live: r.cur, last: 'Last known', set: 'Set by you', paid: 'What you paid' })[r.basis];
+
+/* ---------- overview ---------- */
+/* a month, or the whole year it is in. Home and Activity share the choice's look, and each remembers its own */
+function monthPicker(m) {
+  const all = S.months(), ys = S.years();
+  if (m.length === 4) return html`<div class="month"><h2>${m}</h2><button type="button" class="icon" data-act="month" data-v="${m - 1}" aria-label="Previous year" ${m <= ys[0] ? raw('disabled') : ''}>${icon('back')}</button><button type="button" class="icon" data-act="month" data-v="${+m + 1}" aria-label="Next year" ${m >= ys[ys.length - 1] ? raw('disabled') : ''}>${icon('next')}</button>${spans('span', 'year')}</div>`;
+  return html`<div class="month"><h2>${monthLabel(m)}</h2><button type="button" class="icon" data-act="month" data-v="${S.shiftMonth(m, -1)}" aria-label="Previous month" ${m <= all[0] ? raw('disabled') : ''}>${icon('back')}</button><button type="button" class="icon" data-act="month" data-v="${S.shiftMonth(m, 1)}" aria-label="Next month" ${m >= all[all.length - 1] ? raw('disabled') : ''}>${icon('next')}</button>${all.length > 1 ? spans('span', 'month') : ''}</div>`;
+}
+const spanFrom = r => r === 'All' ? '1900-01-01' : r === 'YTD' ? S.today().slice(0, 4) + '-01-01' : S.addMonths(S.today(), -({ '1M': 1, '3M': 3, '6M': 6, '1Y': 12 })[r]);
+function flowParts(m) {
+  const f = m.length === 4 ? S.yearFigures(m) : S.monthFigures(m), out = f.spent + f.invested;
+  const dests = S.GROUPS.flatMap(g => g.cats.filter(c => f.cats[c] > 0).map(c => ({ id: c, name: c, group: g.id, color: col(g.id), amount: f.cats[c], href: `#/activity?cat=${encodeURIComponent(c)}&when=${m}` })).sort((a, b) => b.amount - a.amount));
+  if (f.left > 0) dests.push({ id: 'left', name: 'Left over', group: 'kept', color: col('kept'), amount: f.left, href: '#/activity?when=' + m });
+  const sources = Object.entries(f.sources).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+  if (out > f.income) sources.push({ name: 'From your balance', amount: out - f.income });
+  return { f, dests, sources };
+}
+/* what the year came to, and the months that stand out. Each month opens */
+function yearFacts(f) {
+  const stand = (label, x, says) => x ? html`<div><dt>${label}</dt><dd><button type="button" class="link" data-act="month" data-v="${x.m}">${date(x.m, 'm')}</button><small>${says(x)}</small></dd></div>` : '';
+  const b = f.before, d = b && f.left - b.left, each = n => f.count > 1 ? html`<small>about ${round(n)} a month</small>` : '';
+  return html`<dl class="h-facts"><div><dt>Came in</dt><dd>${round(f.income)}${each(f.avgIn)}</dd></div><div><dt>Went out</dt><dd>${round(f.out)}${each(f.avgOut)}</dd></div>${stand('Best month', f.best, x => x.left < 0 ? `${round(-x.left)} over` : `${round(x.left)} kept`)}${stand('Heaviest month', f.heavy, x => `${round(x.spent + x.invested)} out`)}</dl>
+    ${b ? html`<p class="h-avg">${Math.abs(d) < 1 ? 'The same as' : `${round(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than`} you had kept ${b.end.endsWith('12-31') ? 'in' : `by ${date(b.end)},`} ${f.y - 1}.</p>` : ''}`;
+}
+/* the daily question, answered in one line that opens Plan */
+function leftLine(l, m, shown) {
+  if (!l.limit) return '';
+  const of = shown === m ? '' : ` in ${date(m, 'm')}`; // named only when the rest of the page is about another month
+  const end = date(m + '-' + S.daysIn(m)), n = Math.round(l.left), [lead, rest] = n < 0 ? [`${round(-n)} over`, `your everyday budget${of || ' this month'}`] : !n ? ['Nothing left to spend' + of, `until ${end}`] : [`${round(n)} left to spend${of}`, l.days > 1 ? of ? `about ${round(l.perDay)} a day`.replaceAll(' ', '\u00a0') : html`about ${round(l.perDay)} a day<span class="long"> until ${end}</span>` : of ? '' : 'for the last day of the month'];
+  return html`<a class="h-left" href="#/plan"><span><b class="${n < 0 ? 'down' : ''}">${lead}</b>${n > 0 && l.days > 1 ? ', ' : ' '}${rest}</span>${icon('next')}</a>`;
+}
+function overview() {
+  const zero = untouched(), tip = nudge();
+  const now = S.monthOf(S.today());
+  ui.month ||= S.monthFigures(now).income > 0 || S.months().length < 2 ? now : S.shiftMonth(now, -1);
+  if (ui.year && !S.years().includes(ui.year)) ui.year = '';
+  const m = ui.year || ui.month, yearly = m.length === 4, { f, dests, sources } = flowParts(m), sofar = yearly || zero ? null : S.yearFigures(m.slice(0, 4)), w = S.worth(), pay = S.untilPayday(), v = S.valued(), left = S.leftToSpend(now), from = pay.pay && S.db.accounts.find(a => a.id === pay.pay.account), so = m === now || m === now.slice(0, 4) ? ' so far' : '';
+  const says = !dests.length ? `Nothing recorded for ${yearly ? m : date(m, 'my')} yet.` : yearly ? f.left >= 0 && f.income ? `You kept ${round(f.left)}${so} in ${m}.` : f.income ? `You spent ${round(-f.left)} more than came in${so} in ${m}.` : `You spent ${round(f.out)}${so} in ${m}, and no income is recorded.` : !f.income ? `You spent ${round(f.spent + f.invested)}, and no income is recorded.` : f.left >= 0 ? `You kept ${round(f.left)} of the ${round(f.income)} that came in${so}.` : `You spent ${round(-f.left)} more than came in${so}.`;
+  const noteAt = unit => `Each line is about ${round(unit)}. ` + (matchMedia('(hover:hover)').matches ? yearly ? 'Point at a category to see its average month.' : 'Point at a category to compare it with last month.' : 'Tap a category to see what is in it.'); let note = '';
+  const past = S.db.holdings.length > 0 || S.db.tx.some(t => t.date < S.today()); // two different days, or there is no line to draw
+  const moved = v.rows.filter(r => r.dayPct != null && (!r.session || r.session === v.session)).sort((a, b) => Math.abs(b.dayPct) - Math.abs(a.dayPct)).slice(0, 4);
+  main.innerHTML = html`${tip}
+    <section class="plate"><div class="wrap">
+      ${zero ? '' : monthPicker(m)}<h1>${zero ? 'Start with your own numbers' : says}</h1>${yearly ? yearFacts(f) : leftLine(left, now, m)}
+      ${dests.length ? html`<div class="flow ${yearly ? 'yearly' : ''}" id="flow"></div><p class="flow-note" id="flow-note" aria-live="polite"></p>
+        <div class="h-under"><details class="as-table"><summary>Read this ${yearly ? 'year' : 'month'} as a table${chev}</summary><table><thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead><tbody>${dests.map(d => html`<tr><td>${d.name}</td><td class="n">${cash(d.amount)}</td><td class="n">${pct(d.amount / dests.reduce((s, x) => s + x.amount, 0) * 100, false)}</td></tr>`)}</tbody></table></details>${sofar?.count > 1 ? html`<button type="button" class="h-sofar" data-act="span" data-v="year"><span>${sofar.y}${sofar.y === now.slice(0, 4) ? ' so far' : ''}: <b>${round(Math.abs(sofar.left))}</b> ${sofar.left < 0 ? 'more out than in' : 'kept'}</span>${icon('next')}</button>` : ''}</div>`
+      : html`<p class="lede">${zero ? 'Answer four short questions and this page fills in.' : 'Add a transaction, or upload a statement, a receipt or a screenshot.'}</p><div class="row">${zero ? html`<button class="solid" data-act="setup">Answer the questions</button><a class="quiet" href="#/start">See all the steps</a>` : html`<button class="${tip ? 'quiet' : 'solid'}" data-act="add">Add a transaction</button><button class="quiet" data-act="import">Upload a file</button>`}</div>`}${zero ? '' : news.homeLine}
+    </div></section>
+    ${zero ? '' : html`    <div class="wrap h-grid">
+      <section class="p-sec h-pay"><h2><a href="#/plan/bills">${pay.pay ? `Before payday on ${date(pay.until)}` : 'Next two weeks'}${icon('next')}</a></h2>
+        ${pay.due.length ? html`<p class="h-due">${cash(pay.owing)} due</p>` : html`<p>No bills are due before then.</p>`}
+        ${from ? html`<p>${from.name} has ${cash(S.balance(from))} now.</p>` : ''}
+        ${pay.due.length ? html`<ul class="h-bills">${pay.due.slice(0, 5).map(b => html`<li><a href="#/plan/bills"><span class="gut"><b>${+b.next.slice(8)}</b><small>${date(b.next, 'ms')}</small></span><span>${b.desc}${b.next < S.today() ? html`<small class="warn">Late</small>` : ''}</span><b>${cash(b.amount)}</b>${icon('next')}</a></li>`)}</ul>${pay.due.length > 5 ? html`<a class="h-more" href="#/plan/bills">${pay.due.length - 5} more</a>` : ''}` : ''}</section>
+      <section class="panel sheet h-worth"><div class="head"><h2>Net worth</h2></div>
+        ${pending(v) ? ghost.figure('Loading prices') : html`<p class="figure">${cash(w.net)}</p>${gapNote(v) ? html`<p class="sub">${gapNote(v)}</p>` : ''}`}${past ? html`<p class="sub" id="worth-sub"></p>${pills('worth', ['1M', '3M', '6M', '1Y', 'All'].map(x => [x, x]), ui.worth, 'Net worth range')}<div id="worth"></div>` : html`<p class="sub">This becomes a line once there is some history to draw.</p>`}
+        <ul class="lines h-accts">${S.db.accounts.map(a => html`<li><button type="button" data-act="account" data-id="${a.id}"><span>${a.name}</span><b>${cash(S.balance(a))}</b>${icon('next')}</button></li>`)}
+          ${v.rows.length ? html`<li><a href="#/portfolio"><span>Investments<small>${v.rows.length} ${v.rows.length === 1 ? 'holding' : 'holdings'}${v.missing.length && !pending(v) ? `, ${v.missing.length} not counted` : ''}</small></span><b>${pending(v) ? html`<span class="ghost g-fig"><span class="sr">Loading</span></span>` : v.missing.length === v.rows.length ? 'Not available' : cash(v.value)}</b>${icon('next')}</a></li>` : ''}</ul>
+        ${S.db.sample ? '' : html`<button type="button" class="link h-add" data-act="account">${icon('plus')}Add an account</button>`}</section>
+      <section class="p-sec h-moves"><h2><a href="#/portfolio">Your holdings ${!v.session || v.sessionToday ? 'today' : `on ${dayName(v.session)}`}${icon('next')}</a></h2>
+        ${moved.length ? html`<ul class="movers" id="movers">${moved.map(r => html`<li data-s="${r.h.symbol}"><a class="mv" href="${link(r.h.symbol)}"><b>${short(r.h.symbol)}</b><span class="${tone(r.dayPct)}">${pct(r.dayPct)}</span></a><div class="why">${ghost.lines(1)}</div></li>`)}</ul>` : !v.rows.length ? html`<p>Add a holding to see what moved and why.</p>` : waiting() ? ghost.moves(Math.min(4, v.rows.length)) : html`<p>Prices are unavailable right now. ${again('retry')}</p>`}</section>
+    </div>`}${news.homeNews}`;
+  if (dests.length) {
+    const all = dests.reduce((s, d) => s + d.amount, 0), prev = yearly ? '' : S.shiftMonth(m, -1), upto = yearly ? '' : m === now ? `${prev}-${String(Math.min(S.daysIn(prev), +S.today().slice(8))).padStart(2, '0')}` : prev + '-31';
+    flow($('#flow'), { sources, dests, animate: !drawn().includes(m), onUnit: u => { note = noteAt(u); const n = $('#flow-note'); if (n) n.textContent = note; }, onHover: id => {
+      const n = $('#flow-note'), d = dests.find(x => x.id === id); if (!n) return; if (!d) { n.textContent = note; return; }
+      if (yearly) { n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the year, about ${round(d.amount / f.count)} a month.`; return; }
+      const was = id === 'left' ? null : S.total(S.inMonth(prev).filter(t => t.type === 'expense' && t.category === id && t.date <= upto)), diff = was == null ? 0 : d.amount - was;
+      n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the month.` + (was == null || !S.inMonth(prev).length ? '' : Math.abs(diff) < 1 ? ` Same as ${date(prev, 'm')}.` : ` ${cash(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${m === now ? 'by this day in ' : 'in '}${date(prev, 'm')}.`);
+    } }); if (!drawn().includes(m)) try { sessionStorage.setItem('mb_drawn', [...drawn(), m].join()); } catch { /* draws again */ }
+  }
+  if (!zero) drawWorth(); const told = fillMovers(moved.map(r => r.h.symbol).filter(listed)); news.home(told);
+}
+/* each month's flow draws in once per visit to the site, not on every return */
+const drawn = () => { try { return (sessionStorage.getItem('mb_drawn') || '').split(','); } catch { return []; } };
+const spanFmt = s => x => date(x, s.length > 300 ? 'msy' : 'md');
+const again = act => html`<button type="button" class="link" data-act="${act}">Try again</button>`;
+const noHistory = height => waiting() ? ghost.chart(height, true) : html`<p class="empty">Price history has not loaded yet. ${again('retry')}</p>`;
+function drawWorth() {
+  if (!$('#worth')) return;
+  const s = S.series(spanFrom(ui.worth)), a = s[0], b = s[s.length - 1], d = b.net - a.net;
+  if (!s.complete) { $('#worth-sub').textContent = ''; $('#worth').innerHTML = noHistory(230); return; }
+  $('#worth-sub').innerHTML = html`<span class="${tone(d)}">${signed(d)}</span> since ${date(a.d, 'mdy')}`;
+  line($('#worth'), { series: [{ name: 'Net worth', color: css('--action'), area: true, points: s.map(p => [p.x, p.net]) }], height: 230, xFmt: spanFmt(s), label: `Net worth from ${date(a.d, 'mdy')} to today` });
+}
+async function fillMovers(symbols) {
+  if (!symbols.length) return;
+  let items = null; try { items = await news.get({ symbols: symbols.join(',') }); } catch { /* shown below */ }
+  const list = $('#movers'); if (!list) return;
+  if (!items) { if (list.classList.contains('bare')) return; list.classList.add('bare'); list.querySelectorAll('.why').forEach(w => w.replaceChildren()); list.after(document.createRange().createContextualFragment(html`<p>Headlines are unavailable right now. ${again('retry')}</p>`)); return; }
+  items = items.filter(i => Date.now() - i.time < 3 * 864e5 && i.kind !== 'picks' && i.kind !== 'release' && !i.opinion); // this list is about today's move: an old story, a stock pick or a press release is no explanation
+  document.querySelectorAll('#movers li').forEach(li => {
+    const own = items.filter(i => i.about?.includes(li.dataset.s)), i = own.find(x => x.kind === 'reporting') || own[0];
+    $('.why', li).innerHTML = i ? html`<a href="${i.link}" target="_blank" rel="noopener noreferrer">${curly(i.title)}</a><small>${sourceOf(i)}, ${ago(i.time)}</small>` : html`<span class="wait">No news in the past few days</span>`;
+  });
+}
+
+/* ---------- invest ---------- */
+const compact = () => matchMedia('(max-width:760px)').matches;
+/* stand-ins as tall as the figure and the lines under it, so the chart below stays put when they arrive */
+const figureWaits = (says, lines) => html`<p class="p-figure"><span class="ghost live g-fig"><span class="sr">${says}</span></span></p>${Array.from({ length: lines }, (_, i) => html`<p class="${['p-say', 'v-moved', 'p-outside'][i]}" aria-hidden="true"><span class="ghost g-word"></span></p>`)}`;
+/* "today" only when it is. Otherwise the day is named */
+const dayName = d => S.daysBetween(d, S.today()) < 7 ? date(d, 'wd').split(',')[0] : date(d);
+const dayWords = (day, today, around) => today || !day ? 'today' : around ? `on ${dayName(day)}` : `at ${dayName(day)}’s close`;
+const leftOut = v => { if (v.dayGain == null || !v.left.length) return ''; const names = v.left.map(r => short(r.h.symbol)), all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]; return `Not counting ${all}, which ${v.left.every(r => r.around) ? (names.length > 1 ? 'trade' : 'trades') + ' around the clock' : 'last traded on another day'}.`; };
+/* the largest rise and the largest fall, from quotes the feed has given and nothing else */
+function moversLine(v) {
+  if (net.state === 'offline') return '';
+  const l = v.rows.filter(r => r.live && r.dayPct != null && r.session === v.session).sort((a, b) => b.dayPct - a.dayPct), top = l[0], low = l[l.length - 1]; if (l.length < 2) return '';
+  const who = (r, way) => html`<a href="${link(r.h.symbol)}">${short(r.h.symbol)}</a> ${way} ${pct(Math.abs(r.dayPct)).replace(/^\+\u2060?/, '')}`, rose = tone(top.dayPct) === 'up', fell = tone(low.dayPct) === 'down';
+  const on = v.sessionToday ? '' : ` on ${dayName(v.session)}`;
+  return rose && fell ? html`Biggest moves${on}: ${who(top, 'up')}, ${who(low, 'down')}.` : rose ? html`Biggest rise${on}: ${who(top, 'up')}.` : fell ? html`Biggest fall${on}: ${who(low, 'down')}.` : '';
+}
+function holdingRow(r) {
+  const today = r.dayPct == null ? '' : html`<small class="${tone(r.dayPct)}"><span class="sr">${r.today || !r.session ? 'Today' : dayName(r.session)} </span>${pct(r.dayPct)}</small>`, note = r.basis === 'paid' ? (waiting() && listed(r.h.symbol) ? 'Loading price' : 'No price yet') : r.basis === 'live' ? '' : priceNote(r);
+  const worth = r.value == null ? `${r.cur}, not counted` : r.basis === 'paid' ? 'What you paid' : '';
+  return html`<li><a class="v-row" href="${link(r.h.symbol)}"><span class="v-nm"><b>${short(r.h.symbol)}</b> <span>${r.name === r.h.symbol ? '' : r.name}</span><small>${units(r.shares)} ${r.shares === 1 ? 'share' : 'shares'}${r.value == null ? '' : `, ${pct(r.weight, false)}`}</small></span>
+    <span class="hide-s">${raw(spark(r.spark))}</span><span class="n hide-s">${r.basis === 'paid' ? '' : html`${cash(r.price)}${unit(r.cur)}`}${note ? html`<small>${note}</small>` : today}</span>
+    <span class="n"><b>${cash(r.value ?? r.native)}</b>${worth ? html`<small>${worth}</small>` : html`${r.gain == null ? '' : html`<small class="hide-s ${tone(r.gain)}"><span class="sr">Gain </span>${signed(r.gain, round)} (${pct(r.gainPct)})</small>${r.costRough ? html`<small class="hide-s">Cost at today’s rate</small>` : ''}`}<span class="only-s">${note ? html`<small>${note}</small>` : today}</span>`}</span>${icon('next')}</a></li>`;
+}
+/* before prices come: will a coin have to be left out of the day's change? It keeps trading while the exchanges are shut, and its day turns at midnight UTC */
+function portfolio() {
+  const v = S.valued(), dv = S.dividends(), own = v.rows.length > 0, drawn_ = own || v.closed.length > 0, gone = own && v.missing.length === v.rows.length;
+  const facts = [v.gain == null || gone || !own ? '' : html`<div><dt>Gain on what you hold</dt><dd class="${tone(v.gain)}">${signed(v.gain)}<small>${pct(v.gainPct)}</small>${v.costRough ? html`<small>Some cost at today’s rate</small>` : ''}</dd></div>`,
+    v.realised == null || !S.db.holdings.some(h => h.trades.some(t => t.type === 'sell')) ? '' : html`<div><dt>Locked in from sales</dt><dd class="${tone(v.realised)}">${signed(v.realised)}${v.realisedRough ? html`<small>Partly at today’s rate</small>` : ''}</dd></div>`,
+    dv.ready && own ? html`<div><dt>Dividends, last 12 months</dt><dd>${cash(dv.year)}${v.value ? html`<small>${pct(dv.year / v.value * 100, false)} yield</small>` : ''}</dd></div>` : ''].filter(Boolean);
+  const moved = moversLine(v), cad = inCad(v);
+  main.innerHTML = html`<div class="wrap page"><div class="v-top"><h1>Portfolio</h1>${drawn_ ? html`<button type="button" class="quiet v-add" data-act="holding" aria-label="Add a holding">${icon('plus')}<span>Add a holding</span></button>` : ''}</div>
+    <div class="p-grid"><div>${drawn_ ? html`<section class="p-hero">${pending(v) ? figureWaits('Loading prices', 1 + (v.rows.length > 1)) : gone ? '' : html`<p class="p-figure">${cash(v.value)}${cad ? html` <span>CAD</span>` : ''}</p>`}
+        ${v.dayGain == null ? '' : html`<p class="p-say"><span class="${tone(v.dayGain)}">${signed(v.dayGain)} (${pct(v.dayPct)})</span> ${dayWords(v.session, v.sessionToday, v.rows.every(r => r.around))}</p>`}${!pending(v) && (moved || v.rows.length > 1) ? html`<p class="v-moved">${moved}</p>` : ''}${gapNote(v) && !pending(v) ? html`<p class="p-outside">${gapNote(v)}</p>` : ''}
+        <div class="v-bar"><div class="legend"><span><i class="ln" style="background:${css('--action')}"></i>Value</span><span><i class="ln dots"></i>What you paid</span></div>${pills('port', ['1M', '3M', '6M', '1Y'].map(x => [x, x]), ui.port, 'Portfolio range')}</div><div id="port"></div>${!pending(v) && leftOut(v) ? html`<p class="p-outside">${leftOut(v)}</p>` : ''}</section>
+      <section class="panel sheet v-sheet"><div class="v-head"><h2>Holdings</h2>${own ? html`<p class="only-s">Value${cad} and today</p>` : ''}</div>${own ? html`<p class="v-cols hide-s" aria-hidden="true"><span></span><span>Past month</span><span>Price and today</span><span>Value and gain${cad}</span></p><ul>${v.rows.map(holdingRow)}</ul>` : html`<p class="empty">You’ve sold everything you held.</p>`}
+        ${v.closed.length ? html`<p class="v-sold">Sold: ${v.closed.map((r, i) => html`${i ? ', ' : ''}<a href="${link(r.h.symbol)}">${short(r.h.symbol)}</a>`)}</p>` : ''}</section>`
+      : html`<section class="p-start"><h2>Add what you own</h2><p>Search for a stock, fund or coin and enter what you paid. Prices, dividends and headlines follow on their own.</p><div class="row"><button type="button" class="solid" data-act="holding">Add a holding</button>${S.db.watch.length ? '' : html`<button type="button" class="quiet" data-act="watch">Just watch one</button>`}</div></section>`}</div>
+    <div class="p-side">${facts.length ? html`<section class="p-sec"><h2 class="sr">Gains and dividends</h2><dl class="v-facts">${facts}</dl></section>` : ''}
+      ${drawn_ || S.db.watch.length ? html`<section class="p-sec"><div class="v-head"><h2>Watching</h2><button type="button" class="link" data-act="watch">Add</button></div>${S.db.watch.length ? html`<ul class="v-watch">${S.db.watch.map(s => { const q = S.quote(s); return html`<li><a class="v-row" href="${link(s)}"><span class="v-nm"><b>${short(s)}</b><small>${q?.name || ''}</small></span><span class="n">${q ? html`${cash(q.price)}${unit(q.currency)}<small class="${tone(q.changePct)}"><span class="sr">${S.isToday(q) || !q.time ? 'Today' : dayName(S.sessionOf(q))} </span>${pct(q.changePct)}</small>` : html`<small>No price yet</small>`}</span>${icon('next')}</a></li>`; })}</ul>` : html`<p>Add something you’re curious about to follow its price and news.</p>`}</section>` : ''}
+      ${own && !gone ? html`<section class="p-sec"><h2>Where it sits</h2>${pills('split', [['sector', 'Industry'], ['type', 'Type'], ['cur', 'Currency'], ['account', 'Account']], ui.split, 'Group holdings by')}${bars(v)}</section>` : ''}
+      ${dv.rows.length ? html`<section class="p-sec"><h2>Dividends</h2><p>Paid over the past year, at the shares you hold today${cad ? ', in Canadian dollars' : ''}.</p><ul class="v-div">${dv.rows.map(r => html`<li><span><b>${short(r.symbol)}</b><small>Last paid ${cash(r.last[1] * r.shares * r.rate)} on ${date(r.last[0])}. ${r.times} ${r.times === 1 ? 'payment' : 'payments'} a year, ${pct(r.yieldPct, false)} yield.</small></span><b>${cash(r.year)}</b></li>`)}</ul></section>` : ''}</div></div></div>`;
+  if (!drawn_) return;
+  const all = S.series(spanFrom(ui.port), true), s = all.filter(p => p.value > 0), height = compact() ? 150 : 200;
+  if (!all.complete) { $('#port').innerHTML = noHistory(height); return; }
+  line($('#port'), { series: [{ name: 'Value', color: css('--action'), area: true, points: s.map(p => [p.x, p.value]) }, { name: 'What you paid', color: css('--ink2'), dash: true, points: s.map(p => [p.x, p.cost]) }], height, xFmt: spanFmt(s), label: 'Portfolio value compared with what you paid' });
+}
+function bars(v) {
+  const by = {}; v.rows.filter(r => r.value != null).forEach(r => { const k = ui.split === 'sector' ? r.h.sector || (r.type === 'ETF' || r.type === 'Fund' ? 'Diversified funds' : 'Other') : ui.split === 'account' ? r.h.account || 'No account set' : r[ui.split]; by[k] = (by[k] || 0) + r.value; });
+  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), top = rows[0]?.[1] || 1;
+  return html`<ul class="bars">${rows.map(([k, x]) => html`<li><span>${k}</span><small>${round(x)}</small><b>${pct(x / v.value * 100, false)}</b><div><i style="width:${x / top * 100}%"></i></div></li>`)}</ul>`;
+}
+/* the chart and the headlines arrive on their own; whichever is late never holds up the other */
+const charts = new Map();
+let headlines = { symbol: '', items: null };
+function holding(symbol) {
+  const r = [...S.valued().rows, ...S.valued().closed].find(x => x.h.symbol === symbol), q = S.quote(symbol), watching = S.db.watch.includes(symbol), topic = topicOf(r?.h.sector);
+  const index = symbol.startsWith('^') || /^(INDEX|CURRENCY)$/.test(q?.type || ''), priced = q || r && r.basis !== 'paid';
+  ui.symbol = symbol;
+  const foreign = r && r.cur !== 'CAD', count = r && html`<b>${units(r.shares)} ${r.shares === 1 ? 'share' : 'shares'}</b>`, moved = r && tone(r.gain);
+  const position = !r ? '' : !r.shares ? 'You’ve sold all of your shares.'
+    : r.basis === 'paid' ? html`You hold ${count}, bought for <b>${cash(r.value ?? r.native)}${foreign ? r.value == null ? ' ' + r.cur : ' CAD' : ''}</b>.`
+    : html`You hold ${count} worth <b>${cash(r.value ?? r.native)}${foreign ? r.value == null ? ' ' + r.cur : ' CAD' : ''}</b>${r.gain == null ? '' : moved ? html`, <span class="${moved}">${moved} ${cash(Math.abs(r.gain))} (${pct(Math.abs(r.gainPct)).replace(/^\+\u2060?/, '')})</span>` : ', the same as you paid'}.`;
+  const range = !r && q?.high52 ? html`<section class="p-sec"><h2>Past 52 weeks</h2><dl class="v-facts">${[['Lowest', q.low52], ['Highest', q.high52]].map(([n, x]) => html`<div><dt>${n}</dt><dd>${cash(x)}${unit(q.currency)}</dd></div>`)}</dl></section>` : '';
+  main.innerHTML = html`<div class="wrap page"><div class="v-top v-back"><a class="crumb" href="#/portfolio">${icon('back')}Portfolio</a><div class="row">${r ? '' : html`<button type="button" class="quiet" data-act="watchtoggle" data-v="${symbol}">${watching ? 'Stop watching' : 'Watch'}</button>`}${r || !index ? html`<button type="button" class="quiet" data-act="${r ? 'trade' : 'holding'}" data-v="${symbol}" ${r ? '' : raw('aria-label="Add to portfolio"')}>${r ? 'Record a trade' : html`Add<span class="long"> to portfolio</span>`}</button>` : ''}</div></div>
+    <div class="p-grid"><div><section class="p-hero"><div class="v-name"><h1>${q?.name || r?.name || symbol}</h1><p>${symbol === r?.name ? '' : symbol}${q?.exchange ? `, ${q.exchange}` : ''}${topic ? html`. <a href="#/news/topic/${topic}">${TOPICS[topic][0]} news</a>` : ''}</p></div>
+        ${priced ? html`<p class="p-figure">${cash(q ? q.price : r.price)} <span>${q?.currency || r.cur}</span></p>` : waiting() ? figureWaits('Loading the price', 1) : ''}${!priced && waiting() ? '' : html`<p class="p-say"><span class="${tone(q?.changePct)}">${pct(q?.changePct)}</span>${q ? ' ' + dayWords(S.sessionOf(q), S.isToday(q), q.type === 'CRYPTOCURRENCY') : !listed(symbol) ? 'Price set by you' : r?.basis === 'last' ? 'Last known price' : r?.basis === 'set' ? 'Price set by you' : 'No price right now'}</p>`}
+        ${listed(symbol) ? html`<div class="v-bar">${pills('chart', [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['5y', '5Y']], ui.chart, 'Price range')}</div><div id="price" class="tall">${ghost.chart(priceHeight())}</div><p class="v-pins" id="pin-hint"></p>`
+        : html`<p class="v-own">This one has no market price to follow, so its value uses the price you set.</p><button type="button" class="quiet" data-act="setprice" data-v="${symbol}">Update price</button>`}
+        ${position ? html`<div class="v-pos"><p class="p-say">${position}</p>${r.shares ? html`<p>Average cost ${cash(r.avg)}${foreign ? '\u00a0' + r.cur : ''} a share.${!foreign ? '' : r.value != null ? html` Value in Canadian dollars at <span>1 ${r.cur} = ${S.fx(r.cur).toFixed(4)} CAD.</span>${r.costRough && r.gain != null ? ' Some of the cost is at today’s exchange rate.' : ''}` : waiting() ? raw('<span class="ghost live"></span>') : ' The exchange rate hasn’t loaded, so this isn’t converted to Canadian dollars.'}</p>` : ''}</div>` : ''}</section>
+      ${listed(symbol) ? html`<section class="panel sheet v-sheet"><div class="v-head"><h2>Headlines</h2></div><div id="own-news">${ghost.lines(4)}</div></section>` : ''}</div>
+    <div class="p-side">${range}${r ? html`<section class="p-sec"><h2>Trades</h2><ul class="v-watch v-trades">${[...r.h.trades, ...S.db.tx.filter(x => x.holding === symbol)].sort((a, b) => a.date < b.date ? 1 : -1).map(t => t.holding ? html`<li><button type="button" class="v-row" data-act="edit" data-id="${t.id}"><span class="v-nm"><b>Dividend</b><small>${date(t.date, 'mdy')}, into ${S.accountName(t.account)}</small></span><span class="n">${cash(t.amount)}<small>received</small></span>${icon('next')}</button></li>` : html`<li><button type="button" class="v-row" data-act="trade" data-v="${symbol}" data-id="${t.id}"><span class="v-nm"><b>${t.type === 'buy' ? 'Bought' : 'Sold'} ${units(t.shares)}</b><small>${t.opening ? 'Starting position' : date(t.date, 'mdy')}${t.money && S.accountName(t.money) ? `, ${t.type === 'buy' ? 'from' : 'into'} ${S.accountName(t.money)}` : ''}</small></span><span class="n">${cash(t.price)}<small>${foreign ? r.cur + ' ' : ''}each</small></span>${icon('next')}</button></li>`)}</ul>
+      ${r.realised && r.realisedCad != null ? html`<p>Sales have locked in <span class="${tone(r.realisedCad)}">${signed(r.realisedCad)}</span>${foreign ? '\u00a0CAD' : ''}.${r.realisedRough ? ' Some of it is at today’s exchange rate.' : ''}</p>` : ''}</section><section class="p-sec v-last"><button type="button" class="link danger" data-act="dropholding" data-v="${symbol}">Remove from portfolio</button></section>` : ''}</div></div></div>`;
+  if (!listed(symbol)) return;
+  drawNews(symbol); drawPrice(symbol);
+}
+const priceHeight = () => compact() ? 200 : 260;
+const chartFor = symbol => charts.get(symbol + ':' + ui.chart)?.data;
+function paintPrice(symbol) {
+  const box = $('#price'), c = chartFor(symbol); if (!box || !c) return;
+  const r = [...S.valued().rows, ...S.valued().closed].find(x => x.h.symbol === symbol), intraday = ui.chart === '1d' || ui.chart === '5d';
+  const items = (headlines.symbol === symbol && headlines.items || []).filter(i => i.about?.includes(symbol)), pins = ui.chart === '5y' ? [] : news.pickKinds(items).show.filter(i => i.kind !== 'release' && i.time >= c.points[0]?.[0]).map(i => ({ x: i.time, title: curly(i.title) }));
+  const node = document.createElement('div'); box.replaceChildren(node); box.style.opacity = ''; // a fresh node, so an old chart cannot redraw over this one
+  const off = line(node, { series: [{ name: short(symbol), color: css('--action'), area: true, points: c.points }], height: priceHeight(), pins, refs: r?.shares && !intraday ? [{ y: r.avg, label: 'Your average cost' }] : [], xFmt: x => date(x, ui.chart === '1d' ? 't' : ui.chart === '5y' || ui.chart === '1y' ? 'msy' : 'md'), tipX: x => intraday ? `${date(x)}, ${date(x, 't')}` : date(x, 'mdy'), yFmt: n => '$' + n.toLocaleString('en-CA', c.price < 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }), label: `${symbol} price` })[0];
+  $('#pin-hint').textContent = [pins.length && 'Dots above the line are headlines from that day.', off && `Your average cost, ${cash(off.y)}${r.cur !== 'CAD' ? '\u00a0' + r.cur : ''}, is ${off.way} this range.`].filter(Boolean).join(' ');
+}
+async function drawPrice(symbol) {
+  const range = ui.chart, key = symbol + ':' + range, box = $('#price'), here = location.hash;
+  box.dataset.want = key;
+  const have = charts.get(key);
+  if (have) paintPrice(symbol); else if ($('svg', box)) box.style.opacity = '.4';
+  if (have && Date.now() - have.at < 12e4) return;
+  let data = null; try { data = await api('chart', { symbol, range }); } catch { /* said below */ }
+  if (location.hash !== here || !box.isConnected || box.dataset.want !== key) return;
+  if (!data) { if (!have) { box.style.opacity = ''; box.className = ''; box.innerHTML = html`<p class="empty">This price history could not be loaded. ${again('retryprice')}</p>`; $('#pin-hint').textContent = ''; } return; }
+  charts.set(key, { data, at: Date.now() }); paintPrice(symbol);
+  if (!S.quote(symbol)) { S.market.quotes[symbol] = data; S.saveMarket(); soften(); }
+}
+async function drawNews(symbol) {
+  const box = $('#own-news'), here = location.hash;
+  let items = null; try { items = await news.get({ symbols: symbol }); } catch { /* said below */ }
+  if (location.hash !== here || !box.isConnected) return;
+  const k = items && news.pickKinds(items.filter(i => i.about?.includes(symbol))), l = k ? k.show.slice(0, 14) : [], cut = ui.heads === symbol ? l.length : 6, rest = l.length - cut;
+  box.innerHTML = l.length ? html`<ul class="stories">${l.slice(0, cut).map(i => news.story(i, true))}</ul>${rest > 0 ? html`<button type="button" class="link v-more" data-act="moreheads">${rest} more ${rest === 1 ? 'headline' : 'headlines'}</button>` : ''}` : html`<p class="empty">${items ? k.picks ? html`Only stock picks right now. <a class="link" href="#/news/holdings/${encodeURIComponent(symbol)}">See them in News</a>` : 'No recent headlines for this one.' : html`Headlines are unavailable right now. ${again('retrynews')}`}</p>`;
+  headlines = { symbol, items };
+  if (items?.length) paintPrice(symbol);
+}
+
+/* ---------- dialogs ---------- */
+const TYPES = [['expense', 'Spent'], ['income', 'Received'], ['transfer', 'Moved']];
+function txDialog(t, fresh) {
+  const isNew = !t || fresh; t = { date: S.today(), desc: '', amount: '', type: 'expense', category: 'Other', account: S.db.settings.lastAccount || S.db.accounts[0].id, notes: '', ...t };
+  if (t.type === 'adjust') return dialog({ title: 'Balance update', body: html`<p>${S.accountName(t.account)} was corrected by ${signed(t.amount)} on ${date(t.date, 'mdy')}.</p>`, action: 'Keep it', danger: { label: 'Delete', run: () => remove(t.id) }, onSubmit: () => null });
+  const accts = S.db.accounts.map(a => [a.id, a.name]);
+  dialog({
+    title: isNew ? 'Add a transaction' : 'Edit transaction', action: isNew ? 'Add' : 'Save changes', danger: isNew ? null : { label: 'Delete', run: () => remove(t.id) },
+    body: html`${isNew && S.db.sample ? html`<p>Joins the sample numbers. <button type="button" class="link" data-act="setup">Use your own</button></p>` : ''}${isNew && !fresh ? html`<button type="button" class="quiet scan" data-act="import">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</button><label class="typed"><span>Type it how you’d say it</span><input name="typed" autocomplete="off" placeholder="farm boy 82.10 yesterday" autofocus></label>` : ''}
+      <fieldset class="seg"><legend class="sr">Kind</legend>${TYPES.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === t.type ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
+      <div class="two">${field('Amount', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${t.amount}">`)}${field('Date', html`<input name="date" type="date" value="${t.date}" max="2100-01-01">`)}</div>
+      ${field('Description', html`<input name="desc" value="${t.desc}" maxlength="80" autocomplete="off">`)}
+      <div class="two"><div data-for="cat">${field('Category', html`<select name="category"></select>`)}</div>${field('Account', html`<select name="account">${options(accts, t.account)}</select>`)}<div data-for="to">${field('To', html`<select name="to">${options(accts, t.to || accts[1]?.[0])}</select>`)}</div></div>
+      ${t.notes ? '' : html`<button type="button" class="link add-note">Add a note</button>`}<div class="note" ${t.notes ? '' : raw('hidden')}>${field('Note', html`<input name="notes" value="${t.notes || ''}" maxlength="200">`)}</div>`,
+    ready: f => {
+      const more = $('.add-note', f); if (more) more.onclick = () => { $('.note', f).hidden = false; more.remove(); f.elements.notes.focus(); };
+      let picked = !isNew || fresh; const kind = () => f.elements.type.value;
+      const sync = cat => { const k = kind(); $('[data-for=cat]', f).hidden = k === 'transfer'; $('[data-for=to]', f).hidden = k !== 'transfer'; const l = k === 'income' ? S.INCOME_CATS : S.SPEND_CATS; f.elements.category.innerHTML = html`${options(l.includes(cat) || !cat ? l : [...l, cat], cat)}`; };
+      sync(t.category);
+      f.querySelectorAll('[name=type]').forEach(r => r.addEventListener('change', () => sync(kind() === 'transfer' ? '' : S.guessCategory(f.elements.desc.value, kind()))));
+      f.elements.category.addEventListener('change', () => { picked = true; });
+      f.elements.desc.addEventListener('input', e => { if (!picked && kind() !== 'transfer') f.elements.category.value = S.guessCategory(e.target.value, kind()); });
+      let chosen = false; f.elements.account.addEventListener('change', () => { chosen = true; });
+      f.elements.typed?.addEventListener('input', e => { const p = S.parseEntry(e.target.value); if (!chosen) f.elements.account.value = p.account || t.account; f.elements.amount.value = p.amount ?? ''; f.elements.date.value = p.date; f.elements.desc.value = p.desc; f.elements.type.value = p.type; sync(p.category); f.elements.category.value = p.category; });
+    },
+    onSubmit: v => {
+      const amount = Math.round(+v.amount * 100) / 100; if (!(amount > 0)) return ['Enter an amount above zero.', 'amount']; if (!v.date) return ['Pick a date.', 'date']; if (v.type === 'transfer' && v.account === v.to) return ['Pick two different accounts to move money between.', 'to'];
+      const n = { id: isNew ? S.uid() : t.id, date: v.date, desc: v.desc.trim() || (v.type === 'transfer' ? 'Transfer' : v.category), amount, type: v.type, category: v.type === 'transfer' ? '' : v.category, account: v.account, notes: v.notes.trim(), ...(v.type === 'transfer' ? { to: v.to } : {}), ...(t.due ? { due: t.due } : {}), ...(!isNew && t.read ? { read: t.read } : {}), ...(t.holding && v.type === 'income' ? { holding: t.holding } : {}) };
+      const i = isNew ? -1 : S.db.tx.findIndex(x => x.id === t.id);
+      if (!isNew && (i < 0 || S.removedElsewhere(d => d.tx.some(x => x.id === t.id)))) return void toast('That one was deleted in another tab.');
+      if (n.type !== 'transfer') S.learn(n); S.db.settings.lastAccount = n.account;
+      if (isNew) S.db.tx.push(n); else S.db.tx[i] = n;
+      if (t.billId) { const b = S.db.bills.find(x => x.id === t.billId); if (b) S.settle(b); }
+      const went = isNew ? landed([n]) : { where: '' };
+      commit((isNew ? `Added ${n.desc}, ${cash(n.amount)}${went.where}` : 'Changes saved') + (n.date > S.today() ? `. It counts from ${date(n.date, 'mdy')}.` : ''), undefined, false, went.show);
+    }
+  });
+}
+/* a change that was not stored is not announced as done. Undo is still offered; the bar says it isn't saved */
+function commit(msg, undo, stay, more) { const kept = S.save(); render(); if (msg && (kept || undo)) toast(msg, undo, stay, more); }
+function download(text, kind) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `${APP.toLowerCase().replace(/\W+/g, '-')}-${kind}-${S.today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+const backup = () => download(JSON.stringify(S.db, null, 1), 'backup');
+/* stays on screen until a save goes through. It looks like a message at the bottom, and other messages stack above it */
+function warn() {
+  const why = S.state.unreadable; let bar = $('#unsaved');
+  const lost = !why && !S.state.failed ? S.state.setAside : 0, kind = why || (S.state.failed ? 'failed' : lost ? 'aside' : '');
+  if (!kind) { bar?.remove(); document.body.style.paddingBottom = ''; return; }
+  if (bar?.dataset.why === kind) return;
+  bar?.remove(); bar = document.createElement('div'); bar.id = 'unsaved'; bar.className = 'toast'; bar.setAttribute('role', 'alert'); bar.dataset.why = kind;
+  bar.style.cssText = 'flex-wrap:wrap;justify-content:center;gap:6px 18px;text-align:center';
+  bar.append(lost ? `${lost === 1 ? '1 saved row was damaged' : `${lost} saved rows were damaged`} and left out or reset. The original is kept.`
+    : !why ? 'This isn’t being saved. Download a backup before you close this tab.'
+    : why === 'blocked' ? 'Your saved numbers can’t be read, so nothing is being written over them. Download what you type here before you close this tab.'
+    : 'Your saved numbers can’t be read, so nothing is being written over them.');
+  const button = (label, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = run; bar.append(b); };
+  const copy = () => download(S.damagedText(), 'unreadable'), done = () => { S.asideSeen(); warn(); };
+  if (lost) { button('Download the original', () => { copy(); done(); }); button('Dismiss', done); }
+  else {
+    if (why === 'damaged' && S.damagedText() != null) button('Download the saved copy', copy);
+    if (why !== 'damaged' || S.db.tx.length) button(why === 'damaged' ? 'Download what you typed' : 'Download a backup', backup);
+  }
+  document.body.append(bar); document.body.style.paddingBottom = bar.offsetHeight + 40 + 'px';
+}
+/* work that redraws the page waits until no window is open and nothing is being typed */
+const busy = () => !!$('dialog') || main.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+const idle = new Map();
+function whenIdle(name, job) { clearTimeout(idle.get(name)); if (busy()) idle.set(name, setTimeout(() => whenIdle(name, job), 1000)); else job(); }
+/* another tab saved: take it in and show it */
+const catchUp = () => whenIdle('tabs', () => { if (S.sync()) { theme(); banner(); redraw(); } });
+/* the month the screen behind a dialog is showing: nothing added to another one would appear there. '' is every month */
+const inView = () => /^#\/activity\/?$/.test(location.hash) ? ui.when ?? '' : (/^#\/(overview)?$/.test(location.hash) || !location.hash) && (ui.year || ui.month) || S.monthOf(S.today());
+const monthSaid = m => date(m, m.slice(0, 4) === S.today().slice(0, 4) ? 'm' : 'my');
+/* what just went in somewhere else: say where, and offer to go there */
+function landed(list) {
+  const shown = inView(), ms = [...new Set(list.map(t => S.monthOf(t.date)))].sort();
+  if (!shown || ms.every(m => m.startsWith(shown))) return { where: '' };
+  const one = ms.length === 1 ? ms[0] : '', y = ms[0].slice(0, 4), first = list[0].id;
+  return { where: one ? ` in ${monthSaid(one)}` : `, ${monthSaid(ms[0])} to ${monthSaid(ms[ms.length - 1])}`, show: ['Show', () => {
+    location.hash = '#/activity?when=' + (one || (ms[ms.length - 1].startsWith(y) ? y : ''));
+    if (list.length === 1) setTimeout(() => { const row = $(`.t-row[data-id="${CSS.escape(first)}"]`); row?.scrollIntoView({ block: 'center' }); row?.focus({ preventScroll: true }); }, 60);
+  }] };
+}
+/* take something out of a list, with a way to put it back */
+function drop(list, item, msg) { const i = list().indexOf(item); if (i < 0) return; list().splice(i, 1); commit(msg, () => { list().splice(i, 0, item); commit(); }); }
+function remove(id) { const i = S.db.tx.findIndex(t => t.id === id), t = S.db.tx[i]; if (i < 0) return; S.db.tx.splice(i, 1); commit(`Deleted ${t.desc}`, () => { S.db.tx.splice(i, 0, t); commit(); }); }
+function accountDialog(id) {
+  const a = S.db.accounts.find(x => x.id === id), b = a ? S.balance(a) : 0, used = a && (S.db.tx.some(t => t.account === id || t.to === id) || S.db.holdings.some(h => h.trades.some(t => t.money === id)));
+  // a debt is shown as what you owe, so an overpaid one reads as a minus number and saving it unchanged changes nothing
+  const shown = a ? ((a.kind === 'debt' ? -b : b).toFixed(2)).replace(/^-(0\.00)$/, '$1') : '';
+  dialog({
+    title: a ? a.name : 'Add an account', action: a ? 'Save changes' : 'Add account', danger: a && !used && S.db.accounts.length > 1 ? { label: 'Delete', run: () => drop(() => S.db.accounts, a, 'Account deleted') } : null,
+    body: html`${field('Name', html`<input name="name" value="${a?.name || ''}" placeholder="Savings" maxlength="40">`)}${field('Kind', html`<select name="kind">${options([['cash', 'Cash: chequing or savings'], ['debt', 'Debt: card, loan or mortgage'], ['asset', 'Property or other']], a?.kind)}</select>`)}${field('Balance today ($)', html`<input name="bal" type="number" step="0.01" inputmode="decimal" value="${shown}">`, a ? (a.kind === 'debt' && b > 0 ? 'A minus number means you’ve paid more than you owed. Change it only if your bank differs.' : 'If this differs from your bank, enter the real number. The correction is recorded for you.') : 'For a debt, enter what you owe.')}`,
+    onSubmit: v => {
+      if (!v.name.trim()) return ['Give the account a name.', 'name'];
+      if (a && (!S.db.accounts.includes(a) || S.removedElsewhere(d => d.accounts.some(x => x.id === id)))) return void toast('That one was deleted in another tab.');
+      const typed = +v.bal || 0, same = a && v.bal === shown;
+      const n = same ? b : v.kind !== 'debt' ? typed : a?.kind === 'debt' && b > 0 ? -typed : -Math.abs(typed);
+      if (a) { const diff = Math.round((n - b) * 100) / 100; a.name = v.name.trim(); a.kind = v.kind; if (diff) S.db.tx.push({ id: S.uid(), date: S.today(), desc: 'Balance update', amount: diff, type: 'adjust', category: '', account: a.id, notes: '' }); }
+      else S.db.accounts.push({ id: S.uid(), name: v.name.trim(), kind: v.kind, opening: n, ...(v.bal.trim() ? { on: S.today() } : {}) });
+      commit(a ? 'Changes saved' : 'Account added');
+    }
+  });
+}
+function goalDialog(id) {
+  const g = S.db.goals.find(x => x.id === id);
+  dialog({
+    title: g ? g.name : 'Add a goal', action: g ? 'Save changes' : 'Add goal', danger: g ? { label: 'Delete', run: () => drop(() => S.db.goals, g, 'Goal deleted') } : null,
+    body: html`${field('What for', html`<input name="name" value="${g?.name || ''}" maxlength="40">`)}<div class="two">${field('Cost ($)', html`<input name="target" type="number" inputmode="decimal" min="0" step="1" value="${g?.target || ''}">`)}${field('By (optional)', html`<input name="date" type="date" value="${g?.date || ''}">`)}</div>${field('Money set aside', html`<select name="account"><option value="">I’ll enter the amount</option>${options(S.db.accounts.filter(a => a.kind === 'cash').map(a => [a.id, 'Follow ' + a.name]), g?.account)}</select>`)}<div data-for="saved">${field('Saved so far ($)', html`<input name="saved" type="number" inputmode="decimal" min="0" step="0.01" value="${g?.saved || ''}">`)}</div>`,
+    ready: f => { const s = () => { $('[data-for=saved]', f).hidden = !!f.elements.account.value; }; f.elements.account.onchange = s; s(); },
+    onSubmit: v => { if (!v.name.trim() || !(+v.target > 0)) return 'Enter a name and a cost.';
+      if (!v.account && +v.saved < 0) return ['Saved so far can’t be below zero.', 'saved'];
+      // a date that passed since the goal was made can stay, so the rest of it can still be changed
+      if (v.date && v.date < S.today() && v.date !== g?.date) return ['That date has passed. Pick a later one, or leave it empty.', 'date']; const n = { id: g?.id || S.uid(), name: v.name.trim(), target: +v.target, date: v.date, account: v.account, saved: Math.max(0, +v.saved || 0) }; if (g && (!S.db.goals.includes(g) || S.removedElsewhere(d => d.goals.some(x => x.id === id)))) return void toast('That one was deleted in another tab.'); if (g) Object.assign(g, n); else S.db.goals.push(n); commit(g ? 'Changes saved' : 'Goal added'); }
+  });
+}
+function billDialog(id) {
+  const b = S.db.bills.find(x => x.id === id);
+  dialog({
+    title: b ? b.desc : 'Add a bill', action: b ? 'Save changes' : 'Add bill', danger: b ? { label: 'Delete', run: () => drop(() => S.db.bills, b, 'Bill deleted') } : null,
+    body: html`${field('Name', html`<input name="desc" value="${b?.desc || ''}" maxlength="60">`)}<div class="two">${field('Amount ($)', html`<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${b?.amount || ''}">`)}${field('How often', html`<select name="every">${options([['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['monthly', 'Every month'], ['yearly', 'Every year']], b?.every || 'monthly')}</select>`)}</div><div class="two">${field('Next due', html`<input name="next" type="date" value="${b?.next || S.today()}">`)}${field('Category', html`<select name="category">${options(b?.type === 'income' ? S.INCOME_CATS : S.SPEND_CATS, b?.category || 'Subscriptions')}</select>`)}</div>${field(b?.type === 'income' ? 'Paid into' : 'Paid from', html`<select name="account">${options(S.db.accounts.map(a => [a.id, a.name]), b?.account)}</select>`)}`,
+    onSubmit: v => { if (!v.desc.trim() || !(+v.amount > 0) || !v.next) return 'Enter a name, an amount and the next due date.'; const n = { id: b?.id || S.uid(), type: b?.type || 'expense', desc: v.desc.trim(), amount: +v.amount, every: v.every, next: v.next, category: v.category, account: v.account }; if (b && (!S.db.bills.includes(b) || S.removedElsewhere(d => d.bills.some(x => x.id === id)))) return void toast('That one was deleted in another tab.'); if (b) Object.assign(b, n); else S.db.bills.push(n); commit(b ? 'Changes saved' : 'Bill added'); }
+  });
+}
+/* ticker search shared by "add a holding" and "watch" */
+function symbolSearch(f, onPick, custom) {
+  const input = f.elements.find, box = $('.found', f); let timer, n = 0;
+  input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(), me = ++n; if (q.length < 1) { box.replaceChildren(); return; }
+    timer = setTimeout(async () => { let r = null; try { r = (await api('search', { q })).results; } catch { /* message below */ } if (me !== n) return; if (custom) r = r?.filter(x => !/^(INDEX|CURRENCY)$/.test(x.type)); // those cannot be owned
+      const own = custom && q.length > 2 ? { symbol: q.toUpperCase(), name: q, custom: true } : null;
+      box.innerHTML = html`${r?.length ? r.map(x => html`<button type="button" data-s="${x.symbol}"><b>${x.symbol}</b><span>${x.name}</span><small>${x.exchange || ''}</small></button>`) : html`<p class="empty">${r ? 'No match. Try the company name.' : 'Search is unavailable right now.'}</p>`}${own ? html`<button type="button" class="own"><b>Not listed</b><span>Add “${q}” and set its price yourself</span></button>` : ''}`;
+      box.querySelectorAll('button').forEach((b, i) => { b.onclick = e => { const x = r?.[i] || own; onPick(x); input.value = x.custom ? x.name : `${x.symbol}, ${x.name}`; box.replaceChildren(); if (!e.detail) (f.elements.shares || $('footer .solid', f))?.focus(); }; }); }, 250); });
+}
+const finder = html`<label class="field"><span>Stock, fund or coin</span><input name="find" autocomplete="off" placeholder="Shopify, XEQT, bitcoin" autofocus></label><div class="found"></div><input type="hidden" name="symbol">`;
+const holdPlaces = () => [...new Set(['TFSA', 'RRSP', 'FHSA', 'Non-registered', ...S.db.holdings.map(h => h.account).filter(Boolean)])];
+/* a trade can be paid from, or into, an account you hold money in */
+const moneyAccounts = kept => S.db.accounts.filter(a => a.kind !== 'debt' || a.id === kept).map(a => [a.id, a.name]); // a link already made stays offered
+function tradeDialog(symbol, id) {
+  const h = S.db.holdings.find(x => x.symbol === symbol), t = h?.trades.find(x => x.id === id); let hit = null;
+  const into = moneyAccounts(t?.money), has = v => into.some(x => x[0] === v), used = has(S.db.settings.moneyAccount) ? S.db.settings.moneyAccount : '';
+  const paying = t ? t.money || '' : used, receiving = used || (has(S.db.settings.lastAccount) ? S.db.settings.lastAccount : into[0]?.[0]), dividends = !!h && !t && into.length > 0;
+  const kinds = [['buy', 'Bought'], ['sell', 'Sold'], ...(dividends ? [['dividend', 'Dividend']] : [])];
+  /* the CAD rate of past days, asked as soon as the date is chosen so it is normally there on saving */
+  const dayRates = new Map();
+  const currency = s => h ? (h.custom ? 'CAD' : S.currencyOf(h)) : hit?.custom ? 'CAD' : S.quote(s)?.currency || (/^[A-Z0-9^][A-Z0-9.^=-]{0,14}$/.test(s) ? '' : 'CAD');
+  /* what a trade keeps as its rate. A rate already kept for the day stays; a past day's, once it has come, is used;
+     until then today’s stands in (fxAbout) and is replaced later */
+  const rateFor = (day, cur, linked) => {
+    if (t && t.date === day && S.keptRate(t) && t.fxFor === cur && !t.fxAbout) return { fx: t.fx, fxOn: day, fxFor: cur };
+    if (!cur || cur === 'CAD') return {};
+    const past = dayRates.get(S.rateSymbol(cur) + day); if (past > 0) return { fx: past * (cur === 'GBp' ? 0.01 : 1), fxOn: day, fxFor: cur };
+    if (t && t.date === day && S.keptRate(t) && t.fxFor === cur) return { fx: t.fx, fxOn: day, fxFor: cur, fxAbout: true };
+    const rate = S.fx(cur);
+    if (rate == null || day !== S.today() && !linked) return {};
+    return { fx: rate, fxOn: day, fxFor: cur, ...(day < S.today() ? { fxAbout: true } : {}) };
+  };
+  const draft = (v, day, cur) => ({ id: t?.id || S.uid(), type: v.type || 'buy', shares: +v.shares, price: +v.price, fee: +v.fee || 0, date: day, ...(t?.opening && t.date === day ? { opening: true } : {}), ...(v.money ? { money: v.money } : {}), ...rateFor(day, cur, !!v.money) });
+  /* what Activity already has that looks like this money, as last shown in the form */
+  const shown = { trade: '', dividend: '' }; let onChange = () => {};
+  const offer = (f, kind, entry, account, says) => {
+    const box = f.querySelector(`[data-same=${kind}]`); if (!box) return;
+    box.hidden = !entry; const tick = box.querySelector('input');
+    if (entry && shown[kind] !== entry.id) tick.checked = !(kind === 'trade' && t && t.money === account && !t.seen); // a trade already counting goes on counting
+    shown[kind] = entry?.id || '';
+    if (entry) box.querySelector('span').textContent = `Activity already has ${cash(entry.amount)} on ${date(entry.date)} in ${S.accountName(account)}, “${entry.desc}”. ${says}`;
+  };
+  dialog({
+    title: t ? 'Edit trade' : h ? 'Record a trade' : 'Add a holding', action: t ? 'Save changes' : h ? 'Record trade' : 'Add holding',
+    danger: t && h.trades.length > 1 ? { label: 'Delete', run: () => { if (S.oversold(h.trades.filter(x => x !== t)) && !S.oversold(h.trades)) return toast('A later sale needs these shares. Delete that sale first.'); drop(() => h.trades, t, 'Trade deleted'); } } : null,
+    body: html`${h ? html`<p class="sub">${symbol}, ${h.name}</p><fieldset class="seg"><legend class="sr">Kind</legend>${kinds.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t?.type || 'buy') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>` : finder}
+      <div data-for="trade"><div class="two">${field('Shares or units', html`<input name="shares" type="number" step="any" min="0" inputmode="decimal" value="${t?.shares ?? ''}">`)}${field('Price each', html`<input name="price" type="number" step="any" min="0" inputmode="decimal" value="${t?.price ?? ''}">`, html`<span id="cur">${h ? `In ${h.currency}` : 'In the currency it trades in'}</span>`)}</div></div>
+      ${dividends ? html`<div data-for="dividend" hidden>${field('Amount received ($)', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal">`, 'In Canadian dollars, as it reached the account.')}</div>` : ''}
+      <div class="two">${field('Date', html`<input name="date" type="date" value="${t?.date || S.today()}" max="${S.today()}">`)}<div data-for="trade">${field('Fee', html`<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" value="${t?.fee || ''}" placeholder="0.00">`)}</div></div>
+      ${into.length ? html`<div data-for="trade">${field('Paid from', html`<select name="money">${options([['', 'None, no balance changes'], ...into], paying)}</select>`, html`<span id="money-note"></span>`)}<label class="check" data-same="trade" hidden><input type="checkbox" name="counted"> <span></span></label></div>` : ''}
+      ${dividends ? html`<div data-for="dividend" hidden>${field('Paid into', html`<select name="into">${options(into, receiving)}</select>`)}<label class="check" data-same="dividend" hidden><input type="checkbox" name="samediv"> <span></span></label></div>` : ''}
+      ${h ? '' : field('Held in', html`<input name="account" list="places" placeholder="TFSA" maxlength="30"><datalist id="places">${options(holdPlaces())}</datalist>`)}`,
+    ready: f => {
+      const kind = () => f.elements.type?.value || 'buy';
+      const sync = () => {
+        const k = kind(), got = k === 'dividend';
+        f.querySelectorAll('[data-for]').forEach(x => { x.hidden = (x.dataset.for === 'dividend') !== got; });
+        if (!t && h) f.querySelector('footer .solid').textContent = got ? 'Add dividend' : 'Record trade';
+        const money = f.elements.money; if (!money) return;
+        money.closest('label').querySelector('span').textContent = k === 'sell' ? 'Paid into' : 'Paid from';
+        const v = Object.fromEntries(new FormData(f)), acc = money.value, day = v.date || S.today(), cur = currency(h ? symbol : v.symbol);
+        if (cur && cur !== 'CAD' && day < S.today()) askRate(cur, day);
+        $('#money-note', f).textContent = !acc ? '' : S.typedSince(acc, day) ? `The balance of ${S.accountName(acc)} was typed after that date, so it already includes this and stays as it is.` : cur && cur !== 'CAD' ? 'Moves the amount in Canadian dollars at that day’s rate.' : '';
+        offer(f, 'trade', !got && acc && +v.shares > 0 && v.price !== '' && cur ? S.entryFor(draft(v, day, cur), cur) : null, acc, 'Don’t count it again.');
+        if (dividends) offer(f, 'dividend', got && +v.amount > 0 ? S.dividendEntry(Math.round(+v.amount * 100) / 100, day, v.into) : null, v.into, 'That is this dividend, so don’t add it again.');
+      };
+      const askRate = async (cur, day) => {
+        const pair = S.rateSymbol(cur), key = pair + day; if (dayRates.has(key)) return;
+        dayRates.set(key, 0);
+        try { dayRates.set(key, (await api('fx', { pair, dates: day })).rates[day] || 0); } catch { dayRates.delete(key); }
+        if (f.isConnected && dayRates.get(key)) sync();
+      };
+      f.addEventListener('input', e => { if (e.target.matches('[name=shares],[name=price],[name=fee],[name=amount]')) sync(); });
+      onChange = sync; f.addEventListener('change', sync); sync();
+      if (!h) {
+        symbolSearch(f, async r => { hit = r; f.elements.symbol.value = r.symbol; if (r.custom) { $('#cur', f).textContent = 'In CAD'; return; } try { await getQuotes([r.symbol]); const c = S.quote(r.symbol)?.currency; if (c && c !== 'CAD') await getQuotes([S.rateSymbol(c)]); } catch { /* price stays blank */ } const q = S.quote(r.symbol); if (q && f.isConnected) { $('#cur', f).textContent = `In ${q.currency}. Now ${cash(q.price)}`; sync(); } }, true);
+        if (symbol) { f.elements.find.value = symbol; f.elements.symbol.value = symbol; }
+        f.elements.find.addEventListener('input', () => { f.elements.symbol.value = ''; });
+      }
+    },
+    onSubmit: v => {
+      const s = h ? symbol : v.symbol; if (!s) return ['Pick a stock, fund or coin from the list. If it isn’t there, choose Not listed.', 'find'];
+      const day = v.date || S.today(), gone = () => void toast('That one was deleted in another tab.');
+      if (h && (!S.db.holdings.includes(h) || S.removedElsewhere(d => d.holdings.some(x => x.id === h.id)))) return gone();
+      if (t && (!h.trades.includes(t) || S.removedElsewhere(d => d.holdings.some(x => x.trades.some(o => o.id === t.id))))) return gone();
+      if (v.type === 'dividend') {
+        const amount = Math.round(+v.amount * 100) / 100; if (!(amount > 0)) return ['Enter the amount you received.', 'amount']; if (day > S.today()) return ['Pick today or an earlier date.', 'date'];
+        const got = { id: S.uid(), date: day, desc: `Dividend, ${short(symbol)}`, amount, type: 'income', category: 'Investment income', account: v.into, notes: '', holding: symbol };
+        const same = S.dividendEntry(amount, day, v.into);
+        if (same && shown.dividend !== same.id) { onChange(); return ['Activity may already have this dividend. See the choice under Paid into, then add it.', 'into']; }
+        if (same && v.samediv) {
+          const was = { holding: same.holding, category: same.category }; Object.assign(same, { holding: symbol, category: 'Investment income' });
+          return commit(`Marked as the ${short(symbol)} dividend. Nothing added`, () => { const x = S.db.tx.find(o => o.id === same.id); if (x) { x.category = was.category; delete x.holding; } commit(); });
+        }
+        S.db.tx.push(got); return commit(`Dividend added to ${S.accountName(v.into)}`, () => { S.db.tx = S.db.tx.filter(x => x.id !== got.id); commit(); });
+      }
+      if (!(+v.shares > 0)) return ['Enter how many shares or units.', 'shares']; if (!(+v.price >= 0) || v.price === '') return ['Enter the price for each one.', 'price'];
+      if (+v.fee < 0) return ['A fee can’t be negative.', 'fee']; if (day > S.today()) return ['Pick today or an earlier date.', 'date'];
+      const own = h || S.db.holdings.find(x => x.symbol === s), cur = own?.custom ? 'CAD' : currency(s) || own?.currency || '';
+      const n = draft(v, day, cur);
+      const after = [...(own?.trades || []).filter(x => x !== t), n], short_ = S.oversold(after);
+      if (short_ && (short_ === n || !S.oversold(own.trades))) return [short_ === n ? 'That is more than you held on that date.' : 'A later sale needs these shares. Change that sale first.', 'shares'];
+      // the currency and its rate have to be known before money can move
+      if (v.money && !cur) return ['The price hasn’t loaded, so its currency isn’t known yet. Try again in a moment, or choose None.', 'money'];
+      if (v.money && cur !== 'CAD' && !n.fx) return ['The exchange rate hasn’t loaded, so this can’t move money yet. Try again in a moment, or choose None.', 'money'];
+      const same = v.money ? S.entryFor(n, cur) : null;
+      if (same && shown.trade !== same.id) { onChange(); return ['Activity may already have this money. See the choice under the account, then save.', 'money']; }
+      if (same && v.counted) n.seen = same.id;
+      if (v.money !== undefined) S.db.settings.moneyAccount = v.money;
+      if (own) { if (t) own.trades[own.trades.indexOf(t)] = n; else own.trades.push(n); } else S.db.holdings.push({ id: S.uid(), symbol: s, name: hit?.name || s, sector: hit?.sector || '', type: '', currency: cur || 'CAD', account: v.account?.trim() || '', manual: hit?.custom ? n.price : null, custom: !!hit?.custom, trades: [n] });
+      S.db.watch = S.db.watch.filter(x => x !== s);
+      const said = t ? 'Changes saved' : 'Trade recorded', stood = v.money && n.fxAbout && !n.seen; // today’s rate moved the account
+      commit(stood ? `${said}. The rate for ${date(day)} couldn’t be had, so today’s is used for now` : said, null, stood && 9000); refresh(); fillRates();
+    }
+  });
+}
+/* past exchange rates for trades that do not have theirs yet. Until the feed answers, today's stands in and is said to */
+let filling = false;
+async function fillRates() {
+  const want = Object.entries(S.ratesWanted()); if (filling || !want.length) return;
+  filling = true; const got = {};
+  await Promise.all(want.map(async ([pair, days]) => {
+    const list = [...days].sort(); got[pair] = {};
+    for (let i = 0; i < list.length; i += 200) try { Object.assign(got[pair], (await api('fx', { pair, dates: list.slice(i, i + 200).join() })).rates); } catch { /* asked again at the next refresh */ }
+  }));
+  filling = false;
+  whenIdle('rates', () => { if (S.keepRates(got)) { S.save(); soften(); } });
+}
+function priceDialog(symbol) {
+  const h = S.db.holdings.find(x => x.symbol === symbol);
+  dialog({ title: `${h.name} price`, action: 'Save price', body: field('Price each today ($)', html`<input name="p" type="number" step="any" min="0" inputmode="decimal" value="${h.manual ?? ''}" autofocus>`), onSubmit: v => { if (!(+v.p > 0)) return 'Enter a price above zero.'; h.manual = +v.p; commit('Price saved'); } });
+}
+const watchDialog = () => dialog({ title: 'Watch something', action: 'Watch', body: finder, ready: f => { symbolSearch(f, r => { f.elements.symbol.value = r.symbol; }); f.elements.find.addEventListener('input', () => { f.elements.symbol.value = ''; }); }, onSubmit: v => { if (!v.symbol) return 'Pick something from the list.'; if (!S.db.watch.includes(v.symbol)) S.db.watch.push(v.symbol); commit(`Watching ${short(v.symbol)}`); refresh(); } });
+
+/* why a bank row is left out: the money is already counted on a holding */
+const recordedAs = m => m.kind === 'dividend' ? `Already counted: the ${short(m.symbol)} dividend of ${date(m.date)}` : `Already counted: ${m.kind === 'buy' ? 'bought' : 'sold'} ${units(m.shares)} ${short(m.symbol)} on ${date(m.date)}`;
+const importFiles = () => import('./upload.js').then(m => m.openUpload({ commit, landed, recordedAs })).catch(() => toast('That couldn’t open. Check your connection and try again.'));
+function settingsDialog() {
+  dialog({
+    title: 'Settings',
+    body: html`<fieldset class="seg"><legend>Appearance</legend>${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => html`<label><input type="radio" name="theme" value="${v}" ${v === (S.db.settings.theme || '') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
+      <h3>Your data</h3><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section or search words only; your balances and transactions are never sent.</p><div class="row"><button type="button" class="quiet" id="s-out">Download a backup</button><label class="quiet filebtn">Restore a backup<input type="file" id="s-in" accept="application/json,.json"></label></div>
+      <h3>Start over</h3><div class="row" id="s-over"><button type="button" class="quiet danger" id="s-clear">Erase everything</button><button type="button" class="quiet" id="s-sample">Load sample data</button></div>
+      <div id="s-sure" hidden><p></p><div class="row"><button type="button" class="quiet" id="s-keep">Cancel</button><button type="button" class="quiet" id="s-first">Download a backup first</button><button type="button" class="quiet danger" id="s-yes"></button></div></div>
+      <h3>Sources</h3><p>Prices, dividends and company headlines: Yahoo Finance. News: The Globe and Mail, Financial Post, CBC News, CTV News, Global News, BNN Bloomberg, MoneySense, Toronto Star, CityNews, CNBC, Reuters, MarketWatch, The Northern Miner, the US Federal Reserve and Google News. Canadian figures and dates: Statistics Canada and the Bank of Canada. Prices can be delayed.</p>`,
+    ready: (f, { close, fail, steps }) => {
+      f.querySelectorAll('[name=theme]').forEach(r => { r.onchange = () => { S.db.settings.theme = r.value; S.save(); theme(); render(); }; });
+      $('#s-out', f).onclick = backup;
+      $('#s-in', f).onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.v !== 3 && !d.finance_transactions) throw 0; if (d.v === 3 && !(Array.isArray(d.tx) && Array.isArray(d.accounts) && Array.isArray(d.holdings))) throw 0; const old = S.db, next = d.v === 3 ? d : S.fromOld(d), bad = S.checkFile(next); const kept = S.replaceAll(next); close(); theme(); commit(kept && (bad ? `Backup restored. ${bad === 1 ? '1 damaged row was' : `${bad} damaged rows were`} left out or reset` : 'Backup restored'), () => { S.replaceAll(old); theme(); banner(); commit(); }, true); banner(); refresh(); } catch { fail(`This file isn’t a ${APP} backup.`); } };
+      const swap = (next, msg) => { const old = S.db; close(); const kept = S.replaceAll(next); S.db.settings.theme = old.settings.theme; ui.month = ui.when = null; ui.year = ''; commit(kept && msg, () => { S.replaceAll(old); ui.month = ui.when = null; ui.year = ''; banner(); commit(); }, true); banner(); refresh(); };
+      // the question is a step of its own, so Back returns to Settings from it
+      const ask = steps(n => { $('#s-sure', f).hidden = !n; $('#s-over', f).hidden = !!n; });
+      // a second, separate button that a double-click cannot reach: it appears elsewhere and waits a moment
+      const sure = (text, label, run) => {
+        const box = $('#s-sure', f), yes = $('#s-yes', f), asked = performance.now(); box.firstElementChild.textContent = text; yes.textContent = label;
+        ask(1); $('#s-keep', f).focus();
+        yes.onclick = e => { if (e.detail < 2 && performance.now() - asked > 600) run(); };
+        $('#s-keep', f).onclick = () => ask(0);
+      };
+      $('#s-first', f).onclick = backup;
+      const mine = () => !S.db.sample && (S.db.tx.length || S.db.holdings.length || S.db.bills.length || S.db.goals.length || S.db.watch.length || S.db.saved.length || S.db.accounts.length > 1 || S.db.accounts.some(a => a.opening) || Object.keys(S.db.budgets).length);
+      $('#s-clear', f).onclick = () => sure('This removes everything stored in this browser.', 'Erase', () => swap(S.blank(), 'Everything erased'));
+      $('#s-sample', f).onclick = () => { const run = () => swap(S.sample(), 'Sample data loaded'); if (mine()) sure('This replaces your numbers with sample ones.', 'Replace', run); else run(); };
+    }
+  });
+}
+
+/* ---------- actions ---------- */
+const act = {
+  add: () => txDialog(), edit: b => txDialog(S.db.tx.find(t => t.id === b.dataset.id)), import: importFiles, settings: settingsDialog,
+  month: b => { period(ui, b.dataset.v); keep(); }, span: b => { period(ui, b.dataset.v === 'year' ? ui.month.slice(0, 4) : monthIn(ui, ui.year)); const far = b.className === 'h-sofar'; keep(); if (far) { scrollTo(0, 0); $('.month [data-v=year]')?.focus({ preventScroll: true }); } }, worth: b => { ui.worth = b.dataset.v; keep(); }, port: b => { ui.port = b.dataset.v; keep(); }, split: b => { ui.split = b.dataset.v; keep(); }, chart: b => { ui.chart = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); slide(); drawPrice(ui.symbol); },
+  account: b => S.db.sample && !b.dataset.id ? start.act.setup() : accountDialog(b.dataset.id), // a real account never joins the samples
+  goal: b => goalDialog(b.dataset.id), bill: b => billDialog(b.dataset.id), holding: b => tradeDialog(b.dataset.v), trade: b => tradeDialog(b.dataset.v, b.dataset.id), watch: watchDialog, setprice: b => priceDialog(b.dataset.v),
+  notbill: b => { S.db.notBills.push(b.dataset.id); commit('Hidden from bills', () => { S.db.notBills = S.db.notBills.filter(k => k !== b.dataset.id); commit(); }); },
+  paybill: b => { const x = S.recurring().find(r => r.id === b.dataset.id); txDialog({ desc: x.desc, amount: x.amount, type: x.type, category: x.category, account: x.account, date: S.today(), due: x.next, billId: x.manual ? x.id : null }, true); },
+  watchtoggle: b => { const s = b.dataset.v, on = S.db.watch.includes(s); S.db.watch = on ? S.db.watch.filter(x => x !== s) : [...S.db.watch, s]; commit(on ? 'Stopped watching' : `Watching ${short(s)}`); },
+  dropholding: b => { const i = S.db.holdings.findIndex(h => h.symbol === b.dataset.v), h = S.db.holdings[i]; if (i < 0) return; S.db.holdings.splice(i, 1); S.save(); location.hash = '#/portfolio'; toast(h.trades.some(t => t.money) ? `Removed ${short(h.symbol)}. Its trades no longer change your balances` : `Removed ${short(h.symbol)}`, () => { S.db.holdings.splice(i, 0, h); commit(); }); },
+  moreheads: () => { ui.heads = ui.symbol; const n = $('#own-news').querySelectorAll('.story').length; drawNews(ui.symbol).then(() => $('#own-news').querySelectorAll('.story .t')[n]?.focus({ preventScroll: true })); },
+  retry: () => { news.clear(); refresh(); keep(); }, retryprice: () => { const b = $('#price'); b.className = 'tall'; b.innerHTML = ghost.chart(priceHeight()); drawPrice(ui.symbol); }, retrynews: () => { $('#own-news').innerHTML = ghost.lines(4); drawNews(ui.symbol); },
+  reload: () => { news.clear(); render(); }, refresh: () => { news.clear(); refresh(); }
+};
+/* redraw in place, keeping the scroll and the focused control. A month arrow's value changes, so it is found by its name */
+const keep = () => {
+  const y = scrollY, el = document.activeElement, a = el?.dataset, name = a?.act === 'month' && el.getAttribute('aria-label'), sel = !main.contains(el) || el === main ? '' : name ? `[data-act="month"][aria-label="${name}"]` : a.act ? 'main ' + ['act', 'v', 'id'].filter(k => a[k] != null).map(k => `[data-${k}="${CSS.escape(a[k])}"]`).join('') : el.matches('a[href]') ? `main a[href="${CSS.escape(el.getAttribute('href'))}"]` : '';
+  render(); scrollTo(0, y); if (!sel) return;
+  let next = $(sel); if (next?.disabled) next = next.parentNode.querySelector('[data-act]:not(:disabled)'); next?.focus({ preventScroll: true });
+};
+const ctx = { ui, main, slide, monthPicker, txDialog, accountDialog, commit, remove, banner, toast, keep, api, listed, short, link }, news = makeNews(ctx), activity = makeActivity(ctx), plan = makePlan(ctx), start = makeStart(ctx);
+Object.assign(act, news.act, activity.act, plan.act, start.act);
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(b); return; } });
+document.addEventListener('change', e => {
+  const c = e.target.dataset;
+  if (c.txcat || c.txnote) activity.change(e);
+});
+document.addEventListener('keydown', e => { if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !$('dialog') && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); txDialog(); } });
+
+/* ---------- frame ---------- */
+function theme() { const t = S.db.settings.theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+/* Get started says the same thing itself, so the strip stays away there */
+function banner() { $('#banner').hidden = !S.db.sample || location.hash.startsWith('#/start'); }
+const VIEWS = { overview: ['Home', overview], activity: ['Activity', a => a === 'year' ? activity.year() : activity.view()], plan: ['Plan', plan.view], portfolio: ['Invest', s => s ? holding(s) : portfolio()], news: ['News', news.view], start: ['Get started', start.view] };
+function render(fresh = false) {
+  const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [v = '', ...rest] = path.split('/').map(p => { try { return decodeURIComponent(p); } catch { return p; } }), name = Object.hasOwn(VIEWS, v) ? v : 'overview';
+  if (query != null) { const q = new URLSearchParams(query); ui.q = ''; ui.acct = ''; ui.way = ''; ui.sel = null; ui.stripEnd = null; ui.cat = q.get('cat') || ''; period(ui, q.get('when') || ''); history.replaceState(null, '', '#/' + path); }
+  document.querySelectorAll('[data-nav]').forEach(a => { if (a.dataset.nav === (name === 'portfolio' ? 'invest' : name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.title = `${VIEWS[name][0]} | ${APP} by Ryan Giang`;
+  banner(); VIEWS[name][1](...rest); slide(); if (fresh) navAt = performance.now(); reveal(main, fresh);
+}
+addEventListener('hashchange', () => { main.style.minHeight = ''; scrollTo(0, 0); render(true); main.focus({ preventScroll: true }); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!S.db.settings.theme) render(); });
+document.querySelectorAll('[data-icon]').forEach(n => { n.innerHTML = icon(n.dataset.icon); });
+
+const paintBoard = board($('#board'), S.quote);
+document.querySelectorAll('[data-app]').forEach(n => { n.textContent = APP; });
+S.onSave(warn); S.onChange(catchUp);
+const how = S.load(); theme(); banner(); render(true); warn(); status(); paintBoard(null); refresh(); start.greet();
+/* the frosted header would trap a fixed child, so on phones the tab bar moves out of it */
+const phone = matchMedia('(max-width:760px)'), dock = () => { phone.matches ? $('.chrome').append($('#nav')) : $('#bar .tools').before($('#nav')); slide(); };
+dock(); phone.addEventListener('change', () => { dock(); render(); });
+/* on phones the title bar steps aside while you read down, and comes back when you scroll up */
+let lastY = 0, run = 0;
+const tuck = on => $('.chrome').classList.toggle('tuck', on);
+addEventListener('scroll', () => {
+  scrolledAt = performance.now();
+  if (!phone.matches) return tuck(false);
+  const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), d = y - lastY; lastY = y;
+  if (y < 80) { run = 0; return tuck(false); }
+  run = Math.sign(d) === Math.sign(run) ? run + d : d; if (run > 24) tuck(true); else if (run < -24) tuck(false);
+}, { passive: true });
+$('#bar').addEventListener('focusin', () => tuck(false));
+/* on phones a sideways swipe over the month and its picture steps to the next or the last one, the same as the arrows */
+{ let from = null;
+  main.addEventListener('touchstart', e => { const t = e.touches[0]; from = phone.matches && e.touches.length === 1 && t.clientX > 28 && t.clientX < innerWidth - 28 && e.target.closest('.plate,.a-head,#a-answer,.p-hero') && !e.target.closest('.rail,.pills,input,details') ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null; }, { passive: true });
+  main.addEventListener('touchend', e => { if (!from) return; const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y, quick = e.timeStamp - from.t < 700; from = null; if (!quick || Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 2) return; $(`.month,.m-nav`, main)?.querySelector(`[aria-label^="${dx > 0 ? 'Previous' : 'Next'} "]:enabled`)?.click(); }, { passive: true });
+}
+document.fonts?.ready.then(() => slide()); addEventListener('resize', () => slide());
+/* the board has its own quick beat, so prices keep moving without redrawing the page */
+async function beat() { if (document.hidden || refreshing) return; try { await getQuotes(BOARD.map(b => b[0])); S.saveMarket(); paintBoard(true); } catch { paintBoard(false); } }
+setInterval(beat, 3e4); document.addEventListener('visibilitychange', beat);
+if (how === 'moved') toast('Your data from the previous version is here');
+setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);

@@ -1,0 +1,19 @@
+/* The selected pill in tabs and the main bar slides from where it last was when another tab is picked. When its own tab only changes size it goes there at once. */
+const last = new Map();
+/* a tab that changes size after the pill was placed (a web font arriving, a count appearing) moves the pill with it */
+const moved = g => { const on = g.querySelector('[aria-pressed=true],[aria-current]'), was = last.get(g.getAttribute('aria-label')); return on && was && on.offsetWidth && (on.offsetLeft !== was.x || on.offsetWidth !== was.w || on.offsetTop !== was.y || on.offsetHeight !== was.h); };
+const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(list => { if (list.some(e => e.target.isConnected && moved(e.target.parentNode))) slide(); }) : null;
+export function slide(root = document) {
+  root.querySelectorAll('.pills,.tabs,nav.mainnav').forEach(g => {
+    g.querySelectorAll(':scope>a,:scope>button').forEach(x => sizes?.observe(x));
+    const on = g.querySelector('[aria-pressed=true],[aria-current]'), key = g.getAttribute('aria-label'); let t = g.querySelector('.thumb');
+    if (!on) { t?.remove(); last.delete(key); return; }
+    if (!t) { t = document.createElement('i'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); g.prepend(t); }
+    const now = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight, tab: on.dataset.v || on.getAttribute('href') || on.textContent }, was = last.get(key), live = t.getAnimations()[0];
+    const from = live && was ? { ...was, ...(() => { const m = new DOMMatrix(getComputedStyle(t).transform); return { x: m.e, w: t.offsetWidth }; })() } : was;
+    live?.cancel();
+    Object.assign(t.style, { width: now.w + 'px', height: now.h + 'px', transform: `translate(${now.x}px,${now.y}px)` }); last.set(key, now);
+    if (from && (live || was.tab !== now.tab) && now.w && from.w && (from.x !== now.x || from.w !== now.w) && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      t.animate([{ transform: `translate(${from.x}px,${now.y}px)`, width: from.w + 'px' }, { transform: `translate(${now.x}px,${now.y}px)`, width: now.w + 'px' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+  });
+}

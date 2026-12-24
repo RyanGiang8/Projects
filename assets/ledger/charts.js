@@ -1,0 +1,188 @@
+/* My Budget: hand-drawn charts. No library. */
+import { html, axis, cash, round, date, $ } from './ui.js';
+const NS = 'http://www.w3.org/2000/svg';
+const el = (n, a = {}, parent) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent?.append(e); return e; };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Text made larger, by the browser's own font size or by its text zoom. One hidden line of 1rem and one of 16px show how much, whichever way it is done.
+   --t is the whole enlargement and --a the part that text zoom multiplies by itself, so a size capped to the screen is divided by it.
+   .big is set only when the enlarged text no longer suits the screen, and screens.css stacks things then. At the usual size nothing here applies. */
+const root = document.documentElement, ruler = document.createElement('div');
+ruler.setAttribute('aria-hidden', 'true'); ruler.style.cssText = 'position:absolute;top:0;visibility:hidden;pointer-events:none';
+ruler.innerHTML = '<i style="display:block;font-size:1rem;line-height:1">x</i><i style="display:block;font-size:16px;line-height:1">x</i>'; document.body.append(ruler);
+const big = () => root.classList.contains('big');
+let grown = 1;
+function measure() {
+  const [t, a] = [...ruler.children].map(e => Math.max(1, e.offsetHeight / 16)), large = t > 1.05 && innerWidth / t < 376, was = grown + '|' + big();
+  grown = t; root.classList.toggle('big', large); root.classList.toggle('mid', t > 1.05 && innerWidth > 760 && innerWidth / t <= 860); if (t > 1) { root.style.setProperty('--t', t); root.style.setProperty('--a', a); } else { root.style.removeProperty('--t'); root.style.removeProperty('--a'); }
+  if (was !== grown + '|' + large) { dispatchEvent(new Event('textsize')); dispatchEvent(new Event('resize')); }
+}
+measure(); addEventListener('resize', measure);
+{ const ro = new ResizeObserver(measure); [...ruler.children].forEach(e => ro.observe(e)); }
+/* how much larger the text in a chart is drawn; on a narrow screen it stops where the labels would meet */
+const chartText = () => big() ? Math.max(1, Math.min(grown, innerWidth * .054 / 12)) : grown;
+
+/* redraw on width change, stop when the element leaves the page */
+function live(node, draw) {
+  let w = Math.round(node.clientWidth); if (w) draw(w); // drawn at once, so the page has its real height before anything measures it
+  const ro = new ResizeObserver(() => { if (!node.isConnected) return ro.disconnect(); const n = Math.round(node.clientWidth); if (n && n !== w) { w = n; requestAnimationFrame(() => { if (node.isConnected) draw(n); }); } });
+  ro.observe(node);
+  addEventListener('textsize', function again() { if (!node.isConnected) return removeEventListener('textsize', again); if (w) draw(w); });
+}
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || Math.abs(hi) || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw), out = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(+v.toFixed(8));
+  return out;
+}
+
+/* gridlines that round to the same label say nothing, so they are written out until each one differs */
+function labelled(ticks, fmt) {
+  const shown = s => { const m = String(s).match(/([\d,.]+)([KMB]?)/); return m ? +m[1].replace(/,/g, '') * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2]] || 1) : NaN; };
+  const full = n => '$' + n.toLocaleString('en-CA', { maximumFractionDigits: 8 });
+  const f = [fmt, round, cash, full].find(f => new Set(ticks.map(t => f(t))).size === ticks.length && ticks.every(t => !(Math.abs(shown(f(t)) - Math.abs(t)) > Math.abs(ticks[1] - ticks[0]) * .05))) || fmt;
+  return ticks.map(t => f(t));
+}
+
+/* ---------- the money as threads: each line is one note, carried from pay to purchase. The lines twist together in the middle and part again ---------- */
+const NOTES = [5, 10, 20, 50, 100, 250, 500, 1000, 2000, 5000, 10000];
+const noteFor = (total, max) => NOTES.find(n => total / n <= max) || Math.ceil(total / max / 10000) * 10000;
+function allot(items, count) { // whole lines per item, largest remainder, never zero
+  const sum = items.reduce((s, x) => s + x.amount, 0) || 1, a = items.map(x => { const e = x.amount / sum * count; return { e, n: Math.max(1, Math.floor(e)) }; });
+  let left = count - a.reduce((s, o) => s + o.n, 0);
+  for (const o of [...a].sort((p, q) => (q.e - q.n) - (p.e - p.n))) { if (left <= 0) break; o.n++; left--; }
+  while (left < 0) { const o = a.reduce((m, p) => p.n > m.n ? p : m); if (o.n < 2) break; o.n--; left++; }
+  return a.map(o => o.n);
+}
+export function flow(node, { sources, dests, animate, onHover, onUnit }) {
+  const total = Math.max(1, dests.reduce((s, d) => s + d.amount, 0));
+  let hot = null, raf = 0, first = animate && !calm();
+  live(node, width => {
+    cancelAnimationFrame(raf); node.classList.remove('drawing');
+    const large = grown > 1.05 && width < 560 * grown, wide = Math.max(1, Math.min(grown, width / 560)); let need = null;
+    node.classList.toggle('stacked', large);
+    if (large) { // names in full above their amounts, in a column as wide as the longest one
+      node.innerHTML = html`${dests.map(d => html`<span class="flow-dest"><i></i><span>${d.name}</span><b>${cash(d.amount)}</b></span>`)}`;
+      const l = [...node.children]; need = { w: Math.ceil(Math.max(...l.map(e => e.offsetWidth))), h: Math.ceil(Math.max(...l.map(e => e.offsetHeight))) };
+    }
+    const small = large || width < 640, unit = noteFor(total, small ? 110 : 250), N = Math.max(dests.length, sources.length, Math.round(total / unit));
+    const right = allot(dests, N), left = allot(sources, right.reduce((a, b) => a + b, 0)); onUnit?.(unit);
+    const gap = small ? 2.4 : 1.36, padL = small ? 0 : 158 * wide, padR = need ? Math.min(width - 60, need.w + 14) : small ? 188 : 236 * wide, minH = need ? need.h + 12 : small ? 36 : 27 * wide;
+    let y = 6, prev = null;
+    const slots = dests.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 10; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
+    const H = Math.ceil(y + 6), srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1);
+    let sy = (H - srcH) / 2;
+    const src = sources.map((s, i) => { const h = left[i] * gap, o = { s, top: sy, h, mid: sy + h / 2 }; sy += h + srcGap; return o; });
+    const yl = src.flatMap((o, i) => Array.from({ length: left[i] }, (_, k) => o.top + k * gap));
+    const lines = slots.flatMap((o, i) => Array.from({ length: right[i] }, (_, k) => ({ c: o.d.color, id: o.d.id, href: o.d.href, yr: o.mid + (k - (right[i] - 1) / 2) * gap })));
+    const n = lines.length, x0 = padL, W = width - padR - x0, waist = small ? .8 : .5, cy = H / 2, amp = Math.min(small ? 16 : 34, H * .09), STEPS = Math.max(50, Math.round(W / 7));
+    const ease = t => t * t * t * (t * (t * 6 - 15) + 10), clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
+    lines.forEach((l, i) => {
+      const yw = cy + (i - n / 2) * waist, a = i / n * Math.PI * 2, from = yl[i] ?? yl[yl.length - 1]; l.y = [];
+      for (let s = 0; s <= STEPS; s++) {
+        const t = s / STEPS, base = t < .42 ? from + (yw - from) * ease(t / .42) : yw + (l.yr - yw) * ease(clamp((t - .42) / .58)), env = Math.sin(Math.PI * clamp((t - .04) / .8)) ** 2;
+        l.y.push(base + amp * env * Math.sin(t * Math.PI * 5 + a * 3) * (.55 + .45 * Math.cos(a * 2 + t * 6)));
+      }
+    });
+    const drawing = html`<canvas aria-hidden="true"></canvas>
+      ${large ? '' : src.map((o, i) => html`<div class="flow-src" style="top:${!small ? o.mid : i && i === src.length - 1 ? o.top + o.h + 5 : o.top - 45}px"><b>${cash(o.s.amount)}</b><span>${o.s.name}</span></div>`)}
+      ${slots.map(o => html`<a class="flow-dest" href="${o.d.href}" data-id="${o.d.id}" style="top:${o.top}px;height:${o.h}px;width:${padR - 10}px"><i style="background:${o.d.color}"></i><span>${o.d.name}</span><b>${cash(o.d.amount)}</b></a>`)}`;
+    // large text has no room beside the threads, so where the money came from is said above them
+    node.innerHTML = large ? html`<div class="flow-from">${sources.map(s => html`<p><b>${cash(s.amount)}</b> ${s.name}</p>`)}</div>` + `<div class="flow-in" style="height:${H}px">${drawing}</div>` : drawing;
+    node.style.height = large ? '' : H + 'px';
+    const cv = $('canvas', node), dpr = Math.min(3, Math.max(2, devicePixelRatio || 1)), g = cv.getContext('2d'); // never under two dots a point, or the threads run together
+    cv.width = Math.round(width * dpr); cv.height = Math.round(H * dpr); cv.style.width = width + 'px'; cv.style.height = H + 'px';
+    const draw = p => {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, width, H); g.lineWidth = .9; g.lineJoin = 'round';
+      const upto = Math.max(1, Math.round(p * STEPS));
+      for (const l of lines) { g.globalAlpha = hot && hot !== l.id ? .1 : .82; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x0, l.y[0]); for (let s = 1; s <= upto; s++) g.lineTo(x0 + s / STEPS * W, l.y[s]); g.stroke(); }
+    };
+    if (first) {
+      first = false; node.classList.add('drawing'); const t0 = performance.now();
+      const done = () => { if (node.classList.contains('drawing')) { cancelAnimationFrame(raf); node.classList.remove('drawing'); draw(1); } };
+      const step = now => { if (!node.isConnected) return; const t = clamp((now - t0) / 1300); draw(1 - (1 - t) ** 3); if (t < 1) raf = requestAnimationFrame(step); else done(); };
+      draw(0); raf = requestAnimationFrame(step); setTimeout(done, 1700);
+    } else draw(1);
+    const set = id => { if (hot === id) return; hot = id; node.classList.toggle('hot', !!id); node.querySelectorAll('.flow-dest').forEach(a => a.classList.toggle('on', a.dataset.id === id)); if (!node.classList.contains('drawing')) draw(1); onHover?.(id); };
+    const near = e => { const s = Math.round(clamp((e.offsetX - x0) / W) * STEPS); if (e.offsetX < x0 - 4) return null; let best = null, d = 7; for (const l of lines) { const q = Math.abs(l.y[s] - e.offsetY); if (q < d) { d = q; best = l; } } return best; };
+    cv.onpointermove = e => { if (e.pointerType !== 'mouse') return; const l = near(e); cv.style.cursor = l ? 'pointer' : ''; set(l ? l.id : null); };
+    cv.onpointerleave = () => set(null); cv.onclick = e => { const l = near(e); if (l) location.hash = l.href; };
+    node.querySelectorAll('.flow-dest').forEach(a => { const on = () => set(a.dataset.id), off = () => set(null); a.onpointerenter = e => { if (e.pointerType === 'mouse') on(); }; a.onfocus = () => { if (a.matches(':focus-visible')) on(); }; a.onpointerleave = a.onblur = off; });
+  });
+}
+
+/* ---------- line chart: crosshair, arrow keys, optional headline pins ---------- */
+export function line(node, { series, height = 240, label, yFmt = axis, vFmt = cash, xFmt = x => date(x), tipX = x => date(x, 'mdy'), xTicks, zero, refs: marks_ = [], pins = [], band, floor }) {
+  const xs = series[0]?.points.map(p => p[0]) || [];
+  if (xs.length < 2) { node.innerHTML = '<p class="empty">Not enough history to draw yet.</p>'; return []; }
+  /* a chart from zero makes room for its marks. Any other is scaled to its own line, and a mark is drawn only if it lands on that scale, so it never flattens the line; the ones left out are returned */
+  const own = series.flatMap(s => s.points.map(p => p[1])).filter(v => v != null), low = Math.min(...own), high = Math.max(...own), scale = niceTicks(low, high, height < 200 ? 3 : 4);
+  const refs = zero ? marks_ : marks_.filter(r => r.y >= scale[0] && r.y <= scale[scale.length - 1]), off = marks_.filter(r => !refs.includes(r)).map(r => ({ ...r, way: r.y < low ? 'below' : 'above' }));
+  live(node, width => {
+    const all = [...series.flatMap(s => s.points.map(p => p[1])), ...refs.map(r => r.y), ...(band ? [...band.lo, ...band.hi] : [])].filter(v => v != null);
+    let lo = Math.min(...all), hi = Math.max(...all); if (zero) lo = Math.min(0, lo); if (floor != null) lo = Math.max(floor, lo);
+    const ticks = niceTicks(lo, hi, height < 200 ? 3 : 4); lo = ticks[0]; hi = ticks[ticks.length - 1];
+    const z = chartText(), says = labelled(ticks, yFmt), m = { t: pins.length ? 26 * z : 12, r: 14, b: 6 + 20 * z, l: 12 + Math.max(...says.map(s => s.length)) * 7.6 * z }, W = width - m.l - m.r, h = height - m.t - m.b;
+    const xa = xs[0], xb = xs[xs.length - 1], X = x => m.l + (x - xa) / (xb - xa) * W, Y = y => m.t + (1 - (y - lo) / (hi - lo || 1)) * h;
+    node.replaceChildren(); node.classList.add('chart');
+    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: 0, 'aria-label': label }, node);
+    ticks.forEach((t, i) => { el('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, svg); el('text', { x: m.l - 8, y: Y(t) + 4 * z, 'text-anchor': 'end' }, svg).textContent = says[i]; });
+    const n = xTicks ? 0 : Math.max(2, Math.min(6, Math.floor(W / (105 * z)))), marks = xTicks || [...new Set(Array.from({ length: Math.min(n, xs.length) }, (_, i) => xs[Math.round(i * (xs.length - 1) / (Math.min(n, xs.length) - 1))]))];
+    marks.forEach((x, i) => { el('text', { x: X(x), y: height - 6, 'text-anchor': i === 0 ? 'start' : i === marks.length - 1 ? 'end' : 'middle' }, svg).textContent = xFmt(x); });
+    const path = pts => 'M' + pts.filter(p => p[1] != null).map(p => X(p[0]).toFixed(1) + ' ' + Y(Math.min(hi, p[1])).toFixed(1)).join('L');
+    if (band) el('path', { d: path(xs.map((x, i) => [x, band.hi[i]])) + 'L' + path(xs.map((x, i) => [x, band.lo[i]]).reverse()).slice(1) + 'Z', fill: band.color, opacity: .12 }, svg);
+    const own_ = refs.length ? series.flatMap(s => s.points.filter(p => p[1] != null).map(p => [X(p[0]), Y(p[1])])) : [];
+    refs.forEach(r => { el('line', { x1: m.l, x2: width - m.r, y1: Y(r.y), y2: Y(r.y), class: 'ref' }, svg); // its words go above it, or below when a line runs through that spot
+      const far = m.l + 6 + r.label.length * 7 * z, hits = (a, b) => own_.filter(([x, y]) => x < far && y > a && y < b).length, up = Y(r.y) - 7, under = Y(r.y) + 9 + 6 * z;
+      el('text', { x: m.l + 6, y: hits(up - 11 * z, up + 3) > hits(under - 11 * z, under + 3) && under < height - m.b ? under : up, class: 'reftext' }, svg).textContent = r.label; });
+    series.forEach(s => { if (s.area && lo === 0) el('path', { d: path(s.points) + `L${X(xb)} ${Y(lo)}L${X(xa)} ${Y(lo)}Z`, fill: s.color, opacity: .1 }, svg); });
+    series.forEach(s => el('path', { d: path(s.points), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(s.dash ? { 'stroke-dasharray': '2 5' } : {}) }, svg));
+    const last = series[0].points[xs.length - 1]; el('circle', { cx: X(last[0]), cy: Y(last[1]), r: 4.5, fill: series[0].color, class: 'ring' }, svg);
+    const cross = el('g', { class: 'cross', visibility: 'hidden' }, svg), v = el('line', { y1: m.t, y2: m.t + h }, cross), dots = series.map(s => el('circle', { r: 4.5, fill: s.color, class: 'ring' }, cross));
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; node.append(tip);
+    const nearest = x => { let a = 0, b = xs.length - 1; while (b - a > 1) { const c = (a + b) >> 1; xs[c] < x ? a = c : b = c; } return x - xs[a] < xs[b] - x ? a : b; };
+    // pins: stories sit on the line at the day they were published
+    const byX = new Map(); let lastPin = -1;
+    [...pins].sort((a, b) => b.x - a.x).forEach(p => { if (p.x < xa - 864e5) return; let i = nearest(p.x); if (lastPin >= 0 && X(xs[lastPin]) - X(xs[i]) < 22 * z) i = lastPin; lastPin = i; if (!byX.has(i)) byX.set(i, []); byX.get(i).push(p); });
+    byX.forEach((list, i) => { const g = el('g', { class: 'pin' }, svg), y = Y(series[0].points[i][1]); el('line', { x1: X(xs[i]), x2: X(xs[i]), y1: m.t - 10 * z, y2: y - 5 }, g); el('circle', { cx: X(xs[i]), cy: m.t - 13 * z, r: list.length > 1 ? 9 * z : 5 }, g); if (list.length > 1) el('text', { x: X(xs[i]), y: m.t - 9 * z, 'text-anchor': 'middle' }, g).textContent = list.length; });
+    let at = -1;
+    const show = i => {
+      at = i; const x = X(xs[i]); cross.setAttribute('visibility', 'visible'); v.setAttribute('x1', x); v.setAttribute('x2', x);
+      tip.replaceChildren(); const head = document.createElement('span'); head.className = 'tip-x'; head.textContent = tipX(xs[i]); tip.append(head);
+      series.forEach((s, k) => { const y = s.points[i]?.[1]; dots[k].setAttribute('visibility', y == null ? 'hidden' : 'inherit'); if (y == null) return; dots[k].setAttribute('cx', x); dots[k].setAttribute('cy', Y(Math.min(hi, y))); const r = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), nm = document.createElement('span'); key.style.background = s.color; b.textContent = vFmt(y); nm.textContent = s.name; r.append(key, b, nm); tip.append(r); });
+      (byX.get(i) || []).slice(0, 3).forEach(p => { const q = document.createElement('p'); q.textContent = p.title; tip.append(q); });
+      tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(width - w, x + (x > width / 2 ? -w - 12 : 12))) + 'px'; tip.style.top = m.t + 'px';
+    };
+    const hide = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; at = -1; };
+    svg.onpointermove = svg.onpointerdown = e => { const r = svg.getBoundingClientRect(); show(nearest(xa + (e.clientX - r.left - m.l) / W * (xb - xa))); };
+    svg.onpointerleave = svg.onblur = hide;
+    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(xs.length - 1, (at < 0 ? xs.length - 1 : at) + d))); } if (e.key === 'Escape') hide(); };
+  });
+  return off;
+}
+
+/* ---------- paired columns: money in and out by month ---------- */
+export function columns(node, { rows, names, colors, height = 230, label }) {
+  live(node, width => {
+    const ticks = niceTicks(0, Math.max(1, ...rows.flatMap(r => r.v)), 3), hi = ticks[ticks.length - 1], z = chartText(), says = labelled(ticks, axis), m = { t: 10, r: 4, b: 4 + 20 * z, l: 12 + Math.max(...says.map(s => s.length)) * 7.6 * z };
+    const W = width - m.l - m.r, h = height - m.t - m.b, slot = W / rows.length, bw = Math.min(20, Math.max(3, slot * .32)), Y = v => m.t + (1 - v / hi) * h;
+    node.replaceChildren(); node.classList.add('chart');
+    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': label }, node), tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
+    ticks.forEach((t, i) => { el('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, svg); el('text', { x: m.l - 8, y: Y(t) + 4 * z, 'text-anchor': 'end' }, svg).textContent = says[i]; });
+    rows.forEach((r, i) => {
+      const cx = m.l + slot * (i + .5), g = el('g', { class: 'col', tabindex: 0, role: 'img', 'aria-label': `${r.full}: ${r.v.map((v, k) => names[k] + ' ' + cash(v)).join(', ')}` }, svg);
+      el('rect', { x: cx - slot / 2, y: m.t, width: slot, height: h, class: 'hit' }, g);
+      r.v.forEach((v, k) => { const x = cx + (k ? 1 : -bw - 1), y = Y(v), bh = m.t + h - y, q = Math.min(4, bw / 2, bh); if (bh > .5) el('path', { d: `M${x} ${m.t + h}V${y + q}Q${x} ${y} ${x + q} ${y}H${x + bw - q}Q${x + bw} ${y} ${x + bw} ${y + q}V${m.t + h}Z`, fill: colors[k] }, g); });
+      if (slot > 30 * z || i % 2 === rows.length % 2 - 1 || (slot <= 30 * z && i % 2)) el('text', { x: cx, y: height - 6, 'text-anchor': 'middle' }, svg).textContent = r.name;
+      const show = () => { tip.replaceChildren(); const s = document.createElement('span'); s.className = 'tip-x'; s.textContent = r.full; tip.append(s); r.v.forEach((v, k) => { const d = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), nm = document.createElement('span'); key.style.background = colors[k]; b.textContent = cash(v); nm.textContent = names[k]; d.append(key, b, nm); tip.append(d); }); tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(width - w, cx - w / 2)) + 'px'; tip.style.top = '0px'; };
+      g.onpointerenter = g.onfocus = show; g.onpointerleave = g.onblur = () => { tip.hidden = true; };
+    });
+    node.append(tip);
+  });
+}
+export function spark(values) {
+  if (values.length < 2) return '';
+  const lo = Math.min(...values), hi = Math.max(...values), pts = values.map((v, i) => `${(i / (values.length - 1) * 76 + 2).toFixed(1)} ${(22 - (v - lo) / (hi - lo || 1) * 20).toFixed(1)}`).join('L');
+  return `<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"><path d="M${pts}"/></svg>`;
+}
+export { css };

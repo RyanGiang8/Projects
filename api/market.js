@@ -1,0 +1,496 @@
+'use strict';
+/* My Budget market data: prices and news from free public feeds, no API keys.
+   GET /api/market?op=quotes|history|chart|search|fx|rates|figures|dates|news|story
+   Only ticker symbols, topic names, search words and the address of a story being opened ever reach this function; balances and transactions stay in the browser. */
+
+const YAHOO = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+const MIN = 60e3, HOUR = 60 * MIN;
+const memory = new Map();
+
+async function cached(key, ttl, load) {
+  const hit = memory.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.value;
+  try {
+    const value = await load();
+    if (memory.size > 600) memory.delete(memory.keys().next().value);
+    memory.set(key, { at: Date.now(), value });
+    return value;
+  } catch (err) {
+    if (hit) return hit.value; // stale beats nothing
+    throw err;
+  }
+}
+
+async function get(url, as = 'json') {
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: '*/*' }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return as === 'json' ? res.json() : res.text();
+}
+async function yahoo(path) {
+  let last;
+  for (const host of YAHOO) { try { return await get(host + path); } catch (e) { last = e; } }
+  throw last;
+}
+
+/* ---------- prices ---------- */
+const SYMBOL = /^[A-Z0-9^][A-Z0-9.^=-]{0,14}$/;
+function symbolList(raw, max) {
+  return [...new Set(String(raw || '').toUpperCase().split(',').map(s => s.trim()).filter(s => SYMBOL.test(s)))].slice(0, max);
+}
+/* the last daily close before the day of the latest trade */
+function closeBefore(meta, times, closes) {
+  const at = t => Math.floor((t + (meta.gmtoffset || 0)) / 86400), today = at(meta.regularMarketTime || 0);
+  for (let i = (times?.length || 0) - 1; i >= 0; i--) if (closes?.[i] != null && at(times[i]) < today) return closes[i];
+  return null;
+}
+/* change and changePct always describe the same move as price. Yahoo's fulldayChange counts after-hours trading, so it is not used. */
+function describe(meta, prev) {
+  const price = meta.regularMarketPrice;
+  let pct = meta.regularMarketChangePercent ?? null, change = pct == null ? null : price - price / (1 + pct / 100);
+  // the reported percent is rounded; the close itself gives the cents exactly, when the two agree.
+  // For coins the reported percent can contradict the price outright, so the close always wins.
+  if (prev && (meta.instrumentType === 'CRYPTOCURRENCY' || pct != null && Math.abs((price / prev - 1) * 100 - pct) < 0.01)) { change = price - prev; pct = change / prev * 100; }
+  return {
+    symbol: meta.symbol, name: meta.longName || meta.shortName || meta.symbol, currency: meta.currency,
+    type: meta.instrumentType, exchange: meta.fullExchangeName, tz: meta.exchangeTimezoneName, price, changePct: pct,
+    change,
+    time: (meta.regularMarketTime || 0) * 1000, high52: meta.fiftyTwoWeekHigh, low52: meta.fiftyTwoWeekLow
+  };
+}
+async function quotes(symbols) {
+  const chunks = [];
+  for (let i = 0; i < symbols.length; i += 15) chunks.push(symbols.slice(i, i + 15));
+  const parts = await Promise.all(chunks.map(c => cached('q:' + c.join(), 25e3, async () => {
+    const d = await yahoo(`/v7/finance/spark?symbols=${encodeURIComponent(c.join(','))}&range=1mo&interval=1d`);
+    return (d.spark?.result || []).filter(r => r.response?.[0]?.meta?.regularMarketPrice != null).map(r => {
+      const x = r.response[0];
+      return { ...describe(x.meta, closeBefore(x.meta, x.timestamp, x.indicators?.quote?.[0]?.close)), symbol: r.symbol && c.includes(r.symbol) ? r.symbol : x.meta.symbol === 'CAD=X' && c.includes('USDCAD=X') ? 'USDCAD=X' : x.meta.symbol, spark: (x.indicators?.quote?.[0]?.close || []).filter(v => v != null) };
+    });
+  })));
+  return parts.flat();
+}
+const RANGES = { '1d': '5m', '5d': '30m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
+function chart(symbol, range) {
+  return cached(`c:${symbol}:${range}`, range === '1d' ? 2 * MIN : 20 * MIN, async () => {
+    const d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}&events=div`);
+    const r = d.chart?.result?.[0];
+    if (!r) throw new Error('No prices for ' + symbol);
+    const close = r.indicators?.quote?.[0]?.close || [];
+    return {
+      ...describe(r.meta), symbol,
+      points: (r.timestamp || []).map((t, i) => [t * 1000, close[i]]).filter(p => p[1] != null).map(p => [p[0], +p[1].toPrecision(7)]),
+      dividends: Object.values(r.events?.dividends || {}).map(v => [v.date * 1000, v.amount]).sort((a, b) => a[0] - b[0])
+    };
+  });
+}
+/* the Canadian dollar close of a currency on given past days, from the same feed. A day with nothing within the six
+   before it is left out: no rate is ever filled in. */
+const PAIR = /^[A-Z]{3}CAD=X$/, DAY = /^\d{4}-\d{2}-\d{2}$/, SECONDS = 86400;
+async function fx(pair, dates) {
+  const at = d => Date.parse(d + 'T00:00:00Z') / 1000, from = at(dates[0]) - 10 * SECONDS, to = at(dates[dates.length - 1]) + 2 * SECONDS;
+  const closes = await cached(`fx:${pair}:${dates[0]}:${dates[dates.length - 1]}`, 12 * HOUR, async () => {
+    const d = await yahoo(`/v8/finance/chart/${encodeURIComponent(pair)}?period1=${from}&period2=${to}&interval=1d`);
+    const r = d.chart?.result?.[0];
+    if (!r) throw new Error('No rates for ' + pair);
+    const close = r.indicators?.quote?.[0]?.close || [];
+    // daily bars are stamped at midnight in London, which in summer is 23:00 the day before in UTC
+    return (r.timestamp || []).map((t, i) => [new Date((t + 7200) * 1000).toISOString().slice(0, 10), close[i]]).filter(p => p[1] > 0);
+  });
+  const out = {};
+  for (const date of dates) {
+    let hit;
+    for (const p of closes) { if (p[0] > date) break; hit = p; }
+    if (hit && at(date) - at(hit[0]) <= 6 * SECONDS) out[date] = +hit[1].toPrecision(7);
+  }
+  return out;
+}
+function search(q) {
+  return cached('s:' + q.toLowerCase(), 12 * HOUR, async () => {
+    const d = await yahoo(`/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0`);
+    return (d.quotes || []).filter(x => x.symbol && ['EQUITY', 'ETF', 'CRYPTOCURRENCY', 'MUTUALFUND', 'INDEX'].includes(x.quoteType))
+      .map(x => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, type: x.quoteType, exchange: x.exchDisp, sector: x.sector || '', industry: x.industry || '' }));
+  });
+}
+function rates() {
+  return cached('rates', HOUR, async () => {
+    const d = await get('https://www.bankofcanada.ca/valet/observations/V39079/json?recent=5');
+    const o = d.observations.filter(x => x.V39079).sort((a, b) => a.d < b.d ? 1 : -1)[0];
+    return { policyRate: +o.V39079.v, asOf: o.d };
+  });
+}
+
+/* ---------- key numbers and release dates, straight from the Bank of Canada and Statistics Canada ---------- */
+const TABLE = id => `https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=${id}01`;
+const CPI = 18100004;
+// yoy: the change from the same month a year before, as Statistics Canada reports it. Otherwise the published level.
+const FIGURES = [
+  { id: 'inflation', name: 'Inflation', table: CPI, at: '2.2', yoy: true },
+  { id: 'food', name: 'Groceries', table: CPI, at: '2.4', yoy: true },
+  { id: 'dining', name: 'Restaurants', table: CPI, at: '2.75', yoy: true },
+  { id: 'rent', name: 'Rent', table: CPI, at: '2.81', yoy: true },
+  { id: 'gas', name: 'Regular gas', table: 18100001, at: '20.2', unit: '¢/L' },
+  { id: 'mortgage', name: '5-year mortgage rate', table: 34100145, at: '1', unit: '%' },
+  { id: 'jobs', name: 'Unemployment', table: 14100287, at: '1.7.1.1.1.1', unit: '%' }
+];
+async function figures() {
+  const policy = cached('policy', HOUR, async () => {
+    const d = await get('https://www.bankofcanada.ca/valet/observations/V39079/json?recent=260');
+    const o = d.observations.filter(x => x.V39079).sort((a, b) => a.d < b.d ? 1 : -1), now = +o[0].V39079.v, i = o.findIndex(x => +x.V39079.v !== now);
+    return { id: 'rate', name: 'Bank of Canada rate', value: now, unit: '%', was: i > 0 ? +o[i].V39079.v : null, since: i > 0 ? o[i - 1].d : null, asOf: o[0].d, source: 'Bank of Canada', link: 'https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/' };
+  });
+  const prices = cached('statcan', 3 * HOUR, async () => {
+    const res = await fetch('https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000),
+      body: JSON.stringify(FIGURES.map(f => ({ productId: f.table, coordinate: f.at + '.0'.repeat(10 - f.at.split('.').length), latestN: f.yoy ? 14 : 2 }))) });
+    if (!res.ok) throw new Error('Statistics Canada answered ' + res.status);
+    const got = (await res.json()).filter(x => x.status === 'SUCCESS').map(x => x.object);
+    const out = FIGURES.map(f => { // answers come back in their own order, so each is matched by table and row
+      const want = f.at + '.0'.repeat(10 - f.at.split('.').length), v = new Map((got.find(o => o.productId === f.table && o.coordinate === want)?.vectorDataPoint || []).filter(p => p.value != null).map(p => [p.refPer.slice(0, 7), p.value]));
+      const months = [...v.keys()].sort(), last = months.at(-1), before = months.at(-2);
+      const read = m => { if (!m) return null; if (!f.yoy) return v.get(m); const y = v.get(`${m.slice(0, 4) - 1}-${m.slice(5)}`); return y ? Math.round((v.get(m) / y - 1) * 1000) / 10 : null; };
+      const value = read(last); if (value == null) return null;
+      return { id: f.id, name: f.name, value, unit: f.yoy ? '% in a year' : f.unit, was: read(before), asOf: last, source: 'Statistics Canada', link: TABLE(f.table) };
+    }).filter(Boolean);
+    if (!out.length) throw new Error('No figures'); return out;
+  });
+  const got = await Promise.allSettled([policy, prices]);
+  if (got.every(r => r.status === 'rejected')) throw new Error('No figures answered');
+  return got.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+}
+const TORONTO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' });
+const RELEASE = { 'Consumer Price Index': ['Inflation and grocery prices', 'prices'], 'Labour Force Survey': ['Jobs and unemployment', 'jobs'], 'Gross domestic product by industry': ['Economic growth', 'economy'], 'Retail trade': ['Retail sales', 'economy'], 'New Housing Price Index': ['New home prices', 'housing'] };
+function dates() {
+  return cached('dates', 6 * HOUR, async () => {
+    const today = TORONTO.format(new Date()), end = TORONTO.format(new Date(Date.now() + 60 * 24 * HOUR));
+    const bank = get('https://www.bankofcanada.ca/content_type/upcoming-events/feed/', 'text').then(xml => (xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || []).map(it => ({ date: plain(tag(it, 'cb:occurrenceDate')).slice(0, 10), title: plain(tag(it, 'title')), link: plain(tag(it, 'link')) }))
+      .filter(e => /interest rate announcement/i.test(e.title)).map(e => ({ ...e, title: 'Bank of Canada rate decision', kind: 'rate', source: 'Bank of Canada' })));
+    const stats = get('https://www150.statcan.gc.ca/n1/dai-quo/ssi/homepage/schedule-key_indicators-eng.json').then(l => l.filter(e => Object.hasOwn(RELEASE, e.title))
+      .map(e => ({ date: String(e.date).slice(0, 10), title: RELEASE[e.title][0], about: e.description || '', kind: RELEASE[e.title][1], source: 'Statistics Canada', link: 'https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm' })));
+    const got = await Promise.allSettled([bank, stats]);
+    if (got.every(r => r.status === 'rejected')) throw new Error('No calendar answered');
+    return got.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(e => DAY.test(e.date) && e.date >= today && e.date <= end && /^https:\/\//.test(e.link)).sort((a, b) => a.date < b.date ? -1 : 1);
+  });
+}
+
+/* ---------- news ---------- */
+const cnbc = id => ({ source: 'CNBC', url: `https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=${id}` });
+const globe = path => ({ source: 'The Globe and Mail', url: `https://www.theglobeandmail.com/arc/outboundfeeds/rss/category/${path}/?outputType=xml` });
+const yh = (symbols, ca) => ({ source: 'Yahoo Finance', url: `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbols)}&region=${ca ? 'CA' : 'US'}&lang=en-${ca ? 'CA' : 'US'}` });
+const google = q => ({ source: 'Google News', url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-CA&gl=CA&ceid=CA:en` });
+const DESKS = '(site:reuters.com OR site:bnnbloomberg.ca OR site:financialpost.com OR site:ctvnews.ca/business)';
+// headline words only: a plain search also matches sidebars and unrelated pages
+const canadian = words => google(`(${words.split(' OR ').map(w => 'intitle:' + w).join(' OR ')}) ${DESKS} when:7d`);
+/* everyday money: general Canadian desks, kept only where the headline is on the subject */
+const CBC = { source: 'CBC News', url: 'https://www.cbc.ca/webfeed/rss/rss-business' }, CTV = { source: 'CTV News', url: 'https://www.ctvnews.ca/arc/outboundfeeds/rss/category/business/' }, GLOBAL = { source: 'Global News', url: 'https://globalnews.ca/money/feed/' };
+const POST = { source: 'Financial Post', url: 'https://financialpost.com/feed' }, BANK = { source: 'Bank of Canada', url: 'https://www.bankofcanada.ca/content_type/press-releases/feed/' }, DAILY = { source: 'Statistics Canada', url: 'https://www150.statcan.gc.ca/n1/rss/dai-quo/0-eng.atom' };
+const DESK = [CBC, CTV, GLOBAL, POST, globe('business'), globe('investing/personal-finance'), DAILY];
+// Canadian newsrooms only: these are about a household here, not about companies or other countries
+const HOME = ['cbc.ca', 'ctvnews.ca', 'globalnews.ca', 'financialpost.com', 'bnnbloomberg.ca', 'thestar.com', 'moneysense.ca', 'citynews.ca'];
+const PRESS = /^(cbc|ctv|global news|financial post|bnn bloomberg|the globe and mail|toronto star|the star|moneysense|citynews|the canadian press|national post|ottawa citizen|vancouver sun|calgary herald|edmonton journal|montreal gazette|winnipeg free press|bank of canada|statistics canada)/i;
+// Google drops the site list from long searches, so these stay short and what comes back is checked against PRESS
+const household = phrases => { const l = phrases.split(' OR '), out = []; for (let i = 0; i < l.length; i += 4) out.push(google(`(${l.slice(i, i + 4).map(w => w.includes(' ') ? `intitle:"${w}"` : 'intitle:' + w).join(' OR ')}) (${HOME.map(h => 'site:' + h).join(' OR ')}) when:30d`)); return out; };
+const ABROAD = /\b(u\.?s\.?|us|american?s?|uk|u\.k\.|britain|british|london|euro(pe|pean)?|eu|china|chinese|ind(ia|ian)|ital(y|ian)|japan(ese)?|austral\w+|german\w*|french|france|vietnam\w*|brazil\w*|mexic\w+|singapore|hong kong|zillow|fed)\b/i;
+const CRIME = /\b(job fair|satire|bitcoin|reit|councillors?|mnas?|wsib|quebecor|data breach|reopens?|gifts?|display|charity (on|loses|status)|clear consensus|guilty|sentenced|murder|kill(ed|ing)|convicted|stabb\w+|shooting|suspects?|thefts?|thie(f|ves)|robber\w*|shoplift\w*|police|opp|rcmp|arrest\w*|lotto|on demand|fraud\w*|dies|died|dead|fire|launder\w*|allegedly|announces? (his |her |their )?retirement|nhl|nfl|cfl|mlb|christmas tree|annual (reinvested )?capital gains distributions?)\b/i;
+const only = (words, more) => ({ feeds: [...DESK, ...more], only: words, home: true });
+const EVERYDAY = {
+  economy: { feeds: [BANK, DAILY, { source: 'US Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' }, cnbc(20910258), globe('business/economy'), globe('business'), CTV, POST], only: /\b(interest rates?|rates?|bank of canada|fed(eral reserve)?|central banks?|inflation|cpi|pce|prices? (rise|fall|growth|pressures?)|econom(y|ic|ies|ists?)|gdp|recession|unemployment|jobs?|payrolls?|labou?r|wages?|tariffs?|trade (deal|truce|war|deficit|surplus|talks|balance)|exports?|imports?|budget|deficit|debt|bonds?|yields?|loonie|dollar|currency|consumer (spending|confidence|price)|retail (sales|trade)|manufacturing|productivity|housing (starts|market|price)|price index|stimulus)\b/i },
+  markets: { feeds: [google('(intitle:TSX OR intitle:loonie) (site:bnnbloomberg.ca OR site:ctvnews.ca OR site:financialpost.com) when:7d'), CTV, POST, globe('investing'), cnbc(100003114), cnbc(15839069), { source: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' }, yh('^GSPTSE')], only: /\b(tsx|s&p|dow|nasdaq|stocks?|shares|equit(y|ies)|markets?|wall street|bay street|bonds?|yields?|treasur(y|ies)|futures|ipos?|loonie|dollar|gold|oil|crude|bitcoin|commodit(y|ies)|etfs?|earnings|dividends?|investors?|rally|sell-?off|index)\b/i },
+  canada: { feeds: [globe('business'), POST, CBC, CTV, GLOBAL, google('(intitle:Canada OR intitle:Canadian OR intitle:Ottawa) site:bnnbloomberg.ca when:7d')], only: /\b(business|compan(y|ies)|ceo|deals?|merger|acqui(re|res|red|sition)|bid|takeover|bank(s|ing)?|rates?|tariffs?|trade|econom\w*|gdp|inflation|prices?|jobs?|layoffs?|strike|union|workers?|pilots?|sales|retail\w*|consumers?|shoppers?|profits?|earnings|revenue|quarter|shares|stocks?|tsx|markets?|invest\w*|billion|million|oil|gas|pipeline|energy|hydro|min(e|es|ing)|gold|copper|sawmills?|lumber|autos?|factor(y|ies)|plant|airlines?|air canada|westjet|telus|rogers|bell|bce|loblaw|shopify|bombardier|rail|cn|cpkc|housing|condo|mortgages?|tax(es)?|budget|regulator|competition bureau|osfi|cyber\w*|ai|startups?|tech)\b/i },
+  top: { feeds: [CBC, CTV, GLOBAL, POST, globe('business'), globe('business/economy'), globe('investing/personal-finance'), BANK, DAILY], only: /\b(interest rates?|rate (cut|hike|increase|decision)|bank of canada|inflation|cost of living|prices?|econom(y|ic)|gdp|recession|jobs?|unemployment|layoffs?|wages?|tariffs?|trade|tax(es)?|cra|tfsa|rrsp|fhsa|pensions?|cpp|mortgages?|housing|homes?|rents?|grocer(y|ies)|food|gas(oline)?|hydro|bills?|fees?|banks?|savings?|debt|credit|budget|loonie|dollar|tsx|stocks?|markets?|retail|consumers?)\b/i, rank: true },
+  housing: only(/\b(mortgages?|(housing|home|condo|real estate) (market|prices?|sales|starts|affordability|buyers?|owners?|loans?)|homebuyers?|homeowners?|new housing price index|rents?|renters?|rentals?|landlords?|tenants?|property tax(es)?)\b/i, [...household('mortgage OR mortgages OR rent OR rents OR tenants OR home sales OR home prices OR housing market'), globe('real-estate')]),
+  groceries: only(/\b(grocer(y|ies|s)?(?=.*\b(prices?|pricing|costs?|bills?|inflation|afford\w*|tax(es)?|cheaper|savings?|save|spend(ing)?|relief|code of conduct|tariffs?)\b)|(prices?|costs?|cheaper|afford\w*|relief|sales tax|tariffs?)\b.*\bgrocer(y|ies|s)?|food (prices?|inflation|costs?|banks?|bills?|insecurity)|(loblaws?|sobeys|metro|no frills|costco|walmart)(?=.*\b(prices?|tax|discount|fees?|bread)\b)|restaurant prices|(beef|coffee|egg|milk|dairy|butter|chicken|produce) prices|price of (beef|coffee|eggs|food)|(dinner|holiday meal)(?=.*\b(cost|price|spend)\w*)|consumer price index|shrinkflation)\b/i, [...household('grocery OR groceries OR grocer OR grocers OR food prices OR food inflation OR Loblaw OR beef prices OR coffee prices')]),
+  bills: only(/\b((hydro|electricity|energy|heating|phone|internet|power|utility|cellphone|wireless|streaming|roaming) (bills?|plans?|prices?|rates?|costs?|fees?|customers?)|(home|car|auto|tenant|property|house) insurance(?=.*\b(rates?|premiums?|costs?|freeze|cover\w*|cheaper|hike|bills?|double\w*|claims?)\b)|(rates?|premiums?|costs?)\b.*\b(home|car|auto|tenant|property) insurance|insurance (premiums?|rates?|costs?)|subscription (prices?|fees?|costs?)|junk fees|crtc)\b/i, [...household('hydro rates OR hydro bills OR electricity rates OR electricity prices OR phone plans OR wireless prices OR internet prices OR home insurance OR car insurance OR auto insurance OR insurance premiums OR CRTC')]),
+  driving: only(/\b(gas(oline)? prices?|price of gas|fuel (prices?|costs?|surcharge)|pump prices?|carbon (tax|price)|(car|auto) (insurance|prices?|loans?|payments?)|(new|used) (cars?|vehicles?)|ev (rebates?|prices?|sales)|electric vehicles?|transit fares?|transit pass(es)?|parking (fees?|rates?)|airfares?|air passengers?)\b/i, [...household('gas prices OR gasoline prices OR car insurance OR used cars OR car prices OR EV rebate OR electric vehicles OR transit fares OR airfares')]),
+  work: only(/\b(unemployment|layoffs?|lay(s|ing)? off|job (cuts?|losses|market|seekers?|vacancies)|jobs? (report|numbers)|jobs and salaries|(average|hourly|real|median|higher|rising|falling) (wages?|salar(y|ies)|pay)|(wages?|salar(y|ies)) (growth|rise|rose|gains?|outlook|increases?|fell|fall)|hiring|labour force|payroll employment|minimum wage|living wage|employment insurance)\b/i, [...household('unemployment rate OR jobs report OR labour market OR job losses OR unemployment OR job market OR job cuts OR layoffs OR wages OR minimum wage OR salaries OR employment insurance')]),
+  saving: only(/\b(tfsas?|rrsps?|fhsas?|resps?|savings? (rates?|accounts?)|save money|gics|gic rates?|pensions?|cpp|oas|retire(d|es|e)?|retirement (savings|funds?|income|plan(s|ning)?|age|benefits?)|interest rates?|(household|consumer|credit card|personal) debts?|credit cards?|credit scores?|bank fees?)\b/i, [...household('TFSA OR RRSP OR FHSA OR RESP OR GICs OR savings account OR household debt OR credit scores OR retirement savings OR CPP')]),
+  taxes: only(/\b((income|sales|federal|provincial|carbon|property|capital gains) tax(es)?|tax (credits?|returns?|refunds?|season|bills?|brackets?|breaks?|claims?|cuts?|changes?|filing|deductions?)|save taxes|taxpayers?|cra (benefits?|payments?|refunds?|debts?|my account|deadline|changes?|says|warns)|canada revenue|gst|hst|child benefit|rebates?|capital gains)\b/i, [...household('CRA OR tax return OR tax refund OR tax credit OR tax brackets OR GST OR HST OR child benefit OR capital gains')])
+};
+const TOPICS = {
+  technology: [cnbc(19854910), globe('business/technology'), yh('XLK')],
+  financials: [cnbc(10000664), canadian('bank OR banks OR insurer OR RBC OR CIBC OR Scotiabank'), yh('XLF')],
+  energy: [cnbc(19836768), globe('business/industry-news/energy-and-resources'), yh('XLE')],
+  materials: [{ source: 'The Northern Miner', url: 'https://www.northernminer.com/feed/' }, canadian('mining OR gold OR copper'), yh('XLB')],
+  industrials: [cnbc(10000101), canadian('manufacturing OR railway OR airline OR Bombardier OR CN OR CPKC'), yh('XLI')],
+  consumer: [cnbc(10000116), canadian('retailer OR retail OR grocery OR Loblaw OR consumer'), yh('XLY,XLP')],
+  healthcare: [cnbc(10000108), canadian('drug OR pharma OR biotech OR drugmaker'), yh('XLV')],
+  realestate: [globe('real-estate'), cnbc(10000115), yh('XLRE')],
+  utilities: [canadian('utility OR hydro OR electricity OR Fortis OR grid'), yh('XLU')],
+  communications: [cnbc(10000110), canadian('telecom OR Rogers OR BCE OR Telus'), yh('XLC')],
+  crypto: [canadian('bitcoin OR crypto'), yh('BTC-USD,ETH-USD')]
+};
+
+const ENTITY = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', hellip: '…', eacute: 'é' };
+const point = n => { try { return String.fromCodePoint(n); } catch { return ''; } };
+const decode = s => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, x, d, n) => x ? point(parseInt(x, 16)) : d ? point(+d) : ENTITY[n] ?? m);
+const plain = s => decode(decode(String(s || '').replace(/<!\[CDATA\[|\]\]>/g, '')).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+const tag = (xml, name) => (xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i')) || [])[1] || '';
+const clip = (s, n) => s.length <= n ? (!s || /[.!?…”"')]$/.test(s) ? s : s + '…') : s.slice(0, n).replace(/\s+\S*$/, '') + '…';
+
+const PICKS = /motley fool|zacks|insider monkey|simply wall|24\/7 wall|tipranks|benzinga|gurufocus|stockstory|seeking alpha|investorplace|barchart|marketbeat|trefis/i;
+const JUNK = /^(sector update|exchange-traded funds|stock market (news for|today)|equities? (mostly )?(rise|fall|higher|lower|mixed))|(out|under)perform(s|ed|ing|ance)?\b|stock performance compared|bullish or bearish|analyst estimates|\bXL[A-Z]{1,2}\b|^SPDR|interactive stock chart|latest stock news|stock price, news|\bquiz\b|newsletter|^(business|morning|evening) (brief|update|news)\b|news of the day|cease and desist|enforcement action|prohibition order|consent order|top 10 (homes|stories)|profile and biography|expression of interest|^(watch|photos?|video):|stock price (&|and|,)|\bhoroscope\b/i;
+const RELEASE_TITLE = /\breceives (tsx|approval|conditional)|normal course issuer bid|\bto (speak|present) at\b|\bcompletes (acquisition|medium term|offering|exchange)|\bannounces? (final|estimated|quarterly|closing|completion|the closing)|join forces to help|\bto (host|webcast|release) .{0,30}(results|call)\b/i;
+const RELEASES = /globenewswire|pr newswire|business ?wire|newsfile|accesswire|access newswire|cnw|newswire/i;
+const OFFICIAL = /bank of canada|federal reserve|statistics canada/i;
+const PICK_TITLE = /\b(which (stock|etf|bank|one) (is|offers|has|looks|should|wins)|which (ai |dividend |bank |tech |energy )?stock\b|breakthrough year for|(stronger|better) dividend|when to buy|buy,? (hold|sell)|bull case|bear case|could (soar|skyrocket|double|triple)|^prediction:|next leg down|steer clear|the one to watch|outpac\w+ bitcoin|\d+ etf moves|didn't spare the|history says|(best|top) .{0,30}(etfs?|stocks?|funds?)|top picks|millions of investors|warren buffett|what is going on with|too cheap to ignore|needs? to be true to buy|favou?rite stocks|stock picks|how to trade|says buy|passing up|make the stock a buy|a buy\b|top (stock|dividend) |stocks? (for|under) |worth buying|i'd buy|how much to invest|compelling case|income investors:|turned \$[\d,.]+|into more strength|what you should know|stocks? to (buy|watch|own)|(should|could) you (buy|sell|invest)|(is|are) .{2,60} (a (good )?buy|undervalued|overvalued)|good buy|better buy|buy (now|today|and hold)|here'?s (why|what) (i|you)|millionaire|undervalued|high-beta|no-brainer|\d+ .{0,40}(stocks|etfs)\b|if you('d)? invested|here'?s how i|how (to|i|i'd|couples|retirees|investors) .{0,40}(earn|turn|build|income|tfsa|rrsp|retire)|\$[\d,]+ in .{2,40}(stock|vs)|could be worth|passive income|dividend stocks?\b|best[- ]performing|catch up|top \d+|surprising call|own more than you|stock at \$|outperformed? the|price target|bull case|bought \$[\d,]+)/i;
+function kindOf(source, title) {
+  if (OFFICIAL.test(source)) return 'official';
+  if (RELEASES.test(source) || RELEASE_TITLE.test(title)) return 'release';
+  if (PICKS.test(source) || PICK_TITLE.test(title.replace(/’/g, "'"))) return 'picks';
+  return 'reporting';
+}
+// the few releases that speak to a household, out of hundreds
+const STATS = /^(consumer price index|labour force survey|gross domestic product by industry|retail trade|new housing price index|national balance sheet|payroll employment)/i;
+function parseFeed(xml, feed) {
+  if (feed === DAILY) return (xml.match(/<entry>[\s\S]*?<\/entry>/gi) || []).slice(0, 60).filter(e => STATS.test(plain(tag(e, 'title')))).map(e =>
+    ({ title: plain(tag(e, 'title')), link: (e.match(/<link href="([^"]+)"/) || [])[1] || '', source: feed.source, dek: clip(plain(tag(e, 'summary')), 200), time: Date.parse(tag(e, 'updated')) || 0, tickers: [], about: [] }));
+  return (xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || []).slice(0, 40).map(it => {
+    let title = plain(tag(it, 'title')), source = feed.source;
+    if (source === 'Google News') {
+      source = plain(tag(it, 'source')) || source;
+      if (title.endsWith(' - ' + source)) title = title.slice(0, -source.length - 3);
+      title = title.replace(/ - National$/, '');
+    }
+    const dek = feed.source === 'Google News' ? '' : clip(plain(tag(it, 'description')), 150);
+    return { title, link: plain(tag(it, 'link')), source, dek: dek === title ? '' : dek, time: Date.parse(plain(tag(it, 'pubDate') || tag(it, 'dc:date'))) || 0, tickers: [], about: [] };
+  });
+}
+const loadFeed = feed => cached('f:' + feed.url, 5 * MIN, async () => parseFeed(await get(feed.url, 'text'), feed));
+
+function tidy(lists, limit) {
+  const seen = new Map(), oldest = Date.now() - 45 * 24 * HOUR;
+  for (const it of lists.flat()) {
+    if (!it.title || JUNK.test(it.title) || !/^https:\/\//.test(it.link) || it.time < oldest || it.time > Date.now() + HOUR) continue;
+    const key = it.title.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 70);
+    const had = seen.get(key);
+    if (had) { // same story twice: keep the named publisher, merge the tickers
+      had.tickers = [...new Set([...had.tickers, ...it.tickers])];
+      had.about = [...new Set([...(had.about || []), ...(it.about || [])])];
+      if (had.source === 'Yahoo Finance' && it.source !== 'Yahoo Finance') had.source = it.source;
+      had.dek = had.dek || it.dek;
+    } else seen.set(key, { ...it, tickers: [...it.tickers] });
+  }
+  return [...seen.values()].map(it => ({ ...it, kind: kindOf(it.source, it.title), ...(/\/(opinion|commentary)\//.test(it.link) || /^(opinion|commentary|hey,)\b/i.test(it.title) ? { opinion: true } : {}) })).sort((a, b) => b.time - a.time).slice(0, limit);
+}
+
+/* what headlines call some companies besides the start of their registered name */
+const KNOWN_AS = {
+  RY: ['RBC', 'Royal Bank'], TD: ['TD Bank', 'TD'], BMO: ['BMO', 'Bank of Montreal'], BNS: ['Scotiabank'], CM: ['CIBC'], NA: ['National Bank'],
+  ENB: ['Enbridge'], SHOP: ['Shopify'], AAPL: ['Apple', 'iPhone'], CNR: ['CN', 'CN Rail'], CP: ['CPKC', 'Canadian Pacific'], BCE: ['BCE', 'Bell Canada'], T: ['Telus'],
+  GOOG: ['Google', 'Alphabet'], GOOGL: ['Google', 'Alphabet'], META: ['Meta', 'Facebook', 'Instagram'], AMZN: ['Amazon'], MSFT: ['Microsoft'], NVDA: ['Nvidia']
+};
+/* first words shared by many companies and everyday speech: these need the word after them too */
+const COMMON = /^(royal|canadian|national|bank|first|american|general|united|great|new|power|global|north|south|west|east|cdn|toronto|brookfield)$/i;
+const FILLER = /\b(inc|corp|corporation|company|co|ltd|limited|plc|holdings|group|the|class [a-z]|cad|usd)\b\.?/gi;
+async function forSymbol(symbol) {
+  const crypto = symbol.match(/^([A-Z0-9]+)-(CAD|USD)$/);
+  const meta = (await quotes([symbol]).catch(() => []))[0];
+  const name = (meta?.name || symbol).replace(FILLER, ' ').replace(/[^\w&' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const lead = (name.split(' ')[0] || '').toLowerCase();
+  const company = !!meta && (meta.type === 'EQUITY' || meta.type === 'CRYPTOCURRENCY');
+  const jobs = [loadFeed(yh(crypto ? crypto[1] + '-USD' : symbol, /\.(TO|V|NE|CN)$/.test(symbol)))];
+  // Yahoo's search names the real publisher. Match on company name: bare tickers collide (T is AT&T, T.TO is Telus).
+  if (company && lead.length > 2) jobs.push(cached('n:' + name, 5 * MIN, async () => {
+    const d = await yahoo(`/v1/finance/search?q=${encodeURIComponent(name)}&quotesCount=0&newsCount=12`);
+    return (d.news || []).filter(n => (n.relatedTickers || []).includes(symbol) || n.title.toLowerCase().includes(lead))
+      .map(n => ({ title: plain(n.title), link: n.link, source: n.publisher, dek: '', time: n.providerPublishTime * 1000, tickers: [] }));
+  }));
+  let got = (await Promise.allSettled(jobs)).filter(r => r.status === 'fulfilled').map(r => r.value);
+  if (!got.flat().length) got = [await loadFeed(google(`"${name}" when:14d`)).catch(() => [])];
+  // "about" marks stories that name the holding in the headline, not just ones filed under it. Tickers count only in capitals
+  const base = symbol.replace(/[.-].*$/, ''), words = name.split(' ');
+  const called = company && lead.length > 2 ? (COMMON.test(words[0]) ? words.slice(0, 2).join(' ') : words[0]).replace(/[^\w& ]/g, '') : '';
+  const names = [called, ...(company ? KNOWN_AS[base] || [] : [])].filter(Boolean);
+  const byName = names.length ? new RegExp(`\\b(${names.filter(n => n.length > 3 || !/^[A-Z]+$/.test(n)).join('|') || '(?!)'})\\b`, 'i') : null;
+  const exact = [base.length > 1 ? base : null, ...names.filter(n => n.length <= 4 && /^[A-Z]+$/.test(n))].filter(Boolean);
+  const byTicker = new RegExp(`\\b(${exact.join('|') || symbol.replace(/[^\w]/g, '.')})\\b`);
+  const named = { test: t => !!byName?.test(t) || byTicker.test(t) };
+  // a headline that spells out some other company's ticker, like "Rayonier (RYN)", was filed here by mistake
+  const other = t => { const m = [...t.matchAll(/\((?:[A-Za-z]+: ?)?([A-Z]{2,5})(?:\.[A-Z]+)?\)/g)].map(x => x[1]).filter(x => !/^(ETFS?|CEO|CFO|AI|TFSA|RRSP|FHSA|IPO|EV|EVS|US|UK|EU|GDP|CPI|CRA|SEC|FDA|CAD|USD)$/.test(x)); return m.length && !m.includes(base); };
+  return got.flat().map(it => ({ ...it, tickers: [symbol], about: named.test(it.title) ? [symbol] : [] })).filter(it => it.about.length || !other(it.title));
+}
+/* What several newsrooms report at once, and what is new, comes first. Order only: nothing is written or reworded. */
+const STOP = new Set('a an and are as at be by for from has have how in into is it its new of on or over says than that the their this to up was what why will with canada canadian after more year amid could'.split(' '));
+const words = t => new Set(t.toLowerCase().replace(/[^a-z0-9$% ]+/g, ' ').split(' ').filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/(ies|es|s)$/, '')));
+const alike = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n >= 3 && n / Math.min(a.size, b.size) >= 0.4; };
+/* a story about one place says so, so the briefing can prefer what applies across the country. Ottawa on its own usually means the federal government. */
+const PLACE = /\b(newfoundland|labrador|st\.? john's|nova scotia|n\.s\.|halifax|cape breton|new brunswick|n\.b\.|moncton|fredericton|saint john|p\.e\.i\.|prince edward island|charlottetown|maritime(s|rs)|qu[eé]bec( city)?|que\.|montr[eé]al|laval|gatineau|saint-henri|ontario|ont\.|toronto|gta|mississauga|hamilton|london(ers)?|windsor|kitchener|waterloo|guelph|peterborough|thunder bay|sudbury|kingston|manitoba(ns)?|man\.|winnipeg|saskatchewan|sask\.|regina|saskatoon|alberta|alta\.|calgary|edmonton|british columbia|b\.c\.|vancouver|surrey|victoria|kelowna|yukon|nunavut|whitehorse|yellowknife)(?=\W|$)/i;
+/* surely the same story, so its key points can stand in when the first newsroom's page can't be read */
+const ROUNDUP = /\b(tsx|s&p|dow|nasdaq|wall street|stocks?|markets?|futures|bitcoin)\b/i; // two reports on the market are rarely about the same hours
+const twin = (a, b) => alike(a.w, b.w) && Math.abs(a.i.time - b.i.time) < 24 * HOUR && !ROUNDUP.test(a.i.title) && !ROUNDUP.test(b.i.title);
+const alts = (own, others) => { const l = [...new Set(others.filter(b => b.i.source !== own.i.source && b.i.kind === 'reporting' && safe(b.i.link) && twin(own, b)).map(b => b.i.link))].slice(0, 2); return l.length ? { alt: l } : {}; };
+/* one story told twice in a topic is shown once, newest first */
+function once(items) { const kept = []; for (const i of items) { const w = words(i.title), k = kept.find(k => alike(k.w, w)); if (k) k.same.push({ i, w }); else kept.push({ i, w, same: [] }); } return kept.map(k => ({ ...k.i, ...alts(k, k.same) })); }
+const SHUT = { 'The Globe and Mail': 2.5, 'Financial Post': 1 }; // mostly for subscribers, so a story anyone can open and preview goes ahead of these
+function lead(items, limit) {
+  const l = items.filter(i => i.kind !== 'picks' && i.kind !== 'release' && Date.now() - i.time < 3 * 24 * HOUR).map(i => ({ i, w: words(i.title) }));
+  for (const a of l) { a.same = l.filter(b => b !== a && alike(a.w, b.w)); a.score = 2 * new Set(a.same.map(b => b.i.source).filter(s => s !== a.i.source)).size + (a.i.kind === 'official' ? 1 : 0) - (SHUT[a.i.source] || 0) - (Date.now() - a.i.time) / (10 * HOUR); }
+  l.sort((a, b) => b.score - a.score);
+  const out = [], gone = new Set();
+  for (const a of l) { if (gone.has(a)) continue; a.same.forEach(b => gone.add(b)); out.push({ ...a.i, also: [...new Set(a.same.map(b => b.i.source).filter(s => s !== a.i.source))], ...alts(a, a.same) }); }
+  return out.slice(0, limit);
+}
+async function everyday({ feeds, only, rank, home }) {
+  const got = await Promise.allSettled(feeds.map(loadFeed));
+  if (got.every(r => r.status === 'rejected')) throw new Error('No news source answered');
+  const items = tidy(got.map(r => r.status === 'fulfilled' ? r.value.filter(i => only.test(i.title) && !(home && (!PRESS.test(i.source) || ABROAD.test(i.title) || CRIME.test(i.title)))) : []), rank ? 200 : 80).filter(i => (!home && !rank) || i.kind !== 'release');
+  return (rank ? lead(items, 20) : once(items)).map(i => { const at = i.title.match(PLACE); return at ? { ...i, place: at[0] } : i; });
+}
+async function news({ symbols, topic, q }) {
+  if (!symbols && !q && Object.hasOwn(EVERYDAY, topic || '')) return everyday(EVERYDAY[topic]);
+  if (symbols) {
+    const list = symbolList(symbols, 20);
+    if (!list.length) throw new Error('No valid symbols');
+    const lists = await Promise.all(list.map(forSymbol));
+    if (list.length === 1) return tidy(lists, 40);
+    // a busy ticker shouldn't drown the rest: up to eight reported stories each, headline mentions first
+    return tidy(lists.map(l => { const t = tidy([l], 60), good = t.filter(i => i.kind !== 'picks' && i.kind !== 'release').sort((a, b) => b.about.length - a.about.length || b.time - a.time).slice(0, 8); return [...good, ...t.filter(i => i.kind === 'picks' || i.kind === 'release').slice(0, 6)]; }), 120);
+  }
+  const feeds = q ? [google(`${q} (stock OR shares OR economy OR market) when:14d`)] : Object.hasOwn(TOPICS, topic || '') ? TOPICS[topic] : null;
+  if (!feeds) throw new Error('Unknown topic');
+  const got = await Promise.allSettled(feeds.map(loadFeed));
+  if (got.every(r => r.status === 'rejected')) throw new Error('No news source answered');
+  const items = tidy(got.map(r => r.status === 'fulfilled' ? r.value : []), 80);
+  return q ? items.sort((a, b) => (a.kind === 'picks') - (b.kind === 'picks')) : once(items);
+}
+
+/* ---------- one story: what the newsroom says it is about, and three short sentences from it. Never the article itself ---------- */
+const https = require('node:https'), zlib = require('node:zlib');
+const ROOMS = { 'bnnbloomberg.ca': 'BNN Bloomberg', 'ctvnews.ca': 'CTV News', 'cbc.ca': 'CBC', 'globalnews.ca': 'Global News', 'financialpost.com': 'Financial Post', 'theglobeandmail.com': 'The Globe and Mail', 'thestar.com': 'Toronto Star', 'cnbc.com': 'CNBC', 'finance.yahoo.com': 'Yahoo Finance', 'ca.finance.yahoo.com': 'Yahoo Finance', 'marketwatch.com': 'MarketWatch', 'northernminer.com': 'The Northern Miner', 'bankofcanada.ca': 'Bank of Canada', 'statcan.gc.ca': 'Statistics Canada', 'federalreserve.gov': 'US Federal Reserve' };
+const roomOf = host => Object.hasOwn(ROOMS, host) ? host : Object.keys(ROOMS).find(r => host === 'www.' + r || host === 'www150.' + r) || null;
+const safe = s => { try { const u = new URL(s); return u.protocol === 'https:' && !u.port && !u.username && roomOf(u.hostname) ? u : null; } catch { return null; } };
+/* opens a page from the list above and nowhere else, redirects included. Yahoo sends more header than fetch accepts, hence https */
+function open(u, hops = 3) {
+  return new Promise((done, fail) => {
+    const req = https.get(u, { maxHeaderSize: 131072, timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html,application/xml', 'Accept-Encoding': 'gzip, br' } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume(); let next = null; try { next = safe(new URL(res.headers.location, u).href); } catch { /* not an address */ }
+        return next && hops ? open(next, hops - 1).then(done, fail) : fail(new Error('blocked'));
+      }
+      if (res.statusCode !== 200) { res.resume(); return fail(new Error(res.statusCode === 404 || res.statusCode === 410 ? 'not found' : 'blocked')); }
+      const enc = res.headers['content-encoding'], body = enc === 'br' ? res.pipe(zlib.createBrotliDecompress()) : enc === 'gzip' ? res.pipe(zlib.createGunzip()) : res, parts = []; let size = 0;
+      body.on('data', d => { size += d.length; if (size > 4e6) { req.destroy(); fail(new Error('blocked')); } else parts.push(d); });
+      body.on('end', () => done({ url: u.href, text: Buffer.concat(parts).toString('utf8') })); body.on('error', () => fail(new Error('blocked')));
+    });
+    req.on('timeout', () => req.destroy(new Error('blocked'))); req.on('error', () => fail(new Error('blocked')));
+    setTimeout(() => { req.destroy(); fail(new Error('blocked')); }, 9000).unref?.();
+  });
+}
+/* a Google News link hides the newsroom's address, so the story is looked up by day and headline in the newsroom's own site map */
+const DAYMAPS = {
+  'BNN Bloomberg': d => [`https://www.bnnbloomberg.ca/arc/outboundfeeds/sitemap/${d || 'latest'}/?outputType=xml`],
+  'CTV News': d => [`https://www.ctvnews.ca/arc/outboundfeeds/sitemap/${d || 'latest'}/?outputType=xml`],
+  'Financial Post': d => d ? [`https://financialpost.com/sitemap.xml?yyyy=${d.slice(0, 4)}&mm=${d.slice(5, 7)}&dd=${d.slice(8)}`] : ['https://financialpost.com/news-sitemap.xml'],
+  'Global News': d => d ? [] : ['https://globalnews.ca/news-sitemap.xml'],
+  CBC: d => d ? [] : ['https://www.cbc.ca/webfeed/rss/rss-business', 'https://www.cbc.ca/webfeed/rss/rss-canada']
+};
+const wordsOf = s => plain(s).toLowerCase().replace(/[’']s\b/g, '').replace(/(\w)\.(?=\w\b)/g, '$1').replace(/[’'.,]/g, '').split(/[^a-z0-9à-ÿ]+/).filter(w => w.length > 2 && !/^(the|and|for|with|that|this|from|says?|are|was|how|why|what|its|has|have|will|into|out)$/.test(w));
+async function direct({ title, source, time }) {
+  const maps = Object.hasOwn(DAYMAPS, source || '') && DAYMAPS[source], want = new Set(wordsOf(title || '')); if (!maps || want.size < 3) return null;
+  const day = n => new Date((+time || Date.now()) + n * 864e5).toISOString().slice(0, 10), days = [day(0), day(-1), day(1)].filter(d => d <= new Date().toISOString().slice(0, 10));
+  const got = await Promise.all([null, ...days].flatMap(d => maps(d)).map(u => cached('m:' + u, 30 * MIN, async () => [...(await open(new URL(u))).text.matchAll(/<(?:loc|link)>\s*(?:<!\[CDATA\[)?\s*(https:[^<\]\s]+)/g)].map(m => decode(m[1]))).catch(() => [])));
+  let best = null, top = 0;
+  for (const link of new Set(got.flat())) {
+    const slug = link.split('?')[0].replace(/\/$/, '').split('/').pop().replace(/-?\d+\.\d+$/, '').replace(/^article-/, ''), w = wordsOf(slug.replace(/-/g, ' ')); if (w.length < 3) continue;
+    const hit = w.filter(x => want.has(x)).length, share = hit / w.length, cover = hit / want.size, s = share + cover; if (hit >= 3 && share >= .7 && cover >= .35 && s > top) { top = s; best = link; }
+  }
+  return best;
+}
+const meta = (h, name) => { const m = h.match(new RegExp(`<meta[^>]*(?:property|name)=["']${name}["'][^>]*>`, 'i')); return m ? plain((m[0].match(/content=(["'])([\s\S]*?)\1/i) || [])[2]) : ''; };
+function linked(h) { // the facts a newsroom states about its own story
+  const out = [], walk = n => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if (/article|report|blogposting/i.test(String(n['@type']))) out.push(n); if (n['@graph']) walk(n['@graph']); if (n.mainEntity) walk(n.mainEntity); } };
+  for (const m of h.matchAll(/<script[^>]*ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) { try { walk(JSON.parse(m[1].replace(/[\u0000-\u001f]+/g, ' '))); } catch { /* not readable */ } }
+  return out.find(n => n.articleBody) || out[0] || {};
+}
+const FLUFF = /^(read more|more from|related|watch|listen|recommended|sign up|subscribe|with files|by |photo|image|file photo|editor|this (report|story|article|content) (by|was|is)|published|updated|the canadian press|reuters|©|copyright|share this|advertisement|join the|click here|correction|disclosure|download|have a (tip|question))|\b(newsletter|sign up|subscribe|all rights reserved|privacy policy|terms of (use|service)|cookies?|cp24\.com|ctvnews\.ca|not be published, broadcast|(this|our) (site|website|browser)|javascript|contributed to this report|follow (us|him|her) on|\d+% off|at checkout|free trial|limited time|bookmark this page|visit our|our (ai|model|portfolio|picks|experts|newsletter|app)|(stock )?portfolio is beating|readers:|promo code|sponsored|measures changes over time|detailed specifications|is (now )?available (for|at)|are (now )?available (for|at|in|on)|data in this release|revised data|table \d|one and only|more information on|catalogue number|will discontinue|will be released on)\b/i;
+const ABBR = /(?:\b(?:[A-Z]|[ap]\.m|Mr|Mrs|Ms|Dr|St|Sask|Ont|Que|Alta|Man|Inc|Corp|Ltd|Co|vs|No|Jan|Feb|Aug|Sept?|Oct|Nov|Dec|Gov|Sen|Rep)\.|\b(?:[A-Z]\.){2,})\s*$/;
+function sentences(text) {
+  const out = []; for (const { segment } of new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)) { if (out.length && ABBR.test(out[out.length - 1])) out[out.length - 1] += segment; else out.push(segment); }
+  return out.map(s => s.replace(/\s+/g, ' ').replace(/ ([.,;:!?)])/g, '$1').replace(/\( /g, '(').trim());
+}
+function keyPoints(paras, title, summary) {
+  const want = new Set(wordsOf(title)), seen = [new Set(wordsOf(summary)), want], same = (a, b) => { const n = a.filter(w => b.has(w)).length; return n / Math.max(1, Math.min(a.length, b.size)); };
+  const all = paras.flatMap((p, i) => sentences(p).map((s, k) => ({ s, i, k }))).slice(0, 80);
+  const scored = all.map((o, at) => {
+    const { s } = o, w = wordsOf(s); if (s.length < 45 || s.length > 230 || w.length < 6 || !/[.!”"]$/.test(s) || !/^[“"]?[A-Z0-9$]/.test(s) || FLUFF.test(s) || /\?|---|^first off|\w=RR?\b/i.test(s) || /[,”"] (he|she|they) (said|says|added|told|wrote)\b/.test(s)) return null;
+    const open = (s.match(/[“]/g) || []).length !== (s.match(/[”]/g) || []).length || (s.match(/"/g) || []).length % 2; if (open) return null;
+    let v = 3 * Math.exp(-at / 14) + 1.6 * w.filter(x => want.has(x)).length / Math.max(3, want.size) * 3;
+    if (/\d/.test(s)) v += .9; if (/(\$|%|per cent|percentage point|basis points|billion|million)/i.test(s)) v += .8;
+    if (/^(he|she|they|it|that|this|these|those|but|and|so|however|meanwhile|also|still|instead|there|his|her|their|its|we|i|you|yet|then|here|such|both|in addition|for example|on the (other hand|local level)|as elsewhere|elsewhere)\b/i.test(s)) v -= 2.2;
+    const the = s.match(/^The ([a-z]+) (is|was|are|were|has|have|had|will|would|could|may|can|works?|comes?|costs?|retails?|includes?|follows?|means?)\b/); if (the) v -= want.has(the[1]) ? 1.2 : 1.8; // “The dinner retails for…”: which dinner?
+    if (/^.{0,45}\b([A-Z][a-z]{3,})\s+(?:[A-Z]\w+\s+)?\1\b/.test(s)) v -= 4; // a subheading run into its sentence
+    if (/^[“"]/.test(s)) v -= 1.2; if (/\b(I|we|you|our|your)\b/.test(s)) v -= .8;
+    return { ...o, at, w, v };
+  }).filter(Boolean).sort((a, b) => b.v - a.v), pick = [];
+  for (const o of scored) { if (pick.length === 3 || o.v < 1) break; if ([...seen.slice(0, 1), ...pick.map(p => new Set(p.w))].some(b => b.size && same(o.w, b) > .6)) continue; pick.push(o); }
+  return pick.sort((a, b) => a.at - b.at).map(o => o.s);
+}
+function readStory({ url, text: h }) {
+  const ld = linked(h), host = roomOf(new URL(url).hostname), title = plain(ld.headline) || meta(h, 'og:title') || plain(tag(h, 'title')), summary = clip(meta(h, 'og:description') || meta(h, 'description') || plain(ld.description), 260);
+  const paid = /"isAccessibleForFree"\s*:\s*"?false/i.test(h) || /<meta[^>]*content_tier[^>]*(locked|metered)/i.test(h);
+  const names = [ld.author].flat().filter(Boolean).map(a => plain(typeof a === 'string' ? a : a.name)).filter(n => n && n.length < 60 && !/^https?:/.test(n)), by = [...new Set(names)].slice(0, 3).join(', ');
+  let paras = [];
+  if (!paid) {
+    const clean = h.replace(/<(script|style|noscript|figure|figcaption|aside|nav|footer|header|form|table)\b[\s\S]*?<\/\1>/gi, ' '), inside = (clean.match(/<article\b[\s\S]*<\/article>/i) || [clean])[0];
+    const from = x => [...x.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map(m => plain(m[1].replace(/<\/?(a|b|i|em|strong|span|u|mark|abbr|sup|sub|small|time)\b[^>]*>/gi, ''))).filter(p => p.length > 40);
+    paras = ld.articleBody ? [plain(ld.articleBody).replace(/\s*-{3,}[\s\S]*$/, '')] : from(inside); if (!ld.articleBody && paras.join('').length < 400) paras = from(clean);
+  }
+  const long = paras.join(' ').split(/\s+/).length, found = long > 90 ? keyPoints(paras, title, summary) : [], points = OFFICIAL.test(ROOMS[host]) && !found.some(p => /\d%|\$\d/.test(p)) ? [] : found;
+  if (!points.length && !summary) return { ok: false, why: paid ? 'paywall' : 'not found', url };
+  return { ok: true, url, site: ROOMS[host], title, byline: by === ROOMS[host] ? '' : by, published: Date.parse(ld.datePublished || meta(h, 'article:published_time')) || 0, minutes: points.length ? Math.max(1, Math.round(long / 230)) : 0, summary, points: points.length > 1 ? points : [], figures: [], how: points.length > 1 ? 'article' : 'summary', paid };
+}
+async function story({ alt, ...p }) {
+  const first = await one(p); if (first.points?.length) return first;
+  for (const u of String(alt || '').split(' ').filter(safe).slice(0, 2)) {
+    const b = await one({ url: u }); if (!b.points?.length) continue;
+    return { ...(first.ok ? first : { ok: true, url: first.url, site: '', title: '', byline: '', published: 0, minutes: 0, summary: '', figures: [], paid: false }), points: b.points, how: 'article', from: b.site, fromUrl: b.url };
+  }
+  return first;
+}
+async function one({ url, title, source, time }) {
+  let u = safe(url);
+  if (!u) { let g = null; try { g = new URL(url); } catch { /* not an address */ } if (g?.hostname !== 'news.google.com') return { ok: false, why: 'unsupported' }; u = safe(await direct({ title: String(title || '').slice(0, 200), source, time }) || ''); if (!u) return { ok: false, why: 'unsupported' }; }
+  return cached('s:' + u.href, HOUR, async () => readStory(await open(u))).catch(e => ({ ok: false, why: /not found/.test(e.message) ? 'not found' : 'blocked', url: u.href }));
+}
+
+/* ---------- handler ---------- */
+module.exports = async function handler(req, res) {
+  const p = Object.fromEntries(new URL(req.url, 'http://x').searchParams);
+  const send = (code, body, maxAge) => {
+    res.statusCode = code;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    // browsers always ask again; Vercel's edge holds the answer so the sources aren't hammered
+    res.setHeader('Cache-Control', maxAge ? 'no-cache' : 'no-store');
+    if (maxAge) res.setHeader('Vercel-CDN-Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=600`);
+    res.end(JSON.stringify(body));
+  };
+  if (req.method !== 'GET') return send(405, { error: 'GET only' });
+  try {
+    if (p.op === 'quotes') return send(200, { quotes: await quotes(symbolList(p.symbols, 90)) }, 25);
+    if (p.op === 'history') {
+      const got = await Promise.allSettled(symbolList(p.symbols, 30).map(s => chart(s, '1y')));
+      return send(200, { history: got.filter(r => r.status === 'fulfilled').map(r => ({ symbol: r.value.symbol, points: r.value.points, dividends: r.value.dividends })) }, 1200);
+    }
+    if (p.op === 'chart') {
+      const [symbol] = symbolList(p.symbol, 1);
+      if (!symbol || !Object.hasOwn(RANGES, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
+      return send(200, await chart(symbol, p.range), 120);
+    }
+    if (p.op === 'search') {
+      const q = String(p.q || '').trim().slice(0, 60);
+      return send(200, { results: q ? await search(q) : [] }, 3600);
+    }
+    if (p.op === 'fx') {
+      const pair = String(p.pair || '').toUpperCase(), now = new Date().toISOString().slice(0, 10);
+      const dates = [...new Set(String(p.dates || '').split(','))].filter(d => DAY.test(d) && d >= '1990-01-01' && d <= now && !Number.isNaN(Date.parse(d))).sort().slice(0, 200);
+      if (!PAIR.test(pair) || !dates.length) return send(400, { error: 'Unknown currency or dates' });
+      return send(200, { pair, rates: await fx(pair, dates) }, 3600);
+    }
+    if (p.op === 'rates') return send(200, await rates(), 3600);
+    if (p.op === 'figures') return send(200, { figures: await figures() }, 3600);
+    if (p.op === 'dates') return send(200, { dates: await dates() }, 3600);
+    if (p.op === 'news') return send(200, { items: await news({ symbols: p.symbols, topic: p.topic, q: String(p.q || '').trim().slice(0, 80) }), at: Date.now() }, 300);
+    if (p.op === 'story') { const got = await story(p); return send(200, got, got.ok ? 3600 : 300); }
+    return send(400, { error: 'Unknown request' });
+  } catch (err) {
+    return send(502, { error: String(err.message || err) });
+  }
+};
