@@ -597,17 +597,18 @@ const zoneOf = q => q.tz || (/^(CRYPTOCURRENCY|CURRENCY)$/.test(q.type) ? 'UTC' 
 export const sessionOf = q => q?.time ? dayIn(q.time, zoneOf(q)) : '';
 export const isToday = q => !!q?.time && sessionOf(q) === dayIn(Date.now(), zoneOf(q));
 /* What the shares really held gained on that day, in the trade currency. Shares bought that day count from the price paid,
-   shares sold that day up to the sale, and shares bought after it not at all. base is what was at stake */
+   shares sold that day up to the sale, and shares bought after it not at all. base is what was at stake.
+   A price the market was nowhere near that day means shares owned already, entered without their real date */
 function dayMove(h, q, day) {
   if (q?.change == null) return null;
+  const before = q.price - q.change, real = p => p >= Math.min(before, q.price) * .8 && p <= Math.max(before, q.price) * 1.25;
   let start = 0, end = 0, bought = 0, sold = 0;
   for (const t of ordered(h.trades)) {
     if (t.date > day) break;
     const way = t.type === 'buy' ? 1 : -1, n = way > 0 ? t.shares : Math.min(t.shares, end);
     end += way * n;
-    if (t.date < day) start = end; else if (way > 0) bought += n * t.price; else sold += n * t.price;
+    if (t.date < day) start = end; else if (way > 0 && !real(t.price)) start += n; else if (way > 0) bought += n * t.price; else sold += n * t.price;
   }
-  const before = q.price - q.change;
   return { gain: end * q.price + sold - bought - start * before, base: start * before + bought };
 }
 /* basis says where a price came from: 'live' feed, 'last' saved quote, 'set' by the person, or 'paid' (nothing but what they paid).

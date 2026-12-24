@@ -70,7 +70,7 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
   // closed without saving or pressing Cancel: whatever was typed can be brought back as it was
   const away = () => { close(); if (dirty) toast('Closed without saving.', null, 12000, ['Reopen', () => { $('dialog') || (open(), me.show?.(0)); }]); };
   const fail = (m, name) => {
-    const e = $('.error', d); e.textContent = m; e.hidden = !m;
+    const e = $('.error', d); e.textContent = m; e.hidden = !m; e.style.bottom = ($('footer', form)?.offsetHeight || 0) + 'px'; // stays in sight, just above the buttons
     form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
     const bad = name && form.elements[name]; if (bad) { bad.setAttribute('aria-invalid', 'true'); bad.focus(); }
   };

@@ -149,6 +149,7 @@ const KEEP = new Set('ON QC BC AB MB SK NS NB NL PE YT NT NU LCBO IKEA IGA KFC C
 export function tidyName(s) {
   let t = plain(s).replace(/^[\s*#.,:;|/_-]+|[\s*#,:;|/_-]+$/g, '').trim();
   for (let i = 0; i < 3; i++) { const u = t.replace(GENERIC, '').replace(/^\d{4,}\s+/, ''); if (u === t || !/[a-zà-ÿ]{2}/i.test(u)) break; t = u; }
+  t = t.replace(/\s+(?:\d{3,6}\s+)?(?:contactless )?(?:interac |visa debit |debit )(?:retail )?purchase(?:\s*-\s*\d{3,6})?$/i, ''); // the same words, when the bank puts them after the shop
   t = t.replace(/\s+[A-Z]?\d{7,}[A-Z]?(?=\s|$)/g, '').replace(/\s+/g, ' ').trim();
   if (/[A-Z]{3}/.test(t) && !/[a-zà-ÿ]/.test(t)) t = t.replace(/[A-ZÀ-Þ][A-ZÀ-Þ']*/g, w => KEEP.has(w) || w.length < 6 && !/[AEIOUYÀ-Þ]/.test(w) ? w : w[0] + w.slice(1).toLowerCase());
   return t.slice(0, 80);

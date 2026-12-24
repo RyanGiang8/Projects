@@ -454,17 +454,17 @@ async function one({ url, title, source, time }) {
 /* ---------- handler ---------- */
 module.exports = async function handler(req, res) {
   const p = Object.fromEntries(new URL(req.url, 'http://x').searchParams);
-  const send = (code, body, maxAge) => {
+  const send = (code, body, maxAge, late = 600) => {
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     // browsers always ask again; Vercel's edge holds the answer so the sources aren't hammered
     res.setHeader('Cache-Control', maxAge ? 'no-cache' : 'no-store');
-    if (maxAge) res.setHeader('Vercel-CDN-Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=600`);
+    if (maxAge) res.setHeader('Vercel-CDN-Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=${late}`);
     res.end(JSON.stringify(body));
   };
   if (req.method !== 'GET') return send(405, { error: 'GET only' });
   try {
-    if (p.op === 'quotes') return send(200, { quotes: await quotes(symbolList(p.symbols, 90)) }, 25);
+    if (p.op === 'quotes') return send(200, { quotes: await quotes(symbolList(p.symbols, 90)) }, 25, 20); // a price is never handed out long after it was fetched
     if (p.op === 'history') {
       const got = await Promise.allSettled(symbolList(p.symbols, 30).map(s => chart(s, '1y')));
       return send(200, { history: got.filter(r => r.status === 'fulfilled').map(r => ({ symbol: r.value.symbol, points: r.value.points, dividends: r.value.dividends })) }, 1200);

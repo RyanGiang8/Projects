@@ -543,9 +543,16 @@ function tradeDialog(symbol, id) {
       if (same && v.counted) n.seen = same.id;
       if (v.money !== undefined) S.db.settings.moneyAccount = v.money;
       if (own) { if (t) own.trades[own.trades.indexOf(t)] = n; else own.trades.push(n); } else S.db.holdings.push({ id: S.uid(), symbol: s, name: hit?.name || s, sector: hit?.sector || '', type: '', currency: cur || 'CAD', account: v.account?.trim() || '', manual: hit?.custom ? n.price : null, custom: !!hit?.custom, trades: [n] });
-      S.db.watch = S.db.watch.filter(x => x !== s);
+      const watched = S.db.watch.indexOf(s); S.db.watch = S.db.watch.filter(x => x !== s);
+      const undo = () => {
+        const x = S.db.holdings.find(o => o.symbol === s); if (!x) return commit();
+        if (t) x.trades = x.trades.map(o => o.id === n.id ? t : o); else x.trades = x.trades.filter(o => o.id !== n.id);
+        if (!own && !x.trades.length) S.db.holdings = S.db.holdings.filter(o => o !== x);
+        if (watched >= 0 && !S.db.watch.includes(s)) S.db.watch.splice(watched, 0, s);
+        commit(); refresh();
+      };
       const said = t ? 'Changes saved' : 'Trade recorded', stood = v.money && n.fxAbout && !n.seen; // today’s rate moved the account
-      commit(stood ? `${said}. The rate for ${date(day)} couldn’t be had, so today’s is used for now` : said, null, stood && 9000); refresh(); fillRates();
+      commit(stood ? `${said}. The rate for ${date(day)} couldn’t be had, so today’s is used for now` : said, undo, stood && 9000); refresh(); fillRates();
     }
   });
 }
@@ -574,7 +581,7 @@ function settingsDialog() {
   dialog({
     title: 'Settings',
     body: html`<fieldset class="seg"><legend>Appearance</legend>${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => html`<label><input type="radio" name="theme" value="${v}" ${v === (S.db.settings.theme || '') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
-      <h3>Your data</h3><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section or search words only; your balances and transactions are never sent.</p><div class="row"><button type="button" class="quiet" id="s-out">Download a backup</button><label class="quiet filebtn">Restore a backup<input type="file" id="s-in" accept="application/json,.json"></label></div>
+      <h3>Your data</h3><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section, article link or search words only; your balances and transactions are never sent.</p><div class="row"><button type="button" class="quiet" id="s-out">Download a backup</button><label class="quiet filebtn">Restore a backup<input type="file" id="s-in" accept="application/json,.json"></label></div>
       <h3>Start over</h3><div class="row" id="s-over"><button type="button" class="quiet danger" id="s-clear">Erase everything</button><button type="button" class="quiet" id="s-sample">Load sample data</button></div>
       <div id="s-sure" hidden><p></p><div class="row"><button type="button" class="quiet" id="s-keep">Cancel</button><button type="button" class="quiet" id="s-first">Download a backup first</button><button type="button" class="quiet danger" id="s-yes"></button></div></div>
       <h3>Sources</h3><p>Prices, dividends and company headlines: Yahoo Finance. News: The Globe and Mail, Financial Post, CBC News, CTV News, Global News, BNN Bloomberg, MoneySense, Toronto Star, CityNews, CNBC, Reuters, MarketWatch, The Northern Miner, the US Federal Reserve and Google News. Canadian figures and dates: Statistics Canada and the Bank of Canada. Prices can be delayed.</p>`,

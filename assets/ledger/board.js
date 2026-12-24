@@ -21,9 +21,11 @@ export function board(node, quote) {
 
   function build(list) {
     const at = progress();
-    track.innerHTML = html`<div class="set">${list.map(cell)}</div>`; set = track.firstElementChild;
+    track.innerHTML = html`<div class="set">${list.map(cell)}</div>`; set = track.firstElementChild; stop();
     sizes.disconnect(); sizes.observe(set); sizes.observe(lane); fit(at);
   }
+  /* one stop for the Tab key; the arrow keys go from price to price */
+  const stop = (to = set?.firstElementChild) => { for (const c of set?.children || []) c.tabIndex = c === to ? 0 : -1; };
   /* one full strip, plus only as many repeats as the screen can show, so phones hold half the picture in memory */
   function fit(at = progress()) {
     if (!set) return;
@@ -61,7 +63,11 @@ export function board(node, quote) {
   lane.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { over = true; aim(); } });
   lane.addEventListener('pointerleave', () => { over = false; if (!drag) aim(); });
   lane.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { over = true; aim(); } });
-  lane.addEventListener('focusout', () => { over = false; aim(); });
+  lane.addEventListener('focusout', e => { over = false; aim(); if (!lane.contains(e.relatedTarget)) { lane.scrollLeft = 0; stop(); } }); // the browser scrolled the strip to show what had focus
+  lane.addEventListener('keydown', e => {
+    const c = e.target.closest('.q'), way = { ArrowRight: 'nextElementSibling', ArrowLeft: 'previousElementSibling' }[e.key], to = way && c?.parentElement === set && (c[way] || (e.key === 'ArrowRight' ? set.firstElementChild : set.lastElementChild));
+    if (to) { e.preventDefault(); stop(to); to.focus(); }
+  });
 
   /* a finger resting on the board slows it. It only takes hold once the finger moves sideways, so scrolling the page never snags on it */
   lane.addEventListener('pointerdown', e => { if (!anim || e.button) return; press = { x: e.clientX, id: e.pointerId }; moved = 0; if (e.pointerType !== 'mouse') { over = true; aim(); } });
