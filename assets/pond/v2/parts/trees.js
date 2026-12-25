@@ -7,7 +7,7 @@ const cache = new Map(), once = (k,f) => { if(!cache.has(k)) cache.set(k,f()); r
 // ---------------------------------------------------------------- leaf atlas
 // 4x4 tiles, one species per row. R = leaf tone (128 neutral), G = marks inside a leaf (vein, petal), B = twig, A = cutout.
 // Tile space: x -.5...5, y -.5 (twig base) .. .5 (tip).
-function atlas(q){ return once('atlas', () => { const S=q<.75?1024:2048, t=new THREE.DataTexture(given('atlas',()=>leafAtlas(S)),S,S,THREE.RGBAFormat); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=4; t.needsUpdate=true; return t }) }
+function atlas(q){ return once('atlas', () => { const d=given('atlas',()=>leafAtlas(q<.75?1024:2048)), S=Math.sqrt(d.length/4), t=new THREE.DataTexture(d,S,S,THREE.RGBAFormat); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=4; t.needsUpdate=true; return t }) }
 export function leafAtlas(S){
   const T = S/4, mk = () => { const c=globalThis.document?document.createElement('canvas'):new OffscreenCanvas(S,S); c.width=c.height=S; return c.getContext('2d',{willReadFrequently:true}) };
   const col = mk(), alp = mk(); col.fillStyle='rgb(118,128,0)'; col.fillRect(0,0,S,S);
@@ -53,7 +53,7 @@ const hex = c => new THREE.Color(c), mixc = (a,b,t) => '#'+hex(a).lerp(hex(b),t)
 function leafMat(q,name,o){ return once('mat'+name, () => new THREE.ShaderMaterial({ side:THREE.DoubleSide, alphaToCoverage:true,
   // coverage gives soft leaf edges; this blend keeps the canvas alpha at 1 so nothing shows through them
   blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.ZeroFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor,
-  uniforms:uniforms({ tA:{value:atlas(q)}, uTex:{value:q<.75?1024:2048}, uP:{value:o.pal.map(hex)}, uF:{value:(o.flower||o.pal).map(hex)}, uTwig:{value:hex(o.twig||PAL.barkShade)}, uStep:{value:new THREE.Vector4(...(o.step||[.20,.38,.56,.80]))}, uLeaf:{value:o.leaf??.34}, uVein:{value:o.vein??.10}, uVar:{value:o.vary??.05} }),
+  uniforms:uniforms({ tA:{value:atlas(q)}, uTex:{value:atlas(q).image.width}, uP:{value:o.pal.map(hex)}, uF:{value:(o.flower||o.pal).map(hex)}, uTwig:{value:hex(o.twig||PAL.barkShade)}, uStep:{value:new THREE.Vector4(...(o.step||[.20,.38,.56,.80]))}, uLeaf:{value:o.leaf??.34}, uVein:{value:o.vein??.10}, uVar:{value:o.vary??.05} }),
   vertexShader:GLSL+`attribute vec4 iPos,iAxis,iN,iM; uniform float uVar; varying vec2 vUv; varying vec3 vT,vP,vNn,vL; varying float vD,vNz;
     void main(){ float tile=iAxis.w, ph=iM.x; mat3 M=mat3(modelMatrix); float sc=length(modelMatrix[1].xyz);
       vec3 w=(modelMatrix*vec4(iPos.xyz,1.)).xyz; vec3 N=normalize(M*iN.xyz), A=normalize(M*iAxis.xyz);

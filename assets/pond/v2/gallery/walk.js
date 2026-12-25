@@ -1,13 +1,13 @@
 /* The photography gallery: a white hall you walk through. Its shape is in ./form.js, the daylight on it is worked out by ./bake.js, and ./hall.js puts it together.
    This file is the visitor: where you stand, where you look, what a scroll, a swipe or a click does, and which photographs are loaded. */
 import { THREE, U, clamp, lerp, smooth } from '../kit.js'; import { due, settled, thanks } from '../parts/ahead.js';
-import { createHall, createOutside, T, EYE, HALF, BAY, MOD, DOOR, PLAT, SX } from './hall.js'; import { createStop, CAR, IN, WALK, stepIn } from './stop.js';
+import { createHall, createOutside, T, EYE, HALF, BAY, MOD, DOOR, PLAT, SX } from './hall.js'; import { probe } from '../parts/power.js'; import { createStop, CAR, IN, WALK, stepIn } from './stop.js';
 const root=document.documentElement, $=q=>document.querySelector(q), cv=$('#scene'), Q=new URLSearchParams(location.search), PI=Math.PI, nap=()=>new Promise(r=>setTimeout(r));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches, CATS=window.GALLERY||[];
 let W=innerWidth,H=innerHeight,small=W<700; const q=small?.5:1, ride=window.__ride;
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2, soft=t=>t*t*(3-2*t), near0=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-let R; const canvas3=()=>{ try{ R=new THREE.WebGLRenderer({canvas:cv,antialias:true,stencil:false,powerPreference:'high-performance'}) }catch(e){ root.classList.add('as-list');ride?.leave(true) } }; if(!root.classList.contains('as-list'))canvas3();
+window.__began=1; const PW=probe(), LIGHT=PW.k>1.9; let R; const canvas3=()=>{ try{ if(PW.soft||PW.k>14)throw 0; R=new THREE.WebGLRenderer({canvas:cv,antialias:true,stencil:false,powerPreference:'high-performance'}) }catch(e){ root.classList.add('as-list');window.__lite?.();ride?.leave(true) } }; if(!root.classList.contains('as-list'))canvas3();
 async function start(){
   const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(50,1,.12,2400), step=n=>ride?.progress(n); step(10); if(ride){ if(ride.arriving)await ride.seated(); await ride.fonts() }
   const early=CATS.map(c=>{const i=new Image();i.decoding='async';i.src=small&&c.cover.low||c.cover.src;return i});   // the pictures by the doors come in while the hall is being built
@@ -94,7 +94,7 @@ async function start(){
   $('#back').addEventListener('click',()=>st.e?leavePhoto():toHall()); $('#prev').addEventListener('click',()=>st.e&&toPhoto(beside(st.e,-1))); $('#next').addEventListener('click',()=>st.e&&toPhoto(beside(st.e,1)));
 
   /* ---------- every picture of the film ---------- */
-  let quality=1; function resize(){ W=innerWidth;H=innerHeight; small=W<700; const d=Math.min(devicePixelRatio||1,small?1.75:1.5,Math.max(1,Math.sqrt(2.6e6/(W*H))))*quality; R.setPixelRatio(d);R.setSize(W,H,false);mir.setSize(Math.max(2,W*d>>1),Math.max(2,H*d>>1)); cam.aspect=W/H; cam.fov=lerp(68,52,clamp((cam.aspect-.45)/1.1)); cam.updateProjectionMatrix(); out.sky.material.uniforms.uPx.value=2*Math.tan(cam.fov*PI/360)/H; if(st.e){now=facePhoto(st.e);place()} n=0 }
+  let quality=PW.k>5?.56:LIGHT?.75:1; function resize(){ W=innerWidth;H=innerHeight; small=W<700; const d=Math.min(devicePixelRatio||1,small?1.75:1.5,Math.max(1,Math.sqrt(2.6e6/(W*H))))*quality; R.setPixelRatio(d);R.setSize(W,H,false);mir.setSize(Math.max(2,W*d>>1),Math.max(2,H*d>>1)); cam.aspect=W/H; cam.fov=lerp(68,52,clamp((cam.aspect-.45)/1.1)); cam.updateProjectionMatrix(); out.sky.material.uniforms.uPx.value=2*Math.tan(cam.fov*PI/360)/H; if(st.e){now=facePhoto(st.e);place()} n=0 }
   const A=new THREE.Vector3(),Bz=(a,b,c,t)=>(1-t)*(1-t)*a+2*(1-t)*t*b+t*t*c; let n=0,last_=0,avg=.016,fr=0,arriving=null;
   function pose(dt){ if(arriving){now=arriving(dt)||now} else if(st.move){ const m=st.move; m.t=Math.min(1,m.t+dt/m.T); const k=m.via?soft(m.t):ease(m.t), y=m.turn?soft(clamp((m.t-m.turn[0])/(m.turn[1]-m.turn[0]))):k, v=m.via; now={x:v?Bz(m.a.x,v.x,m.to.x,k):lerp(m.a.x,m.to.x,k),y:lerp(m.a.y,m.to.y,k),z:v?Bz(m.a.z,v.z,m.to.z,k):lerp(m.a.z,m.to.z,k),yaw:m.a.yaw+m.dy*y,pitch:lerp(m.a.pitch,m.to.pitch,k)}; if(m.t>=1){now={...m.to};st.move=null;m.done()} }
     else if(st.mode==='hall'){ st.h+=(st.th-st.h)*(calm?1:1-Math.exp(-dt*4.2)); now=inHall(st.h) } else if(st.mode==='wing'){ st.s+=(st.ts-st.s)*(calm?1:1-Math.exp(-dt*4.2)); now=inWing(st.w,st.s); count() } else if(st.e)now=facePhoto(st.e);
@@ -103,10 +103,10 @@ async function start(){
   /* only what can be seen is drawn: a side hall shows through its doorway, and from inside one the great hall is behind you */
   let homing=false; function visible(){ for(const w of wings){ const here=st.w===w||aim===w&&st.mode!=='hall', hz=now.z-w.z; w.o.visible=w.floor.visible=st.w?st.w===w||(w.z===st.w.z&&(Math.abs(now.x)<SX+5||-Math.sin(now.yaw)*st.w.side<.75)):(hz>(homing?-34:-2.6)&&hz<30)||here; if(w.lamps)w.lamps.visible=w.o.visible; if(w.low)w.low.visible=here||Math.abs(hz)<HALF+1.5 } const deep=st.w&&Math.abs(now.x)>SX-.5; out.stand(deep?st.w:null); out.far.visible=out.yard.visible=!deep; hall.beams.visible=!st.w||Math.abs(now.x)<SX; if(!deep)for(const o of out.yard.children)if(!o.isMesh){ const d=now.z-o.position.z; o.visible=d>-4&&d<(small?24:44) } }
   R.autoClear=false; R.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.z-b.z||a.id-b.id); R.info.autoReset=false; R.debug.checkShaderErrors=Q.has('check');
-  function draw(){ R.info.reset(); if(n++%2===0)reflect(); R.clear();R.render(scene,cam) }
+  function draw(){ R.info.reset(); if(n++%(LIGHT?3:2)===0)reflect(); R.clear();R.render(scene,cam) }
   let away_=false,skip=0,used=0; addEventListener('blur',()=>{away_=true}); addEventListener('focus',()=>{away_=false}); for(const n of['wheel','pointerdown','pointermove'])addEventListener(n,()=>{used=performance.now()},{passive:true});   // beside another window it draws every second picture
   function frame(t){ if(away_&&!arriving&&t-used>900&&!resting&&(skip^=1)){requestAnimationFrame(frame);return} const dt=Math.min(.05,(t-last_)/1000||.016); last_=t; if(!calm)U.time.value+=dt; pose(dt);visible();photos(dt);draw(); if(root.classList.contains('as-list')||resting){running=false;return}
-    if(++fr>90&&!away_&&document.visibilityState==='visible'){ avg+=(dt-avg)*.03; if(fr>240&&avg>.0215&&quality>.56){quality*=.86;fr=0;avg=.016;resize()} } requestAnimationFrame(frame) }
+    if(++fr>90&&!away_&&document.visibilityState==='visible'){ avg+=(dt-avg)*.03; if(fr>240&&avg>.0215&&quality>.46){quality*=.86;fr=0;avg=.016;resize();draw()} } requestAnimationFrame(frame) }   // a new size wipes the canvas, so it is drawn again at once
   let running=false; const run=()=>{ if(running)return; running=true;last_=performance.now();requestAnimationFrame(frame) };
   resize(); addEventListener('resize',resize); pose(0); visible(); step(82);
   await settled(); try{ R.setRenderTarget(mir); const mirror=R.compileAsync(scene,cam); R.setRenderTarget(null); await Promise.race([Promise.all([mirror,R.compileAsync(scene,cam)]),new Promise(r=>setTimeout(r,8000))]) }catch(e){ R.setRenderTarget(null) } step(90);

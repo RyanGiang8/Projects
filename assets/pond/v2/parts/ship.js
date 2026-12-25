@@ -25,7 +25,7 @@ const grain=(g,w,h,n,c,r)=>{ for(let i=0;i<n;i++){ g.strokeStyle=c; g.globalAlph
    Under the name it says three things in turn: a short welcome, who he is, and then the way onward. */
 // the words come from the page itself (#nameCloud and the link), so there is one place to change them
 const words=(q,d)=>document.querySelector(q)?.textContent.replace(/\s+/g,' ').trim()||d;
-const NAME=words('#nameCloud h1','Ryan Giang'), SAY=[words('#nameCloud .hello','Welcome to my portfolio!'),words('#nameCloud .sub',''),words('.more','Scroll to learn more')], WHEN=[.1,2.7,7.6];   // seconds after it opens that each one is brushed on
+const NAME=words('#nameCloud h1','Ryan Giang'), SAY=[words('#nameCloud .hello','Welcome to my portfolio!'),words('#nameCloud .sub',''),words('.more','Scroll to learn more')], WHEN=[.1,2.3,4.8];   // seconds after it opens that each one is brushed on
 const BD={folds:[-5.36,-3.06,-1.02,1.02,3.06,5.36],W:10.72,H:3.72};
 const RIM=-1.66;   // the lip of the hold, in the ship's own height: nothing of the board is drawn above it
 const uTop={value:0}, calmly=matchMedia('(prefers-reduced-motion: reduce)');
@@ -144,7 +144,7 @@ export async function createShip({q,small,cam:lens,calm,home}){ let cam=lens;   
   /* far off, it is drawn as if a little nearer than it is, so drifting clouds pass behind it and it is never lost to view */
   let near=1; const air={value:new THREE.Vector2(60,640)};   // and the haze is kept thin enough to pick it out against the snow
   G.traverse(m=>{ if(!m.isMesh)return; if(m.material.uniforms?.uHazeRange)m.material.uniforms.uHazeRange=air; const f=m.onBeforeRender; m.onBeforeRender=function(r,...a){f.call(this,r,...a);r.getContext().depthRange(0,near)}; m.onAfterRender=r=>r.getContext().depthRange(0,1) });
-  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null,gone=false,wasP=null; const OUT=1.5, FROM=1.22, FLIGHT=3.4;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
+  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null,gone=false,wasP=null,ease=0; const OUT=1.5, FROM=1.22, FLIGHT=3.4;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
   /* its places are measured from where you stand when the page opens, never from where you are now */
   const base=new THREE.PerspectiveCamera(); base.rotation.order='YXZ'; const onScreen=(o,x,y,d)=>{const T=Math.tan(lens.fov*PI/360);return o.set(x*T*lens.aspect*d,y*T*d,-d).applyQuaternion(base.quaternion).add(base.position)};
   /* at home it keeps clear of the menu: on a low window it is drawn a little smaller, standing on the same spot over the bridge */
@@ -163,8 +163,9 @@ export async function createShip({q,small,cam:lens,calm,home}){ let cam=lens;   
     // at home, over the bridge; the spot walks in with you so it is never left behind
     { const y=small?9.5:tall?9.05:6.95; clear(y,-6,small?.73:tall?.80:.68); A.set(small?1.85:tall?0:.15,y+drop,-6) }
     // the way out: a slow curve to the left, then away over the right-hand peaks. That is the gap between the trees
-    const sx=-(tall?.10:.15)*Math.sin(PI*smooth(0,.62,u))+(tall?.24:.29)*smooth(.2,1,u), sy=lerp(tall?.46:.34,tall?.62:.66,smooth(0,.7,u)); onScreen(B,sx,sy,d); G.position.lerpVectors(A,B,smooth(0,.42,u)); if(come<0&&w>0&&!calm){ /* it dips away over the water before it climbs */ G.position.y-=(tall?1.5:1.7)*smooth(.1,.9,w)*(1-smooth(.18,.62,u));
-      /* and as you walk in under it, it never rises into the menu */ const z=lens.position.z-G.position.z, bar=document.querySelector('body>nav')?.offsetHeight||50, e=lens.rotation.x+Math.atan((1-2*(bar+34)/innerHeight)*Math.tan(lens.fov*PI/360)), top=lens.position.y+Math.tan(e)*z-HI*G.scale.y, over=G.position.y-top; if(z>3&&z<120&&over>-1)G.position.y-=over>1?over:(over+1)**2/4 }
+    const sx=-(tall?.10:.15)*Math.sin(PI*smooth(0,.62,u))+(tall?.24:.29)*smooth(.2,1,u), sy=lerp(tall?.46:.34,tall?.62:.66,smooth(0,.7,u)); onScreen(B,sx,sy,d); G.position.lerpVectors(A,B,smooth(0,.42,u)); /* the dip and the menu's edge belong to leaving: they come in gently, never the moment it arrives */ if(come>=0)ease=0; else if(w<=0)ease=1; else if(tgt>0)ease=Math.min(1,ease+dt/.9);
+      if(come<0&&w>0&&!calm){ /* it dips away over the water before it climbs */ const es=smooth(0,1,ease); G.position.y-=es*(tall?1.5:1.7)*smooth(.1,.9,w)*(1-smooth(.18,.62,u));
+      /* and as you walk in under it, it never rises into the menu */ const z=lens.position.z-G.position.z, bar=document.querySelector('body>nav')?.offsetHeight||50, e=lens.rotation.x+Math.atan((1-2*(bar+34)/innerHeight)*Math.tan(lens.fov*PI/360)), top=lens.position.y+Math.tan(e)*z-HI*G.scale.y, over=G.position.y-top; if(z>3&&z<120&&over>-1)G.position.y-=es*smooth(0,.3,w)*(over>1?over:(over+1)**2/4) }
     // on the way in it leans and turns into its own curve, and rights itself as it arrives
     if(dt){ const X=(G.position.x-base.position.x)/Math.max(1,base.position.z-G.position.z), vx=come>=0&&wasX!==null?(X-wasX)/dt:0; wasX=X; bank+=(clamp(vx*(tall?.7:.5),-.12,.12)-bank)*(1-Math.exp(-dt*3.2)) }
     { const e=G.position.distanceTo(lens.position); near=e>27?(1-lens.near/27)/(1-lens.near/e):1 }
@@ -172,5 +173,5 @@ export async function createShip({q,small,cam:lens,calm,home}){ let cam=lens;   
     const m=n*Math.min(3,d/d0)*.8+n*.2; G.position.x+=(Math.sin(t*.37)*.30+Math.sin(t*.21+2)*.17)*m; G.position.y+=(Math.sin(t*.80)*.16+Math.sin(t*.47+1)*.11)*m; G.position.z+=Math.sin(t*.29)*.3*n;
     const roll=(Math.sin(t*.63+.6)*.026+Math.sin(t*.34)*.014)*n-yv*.05-bank; sv+=(-sg*7-1.5*sv-roll*4.2+Math.sin(t*1.3)*.05*n)*dt; sg+=sv*dt;
     G.rotation.set((Math.sin(t*.55)*.02)*n+Math.abs(vel)*.22,yaw+(Math.sin(t*.31)*.085+Math.sin(t*.19+1)*.05)*n+mx*.05*(1-far)+bank*1.5-.42*far*(1-smooth(1.1,1.4,u)*.4),roll,'YXZ');
-    G.scale.setScalar((small?.73:tall?.80:.68)*lerp(fit,1,smooth(0,.42,u))*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))); M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
+    G.scale.setScalar((small?.73:tall?.80:.68)*lerp(fit,1,smooth(0,.42,u))*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))*Math.max(.001,1-smooth(1.24,1.47,u))); M.o.visible=u<1.465; M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
   return {o:G,tick,moor:on=>{ cam=on?lens.clone():lens },box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }

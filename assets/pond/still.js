@@ -1,0 +1,16 @@
+/* The picture version of the homepage, for computers that cannot draw the pond themselves and for very slow connections: the same scene and the airship with its board, recorded ahead of time
+   from the real page for each part of the day (assets/pond/still/). A computer without a graphics chip but with a good connection gets it as a film. It slides away as you scroll and leaves the sea of clouds behind the words.
+   Who gets it is decided at the top of each page (window.__lite) and, once the 3D page runs, by v2/world.js. On the photography page the plain list of photographs takes the hall's place. */
+(()=>{ const root=document.documentElement, small=innerWidth<700, slow=window.__lite&&window.__lite.on==='slow'; let h=.51; try{ const v=parseFloat(localStorage.getItem('pond-hour')); if(!isNaN(v))h=v }catch(e){}
+  if(/^\/photography/.test(location.pathname)){ root.classList.add('as-list'); root.classList.remove('dark'); window.__ride&&window.__ride.leave(true); return }
+  const name=h<.15?'day':h<.38?'gold':h<.66?'dusk':'night', D='/assets/pond/still/'; if(h>=.57){ root.classList.add('dark'); root.style.setProperty('--n',1) }
+  const css=document.createElement('style'); css.textContent='.still{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;object-fit:cover;object-position:50% 40%;pointer-events:none;opacity:0;transition:opacity .5s}.still.on{opacity:1}#front{position:fixed;inset:0;z-index:-1;will-change:transform,opacity}body{background:none}.drawn #nameCloud{clip-path:inset(50%)}.drawn .more:not(:focus-visible){clip-path:inset(50%)}.no-gl .on-cloud{background:var(--paper)}'; document.head.append(css);
+  const front=document.createElement('div'); front.id='front';
+  const pic=(k,to)=>{ const i=new Image(); i.alt=''; i.className='still'; i.decoding='async'; i.fetchPriority=k==='pond'?'high':'low'; i.src=D+k+'-'+name+(small?'-s':'')+'.webp'; to(i); return i.decode().then(()=>{ i.classList.add('on') }) };
+  const start=()=>{ document.body.prepend(front);
+    let busy=0; const move=()=>{ busy=0; const k=Math.min(1,scrollY/innerHeight); front.style.transform=`translate3d(0,${-k*62}%,0)`; front.style.opacity=1-Math.max(0,(k-.35)/.6); front.style.visibility=k>=.95?'hidden':'' }; addEventListener('scroll',()=>{ busy=busy||requestAnimationFrame(move) },{passive:true}); move();
+    const ready=()=>{ window.pondLoad&&window.pondLoad(100); root.classList.add('ready') };
+    pic('pond',i=>front.append(i)).then(()=>{ root.classList.add('drawn'); ready(); pic('sky',i=>document.body.prepend(i)).catch(()=>{});
+      if(slow||small||matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.connection&&navigator.connection.saveData)return;
+      const v=document.createElement('video'); v.muted=v.loop=v.playsInline=true; v.preload='auto'; v.className='still'; v.setAttribute('aria-hidden','true'); v.src=D+'pond-'+name+'.mp4'; v.oncanplay=()=>{ v.oncanplay=null; v.play().then(()=>v.classList.add('on')).catch(()=>{}) }; front.append(v); new IntersectionObserver(e=>{ e[0].isIntersecting?v.play().catch(()=>{}):v.pause() }).observe(document.getElementById('top')) }).catch(ready); setTimeout(ready,1500) };
+  document.body?start():addEventListener('DOMContentLoaded',start) })();
