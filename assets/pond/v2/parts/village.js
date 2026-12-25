@@ -61,7 +61,7 @@ function material(){ return new THREE.ShaderMaterial({ side:THREE.FrontSide,
         c+=vec3(.26,.34,.28)*smoothstep(.20,.03,k)*(1.-s)*smoothstep(.1,-.6,n.y)*smoothstep(2.4,.4,vO.y)*.5;
         float wl=smoothstep(.34,.10,vO.y+b*.25); c=mix(c,c*vec3(.45,.66,.62)+vec3(.01,.05,.03),wl*.8); }
       if(m==${MI.panel}){ float q=fract((vO.x*.9+vO.y*1.6)*.55+.2); c=mix(cMid,cHi*1.5,(smoothstep(.0,.02,q-.30)*smoothstep(.0,.02,.46-q)+.6*smoothstep(.0,.02,q-.52)*smoothstep(.0,.02,.57-q))*.55); }   // black glass
-      vec3 day=c; c=relight(c,vW,n); if(m==${MI.verm})c+=day*vec3(.17,.02,.0)*uNight*uNight; if(m==${MI.yellow})c+=day*vec3(.36,.15,.0)*uNight*uNight;
+      vec3 day=c; c=relight(shady(c,mix(.32,1.,s)),vW,n); if(m==${MI.verm})c+=day*vec3(.17,.02,.0)*uNight*uNight; if(m==${MI.yellow})c+=day*vec3(.36,.15,.0)*uNight*uNight;
       if(uNight>.3){                                                              // lamps behind the paper, lit one window after another through dusk
         float at=.40+.24*vG.z, on=smoothstep(at,at+.07,uNight), fl=1.+.035*sin(uTime*2.3+vG.z*50.)*sin(uTime*3.7+vG.z*20.);
         if(m==${MI.paper}){ float t=vG.y; vec3 e=mix(vec3(1.02,.40,.085),vec3(1.32,.80,.30),smoothstep(-.05,.45,t+b*.22)*(1.-.55*smoothstep(.45,1.1,t))); e=mix(e,vec3(1.55,1.22,.72),smoothstep(.55,1.,1.-abs(t-.40)*2.1+b*.3)*.55); c=mix(c,e*(.80+.20*ao)*(1.+fine*.08)*fl,on); }

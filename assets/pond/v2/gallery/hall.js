@@ -4,15 +4,16 @@ import { THREE, U, PAL, painted, rng, clamp, lerp, smooth, canvasTex } from '../
 import * as trees from '../parts/trees.js'; import { due } from '../parts/ahead.js';
 import { PIECES, BAY, MOD, WX, SX, HALF, SB, CROWN, inArch, outline } from './form.js';
 import { LIGHT } from './baked.js';
-import { createOutside as outside, outsideMat } from './outside.js'; import { hourNow, tone, setHour } from '../parts/hours.js';
+import { createOutside as outside, outsideMat } from './outside.js'; import { hourNow, tone, setHour } from '../parts/hours.js'; import { sunRays, rayHour } from '../parts/sunlight.js';
 export { BAY, MOD, HALF, SX }; export const DOOR=-BAY*1.5, EYE=1.62, PLAT={z:5.4,x:21}, FRONT=BAY/2;
 const PI=Math.PI, INK='#1d4b57', SERIF="'Shippori Mincho',serif";
 
 /* ---------- light on white ---------- */
 /* the hour, as it was chosen on the homepage. By day the hall is lit by the sky alone; toward evening the daylight sinks and the paper lanterns come on. Each row: noon, golden hour, sunset, blue hour, night */
-export const T=hourNow(), EVE=smooth(.20,.46,T); const lit=(...k)=>({value:tone(T,k)});
+export const T=hourNow(), EVE=smooth(.20,.46,T), DEEP=1-smooth(.04,.30,T);   // DEEP: by day the shade is deeper, so the shapes stand out
+ const lit=(...k)=>({value:tone(T,k)});
 export const I={ sunD:{value:new THREE.Vector3(-.37,.90,.20).lerp(new THREE.Vector3(-.74,.62,.24),smooth(.15,.45,T)*(1-smooth(.6,.75,T))).normalize()}, sunK:{value:1}, end:{value:-50}, eve:{value:EVE}, dark:{value:smooth(.1,.5,T)},
-  dayC:lit([1,1,1],[1.02,.90,.74],[.38,.25,.27],[.12,.12,.22],[.045,.062,.13]), sunC:lit([1,1,1],[1.05,.82,.54],[1.05,.42,.19],[.035,.045,.10],[.022,.046,.11]), topC:lit([1,1,1],[1,.93,.80],[1,.60,.48],[.24,.26,.56],[.045,.09,.24]),
+  dayC:lit([.87,.88,.90],[1.02,.90,.74],[.38,.25,.27],[.12,.12,.22],[.045,.062,.13]), sunC:lit([.80,.80,.80],[1.05,.82,.54],[1.05,.42,.19],[.035,.045,.10],[.022,.046,.11]), topC:lit([.90,.90,.92],[1,.93,.80],[1,.60,.48],[.24,.26,.56],[.045,.09,.24]),
   airC:lit([.80,.83,.86],[.86,.77,.66],[.36,.21,.20],[.11,.08,.12],[.055,.045,.075]), lampC:{value:new THREE.Vector3(2.05,1.02,.40)}, photoC:lit([1,1,1],[1,.99,.97],[1,.965,.92],[.98,.93,.86],[.96,.90,.82]) };
 const LX=3.7, LY=4.5, UPRIGHT=innerWidth<700||innerWidth<innerHeight, PZ=UPRIGHT?8.9:FRONT+1.75, PY=3.05, SY=3.30, STEP=3.6;   // where the lanterns hang: a pair every two bays of the great hall, a row along the platform, a row down each side hall
 const WHITE=`uniform vec3 sunD,dayC,sunC,topC,airC,lampC; uniform float sunK,end,eve,dark;
@@ -26,7 +27,7 @@ const WHITE=`uniform vec3 sunD,dayC,sunC,topC,airC,lampC; uniform float sunK,end
     else s=row(vec2(p.z-${PZ.toFixed(2)},p.y-${PY.toFixed(2)}),vec2(n.z,n.y),0.,p.x-3.5,${(2*PI/7).toFixed(4)})*1.1;
     return max(s,0.)*eve; }
   // all the light there is at a place: what the sky gives (worked out beforehand), the sun, the lanterns. ao: how open the place is
-  vec3 light(float e,float t,float s,vec3 p,vec3 n){ return max(e*t,.24)*dayC+s*sunK*2.6*sunC+lampC*lanterns(p,n)*(.35+.65*smoothstep(.05,.9,e)); }
+  vec3 light(float e,float t,float s,vec3 p,vec3 n){ return max(e*t*mix(1.,clamp(.44+e*.52,0.,1.),${DEEP.toFixed(3)}),${(.24-.08*DEEP).toFixed(3)})*dayC+s*sunK*2.6*sunC+lampC*lanterns(p,n)*(.35+.65*smoothstep(.05,.9,e)); }
   // faces turned to the roof and away from you catch more; the ones turned toward you stay a breath darker, so every rib has an edge
   float turn(vec3 n){ return mix(.70,1.16,.5+.5*dot(n,vec3(-.30,.74,-.60))); }
   // the sun: through the skylight of the great hall (cut by the fins that cross it), through the arched windows on its left, and through the slot over each side hall
@@ -88,7 +89,7 @@ const constE=(g,f)=>{ const n=g.attributes.normal,E=new Float32Array(n.count); f
 /* the shafts the sun makes on its way down from the skylight: thin sheets of lit air, one between each pair of fins */
 function shafts(L){ const D=I.sunD.value, n=Math.floor(L/.875)-2, top=CROWN-.12, k=top/D.y, g=new THREE.PlaneGeometry(1,1,1,1), m=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:u({}),
   vertexShader:`uniform vec3 sunD; varying vec2 vU; varying float vD,vH; void main(){ vU=uv; float y=uv.y*${top.toFixed(2)}, t=(${top.toFixed(2)}-y)/sunD.y; vec3 p=vec3((uv.x-.5)*(1.36+t*.05),y,0.)-vec3(sunD.x,0.,sunD.z)*t+vec3(0.,0.,instanceMatrix[3].z); vec4 v=viewMatrix*vec4(p,1.); vD=-v.z; vH=hash_(p.z); gl_Position=projectionMatrix*v; }`.replace('void main','float hash_(float z){ return .72+.28*sin(z*2.3)*sin(z*.71+1.); } void main'),
-  fragmentShader:`uniform vec3 sunC; varying vec2 vU; varying float vD,vH; void main(){ float e=smoothstep(0.,.22,vU.x)*smoothstep(1.,.78,vU.x), a=e*mix(.35,1.,pow(vU.y,1.3))*smoothstep(0.,.05,vU.y)*smoothstep(1.2,4.5,vD)*exp(-vD*.035)*.050*vH; gl_FragColor=vec4(vec3(1.,.93,.78)*min(sunC*1.25,vec3(1.))*a,1.); }`}),n), M=new THREE.Matrix4(); for(let i=0;i<n;i++)m.setMatrixAt(i,M.makeTranslation(0,0,-(i+1)*.875)); m.frustumCulled=false; m.renderOrder=30; return m }
+  fragmentShader:`uniform vec3 sunC; varying vec2 vU; varying float vD,vH; void main(){ float e=smoothstep(0.,.22,vU.x)*smoothstep(1.,.78,vU.x), a=e*mix(.35,1.,pow(vU.y,1.3))*smoothstep(0.,.05,vU.y)*smoothstep(1.2,4.5,vD)*exp(-vD*.035)*${(.050+.020*DEEP).toFixed(3)}*vH; gl_FragColor=vec4(vec3(1.,.93,.78)*min(sunC*1.25,vec3(1.))*a,1.); }`}),n), M=new THREE.Matrix4(); for(let i=0;i<n;i++)m.setMatrixAt(i,M.makeTranslation(0,0,-(i+1)*.875)); m.frustumCulled=false; m.renderOrder=30; return m }
 /* what is painted and stands indoors takes the light of the lanterns, not of the sky outside */
 const IN_={uTSh:{value:new THREE.Color().setRGB(1,1,1)},uTMid:{value:new THREE.Color().setRGB(1,1,1)},uTHi:{value:new THREE.Color().setRGB(1,1,1)},uTLift:{value:new THREE.Color(0,0,0)},uKey:{value:new THREE.Vector4(.3,.8,.5,0)}}; { const k=EVE, n=smooth(.55,.95,T), s=(o,a,b)=>o.value.setRGB(...a.map((v,i)=>lerp(1,lerp(v,b[i],n),k))); s(IN_.uTSh,[.52,.38,.40],[.24,.19,.24]); s(IN_.uTMid,[.86,.64,.48],[.56,.40,.30]); s(IN_.uTHi,[.82,.64,.46],[.46,.37,.27]); IN_.uKey.value.w=.25*k }
 const inside_=new Map(), indoors=o=>{ if(!EVE)return o; o.traverse(m=>{ if(!m.isMesh||!m.material.uniforms?.uTMid)return; let k=inside_.get(m.material); if(!k){ const a=m.material; k=new THREE.ShaderMaterial({side:a.side,transparent:a.transparent,depthWrite:a.depthWrite,vertexColors:a.vertexColors,alphaToCoverage:a.alphaToCoverage,uniforms:{...a.uniforms,...IN_},vertexShader:a.vertexShader,fragmentShader:a.fragmentShader,defines:a.defines}); inside_.set(a,k) } m.material=k }); return o };
@@ -185,7 +186,8 @@ export async function createHall({cats,q,small,nap}){ const F=document.getElemen
   // three bonsai down the middle. swerve: how the path bends round them
   const pots=list(rows).map(j=>-(j*MOD+BAY*3)); pots.forEach((z,j)=>{ const b=planter(j%2?'cherry':j,q,mat); b.position.z=z; b.rotation.y=j*2.1+.4; G.add(b) }); const swerve=(x,z)=>{ pots.forEach((p,j)=>{ const d=(z-p)/(z<p&&j===pots.length-1?1.15:2.3), k=Math.exp(-d*d); x+=(j%2?-1:1)*1.75*k*Math.max(0,1-Math.abs(x)/2) }); return x };
   { const top=x=>{ let y=5; while(y<CROWN&&outline(y)>x)y+=.05; return y }, A=[], hi=top(LX); for(let z=0;z>-L+3;z-=7)for(const s of[-1,1])A.push([s*LX,LY,z,.25,hi]); for(const x of POLES)A.push([x,PY,PZ,.21,PY+.24]); hangLanterns(A,G); for(const w of wings){ const a=[]; for(let d=1.8;d<w.L-1;d+=STEP)a.push([w.side*(SX+d),SY,w.z,.15,4.55]); w.lamps=new THREE.Group(); hangLanterns(a,w.lamps); G.add(w.lamps) } }
-  const beams=shafts(L); G.add(beams); G.add(floor); return {beams,swerve,o:G,W:SX-.35,L,wings,hits,pics,floor,fm,mat} }
+  const beams=shafts(L); G.add(beams); if(rayHour(T)>.01){ /* and one clear beam, from the skylight across the hall */ const D=I.sunD.value, top=CROWN-.2, S_=[[8,1,.9]].filter(b=>b[0]<L-4).map(([z,w,k])=>[-D.x/D.y*top,-z-D.z/D.y*top,w,k]);
+    G.add(sunRays(S_,{sun:D,near:[2.5,6],pale:.6,top})) } G.add(floor); return {beams,swerve,o:G,W:SX-.35,L,wings,hits,pics,floor,fm,mat} }
 
 /* ---------- the world outside: see outside.js ---------- */
 export const createOutside=o=>outside({...o,at:{MOD,DOOR,WX,SX,PLAT}});

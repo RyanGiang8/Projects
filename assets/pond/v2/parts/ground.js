@@ -128,7 +128,7 @@ export function terrain(q=1){
           vec3 st=mix(vec3(.62,.70,.66),vec3(.92,.86,.72),pb.z); st=mix(st,vec3(.34,.56,.58),smoothstep(.0,.8,dep)*.72); 
           vec3 bed=mix(sand,sand*vec3(.86,.93,.93),r2*.6); bed=mix(bed,st,r1*.75*(1.-dep*.55)); bed*=mix(vec3(.62,.80,.86),vec3(1.),sun);
           c=mix(c,bed,smoothstep(.035,-.035,y)); }
-        gl_FragColor=vec4(aerial(softlight(c,n,lamps(vW,n)),dist),1.);
+        gl_FragColor=vec4(aerial(softlight(shady(c,min(sun,dapple(vW))),n,lamps(vW,n)),dist),1.);
         #include <colorspace_fragment>
       }`});
   const mesh=new THREE.Mesh(g,m);mesh.name='terrain';mesh.frustumCulled=false;return mesh }
@@ -188,7 +188,7 @@ let GM; const grassMat=()=>GM||(GM=new THREE.ShaderMaterial({side:THREE.DoubleSi
       #endif
       vec3 tip=mix(c*1.05,mix(vec3(.36,.66,.42),vec3(.90,.95,.46),sun),.10+.62*k*k), root=c*mix(vec3(.80,.92,.93),vec3(1.),smoothstep(6.,26.,dist));
       vC=mix(root,tip,smoothstep(.05,.95,t)); vC*=1.+wd.z*t*.10*sun; if(aGround.z>.5)vC*=mix(vec3(.66,.84,.88),vec3(1.),t);
-      vC=aerial(softlight(vC,n,lamps(p,n)),dist); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+      vC=aerial(softlight(shady(vC,min(sun,dapple(r))),n,lamps(p,n)),dist); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
   fragmentShader:`varying vec3 vC; void main(){gl_FragColor=vec4(vC,1.);
     #include <colorspace_fragment>
   }`}));

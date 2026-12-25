@@ -136,35 +136,41 @@ function wanderer(q){ const G=new THREE.Group(),g=new Geo(881),r=g.r; g.sc=true;
   let ink=1; const mirror=v=>{ if(v){ink=bd.uInk.value;bd.uInk.value=1}else bd.uInk.value=ink };
   return {o:G,pose,box,sharp,mirror} }
 
-/* where it is, and how it gets there. u is the distance along the way out: 0 at home, 1 when you reach the clouds, a little more to the end of the page.
-   It only ever moves the way it is facing: to come back it first has to turn round. */
-export async function createShip({q,small,cam:lens,calm}){ let cam=lens;   // the eye it keeps its place by. While you turn to the station that is where you stood, so it stays by the pond and does not come along
+/* where it is, and how it gets there. u is the distance along the way out: 0 at home, OUT far off over the mountains.
+   Scrolling only tells it to go (or, at the top of the page, to come back): the way it takes hangs in the landscape and the pace is its own. It only ever moves the way it is facing, so it turns round first. */
+export async function createShip({q,small,cam:lens,calm,home}){ let cam=lens;   // the eye it keeps its place by. While you turn to the station that is where you stood, so it stays by the pond and does not come along
   await Promise.all([document.fonts.load(`600 80px ${SERIF}`,NAME),document.fonts.load(`600 40px ${SANS}`,SAY.join(''))]);
   const M=wanderer(q), G=new THREE.Group(), A=v(), B=v(), PI=Math.PI; G.add(M.o); G.name='ship';
   /* far off, it is drawn as if a little nearer than it is, so drifting clouds pass behind it and it is never lost to view */
   let near=1; const air={value:new THREE.Vector2(60,640)};   // and the haze is kept thin enough to pick it out against the snow
   G.traverse(m=>{ if(!m.isMesh)return; if(m.material.uniforms?.uHazeRange)m.material.uniforms.uHazeRange=air; const f=m.onBeforeRender; m.onBeforeRender=function(r,...a){f.call(this,r,...a);r.getContext().depthRange(0,near)}; m.onAfterRender=r=>r.getContext().depthRange(0,1) });
-  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null; const FROM=1.22, FLIGHT=3.4;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
-  const onScreen=(o,x,y,d)=>{const T=Math.tan(cam.fov*PI/360);return o.set(x*T*cam.aspect*d,y*T*d,-d).applyQuaternion(cam.quaternion).add(cam.position)};
-  const tick=(t,dt,p,k,mx,hot)=>{ const tall=cam.aspect<.8, a=clamp((p-.04)/.84), tgt=a+.42*k;
+  let u=null,vel=0,yaw=0,yv=0,w=0,dir=-1,go=0,sg=0,sv=0,rest=.8,come=-1,bank=0,wasX=null,gone=false,wasP=null; const OUT=1.5, FROM=1.22, FLIGHT=3.4;   // the first arrival: how far out it is when the curtain goes up, and how long it takes to reach you
+  /* its places are measured from where you stand when the page opens, never from where you are now */
+  const base=new THREE.PerspectiveCamera(); base.rotation.order='YXZ'; const onScreen=(o,x,y,d)=>{const T=Math.tan(lens.fov*PI/360);return o.set(x*T*lens.aspect*d,y*T*d,-d).applyQuaternion(base.quaternion).add(base.position)};
+  /* at home it keeps clear of the menu: on a low window it is drawn a little smaller, standing on the same spot over the bridge */
+  const HI=5.65, LO=-5.9; let fit=1,drop=0,fitKey=''; const clear=(y,z,s)=>{ const key=[innerWidth,innerHeight,lens.fov].join(); if(key===fitKey)return; fitKey=key; const bar=document.querySelector('body>nav')?.offsetHeight||50, top=parseFloat(getComputedStyle(document.querySelector('body>nav')||document.body).top)||18, c=home(), a=c.pitch+Math.atan((1-2*(top+bar+14)/innerHeight)*Math.tan(lens.fov*PI/360));
+    const foot=y+LO*s, k=Math.min(s,Math.max(s*.6,(c.y+Math.tan(a)*(c.z-z)-.34-foot)/(HI-LO))); fit=k/s; drop=foot-LO*k-y };
+  const tick=(t,dt,p,k,mx,hot)=>{ const tall=lens.aspect<.8, h=home(); base.position.set(h.x,h.y,h.z); base.rotation.set(h.pitch,h.yaw,0);
+    { const dp=wasP===null?0:p-wasP; wasP=p; if(!gone&&(p>.006&&dp>0||p>.12))gone=true; else if(gone&&(p<.003||p<.12&&dp<-.0004))gone=false } const tgt=gone?OUT:0;
     if(u===null||calm){ u=tgt;vel=0;yv=0;w=calm&&tgt<=0?0:1;dir=tgt>0?1:-1;yaw=dir>0?PI:0; if(!calm&&tgt<=0){come=0;u=FROM;yaw=0} }
     else if(come>=0&&tgt<=0){ if(dt){ come+=dt; const k=clamp(come/FLIGHT), was=u; u=FROM*Math.pow(1-Math.pow(k,1.35),2.4); vel=(u-was)/dt; if(k>.76)w=clamp(w-dt/1.35); if(k>=1){come=-1;u=0;vel=0;rest=0} } }   // in from the mountains: gently off while the curtain lifts, slowing as it nears, and the board starts down as it settles
     else { come=-1; const e=tgt-u; if(tgt<=0&&u<.03)dir=-1; else if(Math.abs(e)>.03||(tgt<=0&&e<0))dir=e>0?1:-1;
-      const away=tgt>0||u>.035||Math.abs(yaw)>.4; if(!away&&rest>0)rest-=dt; else w=clamp(w+dt/(away?1.45:-1.9));
-      const to=dir>0&&(u>.03||w>.72)?PI:0; yv+=((to-yaw)*7.5-5.2*yv)*dt; yaw+=yv*dt;
-      const face=smooth(.25,.95,Math.cos(yaw-(dir>0?PI:0)))*(dir>0&&u<.03?smooth(.7,1,w):1), want=clamp(e*1.5,-.21,.46)*face; vel+=(want-vel)*(1-Math.exp(-dt*(vel*want<0||face<.5?5:2.4))); u=Math.max(0,u+vel*dt) }
+      const away=tgt>0||u>.035||Math.abs(yaw)>.4; if(!away&&rest>0)rest-=dt; else w=clamp(w+dt/(away?1.15:-1.9));
+      const to=dir>0?PI:0; yv+=((to-yaw)*7-5*yv)*dt; yaw+=yv*dt;
+      const face=smooth(.25,.95,Math.cos(yaw-(dir>0?PI:0)))*(dir>0&&u<.03?smooth(.4,.9,w):1), want=clamp(e*1.1,-.34,.42)*face; vel+=(want-vel)*(1-Math.exp(-dt*(vel*want<0||face<.5?5:2.4))); u=Math.max(0,u+vel*dt) }
     go+=(clamp(Math.abs(vel)*3.2+Math.abs(yv)*.35)-go)*(1-Math.exp(-dt*3));
     const n=calm?0:1, far=smooth(0,.6,u), d0=small?22.5:22, d=d0*Math.pow(8,Math.min(u,1)+Math.max(0,u-1)*.75);
     // at home, over the bridge; the spot walks in with you so it is never left behind
-    A.set(small?1.85:tall?0:.15,small?9.5:tall?9.05:6.95,-6).lerp(onScreen(B,(tall?.16:.72)*smooth(.55,1,p),lerp(tall?.46:.34,.50,smooth(.55,1,p)),d0),smooth(.08,.4,p));
-    // the way out: a slow curve to the left, then away over the right-hand peaks. From the pond that is the gap between the trees; higher up, the clear corner beside the words
-    const open=smooth(.35,.95,p), sx=lerp(-(tall?.10:.15)*Math.sin(PI*smooth(0,.62,u)),(tall?.16:.72)*(1-smooth(.2,1,u)),open)+lerp(tall?.24:.29,tall?.64:.765,open)*smooth(.2,1,u); let sy=lerp(tall?.46:.34,lerp(tall?.62:.66,tall?.53:.52,open),smooth(0,.7,u)); /* once it is out over the valley it keeps its height: we climb, and it sinks past eye level and stays below us */ const sink=sy-Math.max(0,cam.position.y-46)*1.25/(Math.tan(cam.fov*PI/360)*Math.max(d,150)), low=-.25; sy=sink>low?sink:low-.33*(1-Math.exp((sink-low)/.33)); onScreen(B,sx,sy,d); G.position.lerpVectors(A,B,smooth(0,.42,u));
+    { const y=small?9.5:tall?9.05:6.95; clear(y,-6,small?.73:tall?.80:.68); A.set(small?1.85:tall?0:.15,y+drop,-6) }
+    // the way out: a slow curve to the left, then away over the right-hand peaks. That is the gap between the trees
+    const sx=-(tall?.10:.15)*Math.sin(PI*smooth(0,.62,u))+(tall?.24:.29)*smooth(.2,1,u), sy=lerp(tall?.46:.34,tall?.62:.66,smooth(0,.7,u)); onScreen(B,sx,sy,d); G.position.lerpVectors(A,B,smooth(0,.42,u)); if(come<0&&w>0&&!calm){ /* it dips away over the water before it climbs */ G.position.y-=(tall?1.5:1.7)*smooth(.1,.9,w)*(1-smooth(.18,.62,u));
+      /* and as you walk in under it, it never rises into the menu */ const z=lens.position.z-G.position.z, bar=document.querySelector('body>nav')?.offsetHeight||50, e=lens.rotation.x+Math.atan((1-2*(bar+34)/innerHeight)*Math.tan(lens.fov*PI/360)), top=lens.position.y+Math.tan(e)*z-HI*G.scale.y, over=G.position.y-top; if(z>3&&z<120&&over>-1)G.position.y-=over>1?over:(over+1)**2/4 }
     // on the way in it leans and turns into its own curve, and rights itself as it arrives
-    if(dt){ const X=(G.position.x-cam.position.x)/Math.max(1,cam.position.z-G.position.z), vx=come>=0&&wasX!==null?(X-wasX)/dt:0; wasX=X; bank+=(clamp(vx*(tall?.7:.5),-.12,.12)-bank)*(1-Math.exp(-dt*3.2)) }
-    near=d>27?(1-cam.near/27)/(1-cam.near/d):1;
+    if(dt){ const X=(G.position.x-base.position.x)/Math.max(1,base.position.z-G.position.z), vx=come>=0&&wasX!==null?(X-wasX)/dt:0; wasX=X; bank+=(clamp(vx*(tall?.7:.5),-.12,.12)-bank)*(1-Math.exp(-dt*3.2)) }
+    { const e=G.position.distanceTo(lens.position); near=e>27?(1-lens.near/27)/(1-lens.near/e):1 }
     // afloat: slow, uneven drift that never quite repeats
     const m=n*Math.min(3,d/d0)*.8+n*.2; G.position.x+=(Math.sin(t*.37)*.30+Math.sin(t*.21+2)*.17)*m; G.position.y+=(Math.sin(t*.80)*.16+Math.sin(t*.47+1)*.11)*m; G.position.z+=Math.sin(t*.29)*.3*n;
     const roll=(Math.sin(t*.63+.6)*.026+Math.sin(t*.34)*.014)*n-yv*.05-bank; sv+=(-sg*7-1.5*sv-roll*4.2+Math.sin(t*1.3)*.05*n)*dt; sg+=sv*dt;
     G.rotation.set((Math.sin(t*.55)*.02)*n+Math.abs(vel)*.22,yaw+(Math.sin(t*.31)*.085+Math.sin(t*.19+1)*.05)*n+mx*.05*(1-far)+bank*1.5-.42*far*(1-smooth(1.1,1.4,u)*.4),roll,'YXZ');
-    G.scale.setScalar((small?.73:tall?.80:.68)*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))); M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
+    G.scale.setScalar((small?.73:tall?.80:.68)*lerp(fit,1,smooth(0,.42,u))*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))); M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
   return {o:G,tick,moor:on=>{ cam=on?lens.clone():lens },box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }

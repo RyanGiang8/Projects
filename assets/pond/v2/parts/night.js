@@ -59,7 +59,7 @@ export function night(W){ const {scene,near,sky,wu,spots,small,calm,ripple,cam,s
   // bind each key to the colour it turns
   const bind=[]; const B=(k,target)=>{ const c=target.isColor?target:target.value; bind.push({c,k:KEYS[k].map(v=>v===null?c.clone():col(v))}) };
   for(const k of['a0','a1','a2','a3','a4','b0','b1','b2','b3','b4'])B(k,su[k]); B('ci',su.uCi); B('sun',su.uSunC); B('haze',U.haze); B('mist',NIGHT_U.mist);
-  for(const k of['tSh','tMid','tHi','tLift','cl0','cl1','cl2','cl3'])B(k,U[k]); for(const k of['cShal','cMid','cDeep','cPeb','cPeb2','cLight'])B(k,wu[k]); B('foam',wu.uW); B('koi',wu.uKoiT); B('glint',wu.uPathC);
+  for(const k of['cast','tSh','tMid','tHi','tLift','cl0','cl1','cl2','cl3'])B(k,U[k]); for(const k of['cShal','cMid','cDeep','cPeb','cPeb2','cLight'])B(k,wu[k]); B('foam',wu.uW); B('koi',wu.uKoiT); B('glint',wu.uPathC);
   const over=new THREE.Color(1,1,1), foamDay=['cW','cPale','cAqua','cTeal'].map(k=>[splash[k].value,splash[k].value.clone()]); bind.push({c:over,k:KEYS.over.map(col)});
   const moon=su.uMoonP.value, sun=su.uSunP.value; const slope={x:-.328,y:.31};
 

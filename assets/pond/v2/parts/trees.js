@@ -75,7 +75,7 @@ function leafMat(q,name,o){ return once('mat'+name, () => new THREE.ShaderMateri
       float n=vNz; float l=vT.x+(t.r-.5)*uLeaf+(t.g-.5)*uVein+n*.10; float s=.022+min(lod*.012,.05);
       vec3 c=vT.y>.5?ramp(uF,l,s):ramp(uP,l,s); c*=1.+n*.07; c=mix(c,c*vec3(1.07,1.0,.88),clamp(vT.z,0.,.5)); c=mix(c,c*vec3(.92,1.0,1.08),clamp(-vT.z,0.,.5));
       c=mix(c,uTwig,smoothstep(.35,.65,t.b));
-      gl_FragColor=vec4(aerial(softlight(c,normalize(vNn),vL),vD),clamp(a,0.,1.));
+      gl_FragColor=vec4(aerial(softlight(shady(c,.20+l*.72),normalize(vNn),vL),vD),clamp(a,0.,1.));
       #include <colorspace_fragment>
     }` })) }
 const GREEN = [PAL.leafDeep,PAL.leafShade,PAL.leafMid,PAL.leafLit,PAL.leafHi];
@@ -147,7 +147,7 @@ function barkOf(name,o){ return once('bark'+name,()=>new THREE.ShaderMaterial({ 
       float crack=(1.-smoothstep(.02,.055+.03*big+fwidth(s1)*1.2,abs(s1-.47)))*smoothstep(.35,.55,s2+big)*fade*thick*uCrack; c=mix(c,mix(cSh,c,.28),crack);
       float nick=(1.-smoothstep(.02,.055+fwidth(s2)*1.2,abs(s2-.5)))*smoothstep(.55,.62,s1)*fade*thick*uCrack; c=mix(c,mix(cSh,cMid,.4),nick*.45);
       float m=smoothstep(.52,.60,n.y*.55+big*.8+(s1-.5)*.35+(vnoise(vW.xy*7.+vW.z*5.)-.5)*.34+big*1.1+.27*exp(-max(vY,0.)*1.5)+.12)*uMoss*thick; c=mix(c,mix(cMoss*vec3(.42,.72,.70),mix(cMoss*vec3(.72,.92,.82),cMoss*1.08,smoothstep(.66,.70,l)*sun),smoothstep(.44,.48,l)),m);
-      gl_FragColor=vec4(aerial(relight(c,vW,n),distance(vW,cameraPosition)),1.);
+      gl_FragColor=vec4(aerial(relight(shady(c,.3+.7*sun),vW,n),distance(vW,cameraPosition)),1.);
       #include <colorspace_fragment>
     }` })) }
 const barkMat = () => barkOf('wood',{hi:mixc(PAL.barkLit,'#fff1d0',.45),lit:PAL.barkLit,mid:PAL.bark,shade:PAL.barkShade,moss:.82,crack:.8});

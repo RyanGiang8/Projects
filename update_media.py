@@ -14,15 +14,20 @@ Usage:
 
 To add a photo:    drop the file into Media/<Category>/, then run this script.
 To remove a photo: delete the file from Media/<Category>/, then run this script.
+To caption a photo: add a line for it in Media/captions.json (file name without
+                    ".jpg": one plain sentence saying what is in the picture).
 To add a category: create a new Media/<NewFolder>/ directory with photos in it,
                     then run this script (it's appended to the end of the tabs).
 """
 
+import html as htm
+import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -42,6 +47,10 @@ SMALL_MAX = 860
 HAVE_CWEBP = shutil.which("cwebp") is not None
 THUMB_EXT = ".webp" if HAVE_CWEBP else ".jpg"
 MEDIA_DIR = ROOT / "Media"
+SITEMAP = ROOT / "sitemap.xml"
+SITE = "https://ryangiang.com"
+# what each photo shows, in words: search engines, screen readers and the page itself all read it
+CAPTIONS = MEDIA_DIR / "captions.json"
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 SKIP_DIRS = {"Video", "Projects"}  # not photography categories (raw video, project-card screenshots)
@@ -203,7 +212,7 @@ COVERS = {
 }
 
 
-def render_photo_list(categories):
+def render_photo_list(categories, captions):
     """The photos as plain HTML, one section per category.
 
     This is both the simple list view (and what search engines read) and the
@@ -218,19 +227,73 @@ def render_photo_list(categories):
         out.append(f'<section data-id="{key}" data-cover="{files.index(cover)}">')
         out.append(f"  <h2>{folder}</h2>")
         out.append('  <div class="sheet">')
-        for i, f in enumerate(files):
+        for f in files:
             w, h = sizes[f]
             name = quote(Path(f).stem + THUMB_EXT)
+            say = htm.escape(captions[(folder, f)])
             wide = lambda m: round(w * min(1, m / max(w, h)))
             out.append(
                 f'    <a href="/Media/{quote(folder)}/{quote(f)}"><img src="/assets/gallery/{name}" '
                 f'srcset="/assets/gallery/s/{name} {wide(SMALL_MAX)}w, /assets/gallery/{name} {wide(THUMB_MAX)}w" sizes="(max-width:540px) 90vw, (max-width:1000px) 45vw, 420px" '
-                f'width="{w}" height="{h}" loading="lazy" decoding="async" alt="{folder} photography by Ryan Giang, {i + 1} of {len(files)}"></a>'
+                f'width="{w}" height="{h}" loading="lazy" decoding="async" alt="{say}"><span aria-hidden="true">{say}</span></a>'
             )
         out.append("  </div>")
         out.append("</section>")
     out.append("<!-- PHOTOS:END -->")
     return "\n".join(out)
+
+
+def load_captions(categories):
+    """One caption per photo. A photo without one still gets a plain line, and you are told."""
+    known = json.loads(CAPTIONS.read_text()) if CAPTIONS.exists() else {}
+    out, missing = {}, []
+    for folder, files in categories:
+        for i, f in enumerate(files):
+            stem = Path(f).stem
+            if not known.get(stem):
+                missing.append(stem)
+            out[(folder, f)] = known.get(stem) or f"{folder} photography by Ryan Giang, {i + 1} of {len(files)}"
+    if missing:
+        print(f"No caption yet for {len(missing)} photo(s); add them to Media/captions.json:")
+        for m in missing:
+            print(f"  {m}")
+    return out
+
+
+def render_photo_data(categories, captions):
+    """The same captions as structured data, for image search."""
+    who = {"@type": "Person", "name": "Ryan Giang", "url": SITE + "/"}
+    shots = [
+        {"@type": "ImageObject", "contentUrl": f"{SITE}/Media/{quote(folder)}/{quote(f)}",
+         "caption": captions[(folder, f)], "genre": folder, "creator": who,
+         "creditText": "Ryan Giang", "copyrightNotice": "\u00a9 Ryan Giang"}
+        for folder, files in categories for f in files
+    ]
+    data = {"@context": "https://schema.org", "@type": "ImageGallery", "name": "Photography by Ryan Giang",
+            "url": SITE + "/photography", "author": who, "image": shots}
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<!-- PHOTO-DATA:START (from Media/captions.json) -->\n<script type="application/ld+json">{text}</script>\n<!-- PHOTO-DATA:END -->'
+
+
+def update_sitemap(categories):
+    """List every photo under the photography page, so image search finds them all."""
+    xml = SITEMAP.read_text()
+    images = "".join(f"\n    <image:image><image:loc>{SITE}/Media/{quote(folder)}/{quote(f)}</image:loc></image:image>"
+                     for folder, files in categories for f in files)
+    entry = re.search(rf"  <url>\s*<loc>{re.escape(SITE)}/photography</loc>.*?</url>", xml, re.DOTALL)
+    if not entry:
+        sys.exit("Could not find the photography page in sitemap.xml")
+    old = entry.group(0)
+    new = re.sub(r"\n    <image:image>.*?</image:image>", "", old, flags=re.DOTALL)
+    new = new.replace("\n  </url>", images + "\n  </url>")
+    if new == old:
+        return
+    new = re.sub(r"<lastmod>.*?</lastmod>", f"<lastmod>{date.today()}</lastmod>", new)
+    xml = xml.replace(old, new)
+    if "xmlns:image" not in xml:
+        xml = xml.replace("<urlset ", '<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" ', 1)
+    SITEMAP.write_text(xml)
+    print("sitemap.xml updated (photos).")
 
 
 def replace_block(path: Path, pattern: re.Pattern, new_text: str, label: str):
@@ -270,12 +333,20 @@ def main():
     )
 
     sync_thumbnails(categories)
+    captions = load_captions(categories)
     replace_block(
         LANDING,
         re.compile(r"<!-- PHOTOS:START.*?PHOTOS:END -->", re.DOTALL),
-        render_photo_list(categories),
+        render_photo_list(categories, captions),
         "PHOTOS",
     )
+    replace_block(
+        LANDING,
+        re.compile(r"<!-- PHOTO-DATA:START.*?PHOTO-DATA:END -->", re.DOTALL),
+        render_photo_data(categories, captions),
+        "PHOTO-DATA",
+    )
+    update_sitemap(categories)
 
 
 if __name__ == "__main__":
