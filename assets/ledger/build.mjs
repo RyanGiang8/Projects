@@ -8,7 +8,7 @@ const { build } = createRequire(process.env.ESBUILD || path.join(os.homedir(), '
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const S = await import('./store.js'), BOARD = [...(await readFile(path.join(here, 'board.js'), 'utf8')).match(/BOARD = \[([\s\S]*?)\n\]/)[1].matchAll(/\[['"]([^'"]+)['"]/g)], made = S.sample() || S.db, d = made.holdings ? made : S.db;
 const first = [...new Set([...d.holdings.map(h => h.symbol), ...d.watch, ...d.alerts.map(a => a.symbol), ...BOARD.map(b => b[1])])].join(',');
-const early = `<script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s='${first}';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).catch(()=>null)}}}catch(e){}</script>`;
+const early = `<script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s='${first}';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).then(d=>{if(d&&window.mbFirst)mbFirst.data=d;return d}).catch(()=>null)}}}catch(e){}</script>`;
 let files, app;
 if (plain) { files = [...CSS.map(n => `<link rel="stylesheet" href="/assets/ledger/${n}.css">`)]; app = 'app.js'; }
 else {

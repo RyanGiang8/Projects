@@ -187,7 +187,7 @@ export default function makeNews(ctx) {
         const rest = l.filter(f => !mine_.includes(f.id)).slice(0, 5), box = $('#n-figs'); if (rest.length) box.innerHTML = html`<h2>Canada in figures</h2>${figureList(rest)}`; else box.remove(); return l;
       });
       const told_ = Promise.all(rows.map(async (r, n) => {
-        const i = pickFrom(await quietly(get({ topic: r.topic })), used, 7, MONEY[r.topic].core, r.only); if (!still()) return false;
+        const l = await quietly(get({ topic: r.topic })), i = pickFrom(l, used, 7, MONEY[r.topic].core, r.only) || pickFrom(l, used, 14, MONEY[r.topic].core, r.only); if (!still()) return false;
         if (!i && !(await figs).some(f => f.id === r.figure)) { li(n)?.remove(); return false; } // nothing recent and no figure: the row goes
         const box = li(n) && $('.n-said', li(n)); if (box) { box.classList.remove('n-wait'); box.innerHTML = rowSaid(r, i); } return true;
       })).then(l => { if (still() && !l.some(Boolean)) band.remove(); });
@@ -211,7 +211,7 @@ export default function makeNews(ctx) {
     if (first) $('h2 a', box).innerHTML = html`More news${icon('next')}`;
     const own = await near_; await moversDone; if (!box.isConnected) return;
     const moved = new Set([...document.querySelectorAll('#movers .why a')].map(a => keyOf({ title: a.textContent }))); moved.forEach(k => used.add(k)); // already told under today's moves
-    const top = all.filter(i => !moved.has(keyOf(i))), lead = top[0], near = big && pickFrom(own, used, 7, MONEY[big.topic].core, big.only);
+    const top = all.filter(i => !moved.has(keyOf(i))), lead = top[0], near = big && (pickFrom(own, used, 7, MONEY[big.topic].core, big.only) || pickFrom(own, used, 14, MONEY[big.topic].core, big.only));
     const items = held.length ? await quietly(get({ symbols: held.slice(0, 20).map(r => r.h.symbol).sort().join(',') })) : null; if (!box.isConnected) return;
     const i = pickFrom((items || []).filter(x => held.some(r => r.h.symbol === about(x))), used, 3), r = i && held.find(x => x.h.symbol === about(i));
     const parts = [lead && html`<article class="h-lead">${link_(lead)}${lead.dek ? html`<p class="n-dek">${curly(lead.dek)}</p>` : ''}${by(lead)}</article>`,

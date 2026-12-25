@@ -31,10 +31,10 @@ const big = v => v == null ? '–' : '$' + Intl.NumberFormat('en-CA', { notation
 /* squarified: each row of tiles is filled until another would make them thinner */
 function lay(items, x, y, w, h, out = []) {
   const total = items.reduce((s, i) => s + i.v, 0); if (!total || w <= 0 || h <= 0) return out; const k = w * h / total; let rest = [...items].sort((a, b) => b.v - a.v);
-  while (rest.length) {
-    const side = Math.min(w, h), worst = r => { const s = r.reduce((q, i) => q + i.v * k, 0), a = r.map(i => i.v * k); return Math.max(side * side * Math.max(...a) / (s * s), s * s / (side * side * Math.min(...a))); };
-    let row = [rest[0]], n = 1; while (n < rest.length && worst([...row, rest[n]]) <= worst(row)) row.push(rest[n++]);
-    const sum = row.reduce((s, i) => s + i.v * k, 0), thick = sum / side; let at = 0;
+  while (rest.length) { // largest first, so a row's own largest is its first and its smallest the one just added
+    const side = Math.min(w, h), top = rest[0].v * k, worst = (s, low) => Math.max(side * side * top / (s * s), s * s / (side * side * low));
+    let n = 1, sum = top; while (n < rest.length && worst(sum + rest[n].v * k, rest[n].v * k) <= worst(sum, rest[n - 1].v * k)) sum += rest[n++].v * k;
+    const row = rest.slice(0, n), thick = sum / side; let at = 0;
     row.forEach(i => { const len = i.v * k / thick; out.push(w >= h ? { i, x, y: y + at, w: thick, h: len } : { i, x: x + at, y, w: len, h: thick }); at += len; });
     if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; } rest = rest.slice(n);
   }
@@ -94,7 +94,7 @@ export default function (ctx) {
     const box = $('#hm'), m = maps[ui.where]; if (!box || !m) return; const [k, most] = SPANS[ui.span], W = box.clientWidth, small = narrow(), one = ui.sector && m.items.some(i => i[2] === ui.sector) ? ui.sector : ''; words(m);
     const H = one ? small ? 440 : 480 : small ? Math.round(W * 1.72) : Math.round(Math.min(640, W * .54)); box.style.height = H + 'px'; $('.hm-wait', box)?.remove(); $('.empty', box)?.remove();
     const groups = [...new Set(m.items.map(i => i[2]))], names = groups.filter(n => !one || n === one), areas = lay(names.map(n => ({ n, v: m.items.filter(i => i[2] === n).reduce((s, i) => s + i[3] ** .8, 0) })), 0, 0, W, H), seen = new Set(), tall = one ? 32 : 22, gap = small ? 1.5 : 2; let left = 0;
-    const put = (key, make, a, i) => { let e = box.querySelector(`[data-k="${CSS.escape(key)}"]`); const isNew = !e; if (isNew) { e = make(); e.dataset.k = key; box.append(e); } Object.assign(e.style, { transform: `translate(${a.x}px,${a.y}px)`, width: Math.max(0, a.w) + 'px', height: Math.max(0, a.h) + 'px' }); seen.add(key); if (isNew && !calm()) e.animate([{ opacity: 0, scale: .86 }, { opacity: 1, scale: 1 }], { duration: 380, delay: first ? Math.min(i, 60) * 9 : 60, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'backwards' }); return e; }; let count = 0;
+    const there = new Map([...box.querySelectorAll('[data-k]')].map(e => [e.dataset.k, e])), put = (key, make, a, i) => { let e = there.get(key); const isNew = !e; if (isNew) { e = make(); e.dataset.k = key; box.append(e); } Object.assign(e.style, { transform: `translate(${a.x}px,${a.y}px)`, width: Math.max(0, a.w) + 'px', height: Math.max(0, a.h) + 'px' }); seen.add(key); if (isNew && !calm()) e.animate([{ opacity: 0, scale: .86 }, { opacity: 1, scale: 1 }], { duration: 380, delay: first ? Math.min(i, 60) * 9 : 60, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'backwards' }); return e; }; let count = 0;
     areas.forEach(({ i: g, x, y, w, h }) => {
       const own_ = m.items.filter(i => i[2] === g.n), told = own_.filter(i => i[k] != null), move = told.reduce((s, i) => s + i[k] * i[3], 0) / (told.reduce((s, i) => s + i[3], 0) || 1);
       const head = h > 60 && w > 46 ? tall : 0; if (head) { const e = put('g:' + g.n, () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'hm-g'; b.dataset.act = 'mapsector'; return b; }, { x, y, w: w - gap, h: head }, count); e.dataset.v = one ? '' : g.n; e.classList.toggle('back', !!one); e.innerHTML = one ? html`${icon('back')}<span>All industries</span><em>${g.n} <b class="${tone(move)}">${pct(move)}</b></em>` : html`<span>${g.n}</span>${w > g.n.length * 6.4 + 58 ? html`<b class="${tone(move)}">${pct(move)}</b>` : ''}`; e.setAttribute('aria-label', one ? 'Show all industries' : `Show only ${g.n}`); }
@@ -109,7 +109,8 @@ export default function (ctx) {
     $('#r-key').innerHTML = [-1, -.6, -.2, 0, .2, .6, 1].map(c => `<i style="background:${shade(c * most, most)}">${c === 0 ? '0' : Math.abs(c) === 1 ? (c < 0 ? '−' : '+') + most + '%' : ''}</i>`).join('');
     const inds = $('#r-inds'), had = inds.scrollLeft; inds.innerHTML = ['', ...groups].map(n => html`<button type="button" class="pick-one" data-act="mapsector" data-v="${n}" aria-pressed="${String(n === one)}">${n || 'All'}</button>`).join(''); inds.scrollLeft = had;
     const mine = m.items.filter(i => own(i[0]) && (!one || i[2] === one)).length; $('#hm-note').textContent = [mine && 'A white frame marks what you own.', ui.where === 'ca' && 'Canadian companies also listed in New York.'].filter(Boolean).join(' ');
-    $('#hm-table').innerHTML = html`<table><thead><tr><th>Company</th><th>Industry</th><th class="n">Change</th></tr></thead><tbody>${m.items.filter(i => !one || i[2] === one).sort((a, b) => (b[k] ?? -999) - (a[k] ?? -999)).map(i => html`<tr><td><a href="${link(i[0])}" data-peek="${i[0]}">${i[1]}</a></td><td>${i[2]}</td><td class="n ${tone(i[k])}">${i[k] == null ? '–' : pct(i[k])}</td></tr>`)}</tbody></table>`; hover(box);
+    // the table is made when it is opened, not each time the map moves
+    const table = $('#hm-table'), fold = table.closest('details'), fill = () => { table.innerHTML = html`<table><thead><tr><th>Company</th><th>Industry</th><th class="n">Change</th></tr></thead><tbody>${m.items.filter(i => !one || i[2] === one).sort((a, b) => (b[k] ?? -999) - (a[k] ?? -999)).map(i => html`<tr><td><a href="${link(i[0])}" data-peek="${i[0]}">${i[1]}</a></td><td>${i[2]}</td><td class="n ${tone(i[k])}">${i[k] == null ? '–' : pct(i[k])}</td></tr>`)}</tbody></table>`; }; if (fold) { fold.ontoggle = () => { if (fold.open) fill(); }; if (fold.open) fill(); else table.replaceChildren(); } else fill(); hover(box);
   }
   function hover(box) {
     if (box.dataset.ready) return; box.dataset.ready = '1'; const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.append(tip);

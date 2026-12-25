@@ -31,10 +31,10 @@ async function api(op, params = {}) { // an answer that has not come in fifteen 
   if (!r.ok) throw new Error(d.error || 'No answer');
   return d;
 }
+const take = quotes => quotes.forEach(q => { const had = S.market.quotes[q.symbol]; if (!had || q.time >= had.time) S.market.quotes[q.symbol] = q; }); // the feed can slip back a day; never swap a newer price for an older one
 async function getQuotes(list) {
   if (!list.length) return;
-  const { quotes } = await api('quotes', { symbols: list.join(',') });
-  quotes.forEach(q => { const had = S.market.quotes[q.symbol]; if (!had || q.time >= had.time) S.market.quotes[q.symbol] = q; }); // the feed can slip back a day; never swap a newer price for an older one
+  take((await api('quotes', { symbols: list.join(',') })).quotes);
 }
 let refreshing = null;
 /* asked while a run is going (a holding just added), it runs once more when that one ends: the run's list was made before */
@@ -104,7 +104,9 @@ function redraw() {
   const drawn = performance.now();
   setTimeout(() => { if (location.hash === here && scrolledAt < drawn + 50 && !pressed) settleIn(); main.style.minHeight = ''; }, 500);
 }
-function soften() { const wait = Math.max(navAt + 1900, scrolledAt + 350) - performance.now(); clearTimeout(later); if (wait > 0 || pressed) { later = setTimeout(soften, Math.max(wait, 200) + 20); return; } if ($('dialog[open]') || main.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (/^#\/(news|research|start|plan\/future)/.test(location.hash)) return; redraw(); }
+/* on a first visit the page is still missing its figures and charts, so they are put in as soon as the page has settled */
+let bare = false;
+function soften() { const wait = Math.max(navAt + (bare ? 750 : 1900), scrolledAt + 350) - performance.now(); clearTimeout(later); if (wait > 0 || pressed) { later = setTimeout(soften, Math.max(wait, 200) + 20); return; } if ($('dialog[open]') || main.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (/^#\/(news|research|start|plan\/future)/.test(location.hash)) return; bare = !Object.keys(S.market.history).length; redraw(); }
 
 
 /* the currency is said wherever two of them meet */
@@ -156,6 +158,7 @@ function overview() {
   const toward = !yearly && m === now && f.left > 0 && S.db.goals.find(g => S.goalPlan(g).left > 0);
   const past = S.db.holdings.length > 0 || S.db.tx.some(t => t.date < S.today()); // two different days, or there is no line to draw
   const moved = v.rows.filter(r => r.dayPct != null && (!r.session || r.session === v.session)).sort((a, b) => Math.abs(b.dayPct) - Math.abs(a.dayPct)).slice(0, 4);
+  const flowKey = JSON.stringify([m, sources, dests, getComputedStyle(document.documentElement).fontSize]), kept = flowing?.key === flowKey ? $('#flow') : null; // new prices leave the picture alone: it goes on flowing, or resting, where it was
   main.innerHTML = html`${invest.alertBanner()}${tip}
     <section class="plate"><div class="wrap">
       ${zero ? '' : monthPicker(m)}<h1>${zero ? 'Start with your own numbers' : says}</h1>${yearly ? yearFacts(f) : leftLine(left, now, m)}
@@ -179,7 +182,8 @@ function overview() {
   if (dests.length) {
     const all = dests.reduce((s, d) => s + d.amount, 0), prev = yearly ? '' : S.shiftMonth(m, -1), upto = yearly ? '' : m === now ? `${prev}-${String(Math.min(S.daysIn(prev), +S.today().slice(8))).padStart(2, '0')}` : prev + '-31';
     if (flowing?.m !== m) { flowing = { m, pour: !poured.has(m) }; poured.add(m); }
-    flow($('#flow'), { sources, dests, run: flowing, onHover: id => {
+    flowing.key = flowKey;
+    if (kept?.querySelector('canvas')) $('#flow').replaceWith(kept); else flow($('#flow'), { sources, dests, run: flowing, onHover: id => {
       const n = $('#flow-note'), d = dests.find(x => x.id === id); if (!n) return; if (!d) { n.textContent = ''; return; }
       if (yearly) { n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the year, about ${round(d.amount / f.count)} a month.`; return; }
       const was = id === 'left' ? null : S.total(S.inMonth(prev).filter(t => t.type === 'expense' && t.category === id && t.date <= upto)), diff = was == null ? 0 : d.amount - was;
@@ -204,7 +208,8 @@ function drawWorth() {
 }
 async function fillMovers(symbols) {
   if (!symbols.length) return;
-  let items = null; try { items = await news.get({ symbols: symbols.join(',') }); } catch { /* shown below */ }
+  const all = S.valued().rows.map(r => r.h.symbol).filter(listed).sort(); // a short list is asked for whole, as the headlines below need it too
+  let items = null; try { items = await news.get({ symbols: (all.length < 9 && symbols.every(s => all.includes(s)) ? all : symbols).join(',') }); } catch { /* shown below */ }
   const list = $('#movers'); if (!list) return;
   if (!items) { if (list.classList.contains('bare')) return; list.classList.add('bare'); list.querySelectorAll('.why').forEach(w => w.replaceChildren()); list.after(document.createRange().createContextualFragment(html`<p>Headlines are unavailable right now. ${again('retry')}</p>`)); return; }
   items = items.filter(i => Date.now() - i.time < 3 * 864e5 && i.kind !== 'picks' && i.kind !== 'release' && !i.opinion); // this list is about today's move: an old story, a stock pick or a press release is no explanation
@@ -785,7 +790,7 @@ document.querySelectorAll('[data-icon]').forEach(n => { n.innerHTML = icon(n.dat
 const paintBoard = board($('#board'), S.quote);
 document.querySelectorAll('[data-app]').forEach(n => { n.textContent = APP; });
 S.onSave(warn); S.onChange(catchUp);
-keepTidy(main); const how = S.load(); theme(); banner(); render(true); warn(); status(); paintBoard(null); refresh(); start.greet();
+keepTidy(main); const how = S.load(); if (window.mbFirst?.data?.quotes) take(window.mbFirst.data.quotes); bare = !Object.keys(S.market.history).length; theme(); banner(); render(true); warn(); status(); paintBoard(null); refresh(); start.greet();
 /* the frosted header would trap a fixed child, so on phones the tab bar moves out of it */
 const phone = matchMedia('(max-width:760px)'), dock = () => { phone.matches ? $('.chrome').append($('#nav')) : $('#bar .tools').before($('#nav')); slide(); };
 dock(); phone.addEventListener('change', () => { dock(); render(); });
