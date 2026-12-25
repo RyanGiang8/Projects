@@ -66,20 +66,30 @@ function nameBoard(){ const {folds,H,W}=BD, r=rng(21), S=new THREE.Group(), K=17
   const fold=a=>{ const C=Math.cos(a),Z=Math.sin(a),pt=[[0,0]]; leaves.forEach((l,i)=>pt.push([pt[i][0]+l.w*C,pt[i][1]+l.s*l.w*Z])); const ox=(pt[2][0]+pt[3][0])/2,oz=(pt[2][1]+pt[3][1])/2; leaves.forEach((l,i)=>{ l.G.position.set((pt[i][0]+pt[i+1][0])/2-ox,0,(pt[i][1]+pt[i+1][1])/2-oz); l.G.rotation.y=-l.s*a; l.uTurn.value=l.s*Z }); return [[pt[1][0]-ox,pt[1][1]-oz],[pt[4][0]-ox,pt[4][1]-oz]] };
   let clock=0,last=1e9; const show=t=>uni.uSay.value.set(smooth(WHEN[0],WHEN[0]+1.3,t),smooth(WHEN[1],WHEN[1]+1,t),smooth(WHEN[2],WHEN[2]+1,t));
   /* the same words again on a sheet laid over the picture at the screen's full sharpness, pinned to the board by the camera's own sums.
-     It is what you read while the board hangs open; the painted words take over as soon as it moves off */
-  const [pc,pg]=canvas(4,4), P4=new THREE.Matrix4(), Q4=new THREE.Matrix4(); pc.className='letters'; pc.setAttribute('aria-hidden','true'); document.getElementById('scene').after(pc); let on=0,cw=0,ch=0,key='';
-  const crisp=(want,dt,cam,wd,ht)=>{ on=clamp(on+(want?dt:-dt)/.12); uni.uInk.value=on>=1?0:1; pc.style.opacity=on; pc.style.visibility=on?'visible':'hidden'; if(!on)return;
+     It is what you read while the board hangs open; the painted words take over as soon as it moves off.
+     Each line is lettered once, ahead of time (sheet), while the board is still unfolding. Brushing it on, wiping it off and colouring it only lays that finished picture down again,
+     and the arrow is a small picture of its own that the browser moves: painting the letters afresh for every picture made a big screen stutter */
+  const P4=new THREE.Matrix4(), Q4=new THREE.Matrix4(), pc=document.createElement('div'), MID=2.02, LINE=[0,MID,MID,MID], tall=[MID,H-MID], AR=[X-.5,2.9,1,.6]; pc.className='letters'; pc.setAttribute('aria-hidden','true'); document.getElementById('scene').after(pc);
+  const leaf=()=>{ const [c,g]=canvas(4,4); c.style.cssText='position:absolute;left:0;top:0'; pc.append(c); return{c,g,key:''} }, top_=leaf(), low=leaf(), arrow=leaf(), [tc,tg]=canvas(4,4), sheet_=[]; arrow.c.style.willChange='transform'; let on=0,cw=0,ch=0,k_=1,dens=0,todo=[],was_=0;
+  const rgb=(c,a)=>`rgba(${c.map(Math.round)},${a})`, mix=(a,b,t)=>a.map((q,i)=>q+(b[i]-q)*t);
+  /* a line's colour part-way through being brushed on, or (out) off again */
+  const wet=(c,t,out)=>{ if(t<=0)return out?rgb(c,1):null; if(t>=1)return out?null:rgb(c,1); const x=(t*1.2-.1)*W, g=tg.createLinearGradient(x-.05*W,0,x+.05*W,0); g.addColorStop(out?1:0,rgb(c,1)); g.addColorStop(out?0:1,rgb(c,0)); return g };
+  const ready=i=>{ const up=i===4?AR[1]:LINE[i], [c,g]=canvas(Math.max(1,Math.round((i===4?AR[2]:W)*k_)),Math.max(1,Math.round((i===4?AR[3]:tall[i?1:0])*k_))); g.setTransform(k_,0,0,k_,i===4?-AR[0]*k_:0,-up*k_); letter(g,j=>j===i?'#fff':null); sheet_[i]=c };
+  const lay=(l,up,list)=>{ const g=l.g, w=l.c.width, h=l.c.height; g.clearRect(0,0,w,h); if(tc.width<w||tc.height<h){tc.width=w;tc.height=h} for(const[i,f]of list){ if(!f)continue; tg.setTransform(1,0,0,1,0,0); tg.globalCompositeOperation='source-over'; tg.clearRect(0,0,w,h); tg.drawImage(sheet_[i],0,0); tg.globalCompositeOperation='source-in'; tg.setTransform(k_,0,0,k_,0,0); tg.fillStyle=f; tg.fillRect(0,0,W+1,H); g.drawImage(tc,0,0,w,h,0,0,w,h) } };
+  const crisp=(want,dt,cam,wd,ht,soon)=>{ on=clamp(on+(want?dt:-dt)/.12); uni.uInk.value=on>=1?0:1; pc.style.opacity=on; pc.style.visibility=on?'visible':'hidden'; if(!on&&!soon)return;
     // board units -> screen pixels, as one matrix for the browser to apply
     P4.set(wd/2,0,0,wd/2, 0,-ht/2,0,ht/2, 0,0,1,0, 0,0,0,1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse).multiply(S.matrixWorld);
-    const at=(x,y)=>{const e=P4.elements,q=e[3]*x+e[7]*y+e[15];return[(e[0]*x+e[4]*y+e[12])/q,(e[1]*x+e[5]*y+e[13])/q]}, a=at(-W/2,-H/2), b=at(W/2,-H/2), size=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])), dpr=devicePixelRatio||1, o=Math.min(4,dpr*(dpr<1.5?1.5:1.25));
-    if(Math.abs(size-cw)>cw*.04||pc.dataset.o!==String(o)){ cw=size;ch=Math.round(size*H/W);pc.width=Math.round(cw*o);pc.height=Math.round(ch*o);pc.style.width=cw+'px';pc.style.height=ch+'px';pc.dataset.o=o;key='' }
+    const at=(x,y)=>{const e=P4.elements,q=e[3]*x+e[7]*y+e[15];return[(e[0]*x+e[4]*y+e[12])/q,(e[1]*x+e[5]*y+e[13])/q]}, a=at(-W/2,-H/2), b=at(W/2,-H/2), size=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])), dpr=devicePixelRatio||1, o=Math.min(4,dpr*(dpr<1.5?1.5:1.25)), calm_=Math.abs(size-was_)<=was_*.004; was_=size;
+    if(!want&&on||!on&&!calm_&&!todo.length)return;   // fading away, or still coming nearer: nothing is lettered for a size that will not last
+    if(Math.abs(size-cw)>cw*.04||dens!==o){ cw=size;ch=Math.round(size*H/W);dens=o;k_=cw*o/W; pc.style.width=cw+'px';pc.style.height=ch+'px'; const u=cw/W; for(const[l,x,y,w,h]of[[top_,0,0,W,tall[0]],[low,0,MID,W,tall[1]],[arrow,...AR]]){ l.c.width=Math.max(1,Math.round(w*k_));l.c.height=Math.max(1,Math.round(h*k_)); l.c.style.left=x*u+'px';l.c.style.top=y*u+'px';l.c.style.width=w*u+'px';l.c.style.height=h*u+'px'; l.key='' } todo=[0,1,2,3,4] }
+    if(!on){ if(todo.length)ready(todo.shift()); return } while(todo.length)ready(todo.shift());   // one line to a picture while there is time
     P4.multiply(Q4.set(W/cw,0,0,-W/2, 0,-H/ch,0,0, 0,0,1,.046, 0,0,0,1)); const e=P4.elements; e[2]=e[6]=e[14]=0;e[8]=e[9]=e[11]=0;e[10]=1; pc.style.transform=`matrix3d(${e.map(n=>+n.toFixed(9)).join()})`;
-    const v=uni.uSay.value, n=smooth(.2,.8,U.night.value), h=uni.uHot.value, bob=v.z>0&&!calmly.matches?-Math.sin(U.time.value*2.6)*.040:0, k=[v.x,v.y,v.z,n,h].map(q=>q.toFixed(3)).join()+bob.toFixed(3); if(k===key)return; key=k;
-    const mix=(a,b,t)=>a.map((q,i)=>q+(b[i]-q)*t), dark=mix([34,52,60],[52,42,36],n), warm=mix(dark,mix([170,62,40],[150,52,30],n),h), wet=(c,t,out)=>{ if(t<=0)return out?rgb(c,1):null; if(t>=1)return out?null:rgb(c,1); const x=(t*1.2-.1)*W*100, g=pg.createLinearGradient(x-5*W,0,x+5*W,0); g.addColorStop(out?1:0,rgb(c,1)); g.addColorStop(out?0:1,rgb(c,0)); return g }, rgb=(c,a)=>`rgba(${c.map(Math.round)},${a})`;
-    pg.setTransform(1,0,0,1,0,0); pg.clearRect(0,0,pc.width,pc.height); pg.setTransform(pc.width/W,0,0,pc.height/H,0,0);
-    letter(pg,i=>i===0?wet(dark,v.x):i===1?(v.y>0?wet(dark,v.y,true):wet(dark,v.x)):i===2?(v.z>0?(v.y>0?wet(dark,v.z,true):null):wet(dark,v.y)):wet(warm,v.z),bob) };
+    const v=uni.uSay.value, n=+smooth(.2,.8,U.night.value).toFixed(2), h=+uni.uHot.value.toFixed(2), dark=mix([34,52,60],[52,42,36],n), warm=mix(dark,mix([170,62,40],[150,52,30],n),h), f3=q=>q.toFixed(3);
+    let k=f3(v.x)+n; if(k!==top_.key){ top_.key=k; lay(top_,0,[[0,wet(dark,v.x)]]) }
+    k=[v.x,v.y,v.z].map(f3).join()+n+(v.z>0?h:''); if(k!==low.key){ low.key=k; lay(low,MID,[[1,v.y>0?wet(dark,v.y,true):wet(dark,v.x)],[2,v.z>0?(v.y>0?wet(dark,v.z,true):null):wet(dark,v.y)],[3,wet(warm,v.z)]]) }
+    const seen=v.z<=0?0:clamp((v.z*1.2-.1-.45)/.1); arrow.c.style.opacity=seen; if(seen){ k=n+','+h; if(k!==arrow.key){ arrow.key=k; lay(arrow,0,[[4,rgb(warm,1)]]) } arrow.c.style.transform=`translate3d(0,${calmly.matches?0:(-Math.sin(U.time.value*2.6)*.040*cw/W).toFixed(2)}px,0)` } };
   /* tell: brush the words on as time passes, or (still) change them with no movement for people who ask for less of it */
-  return {o:S,fold,crisp,uInk:uni.uInk,hot:v=>{uni.uHot.value+=(v-uni.uHot.value)*.18},blank:()=>{clock=0;last=1e9;show(0)},tell:(dt,still)=>{const n=performance.now()/1000;clock+=Math.min(.3,Math.max(dt,n-last));last=n;if(still)uni.uSay.value.set(1,1,clock>WHEN[2]-WHEN[1]?1:0);else show(clock)}} }
+  return {o:S,fold,crisp,get said(){return clock>WHEN[2]+1.3},uInk:uni.uInk,hot:v=>{uni.uHot.value+=(v-uni.uHot.value)*.18},blank:()=>{clock=0;last=1e9;show(0)},tell:(dt,still)=>{const n=performance.now()/1000;clock+=Math.min(.3,Math.max(dt,n-last));last=n;if(still)uni.uSay.value.set(1,1,clock>WHEN[2]-WHEN[1]?1:0);else show(clock)}} }
 /* a sail: cloth on both sides stretched over ribs. pts(u,v) -> [x,y,z] */
 function sail(g,f,nu,nv,mat){ const G=[]; for(let i=0;i<=nu;i++){G.push([]);for(let j=0;j<=nv;j++)G[i].push(f(i/nu,j/nv))} const uv=(i,j)=>[i/nu*2,j/nv*2],m=()=>g.MIx[mat]; g.grid(G,{mat:m,uv,seed:.3}); g.grid(G.map(r=>r.map(p=>[p[0],p[1],p[2]-.02])),{mat:m,uv,seed:.3,flip:true}) }
 import { MI } from './village.js'; Geo.prototype.MIx=MI;
@@ -119,22 +129,22 @@ function wanderer(q){ const G=new THREE.Group(),g=new Geo(881),r=g.r; g.sc=true;
   const doors=[-1,1].map(s=>{ const d=new Geo(60+s); d.box(-s*.24,0,0,.47,.05,2.7,{mat:'deck'}); for(const z of[-.9,.9])d.box(-s*.24,-.035,z,.45,.04,.09,{mat:'copper'}); const o=done(d,'door-fin',{map:64}); o.position.set(s*.49,-1.74,0); G.add(o); return o });
   const wings=[-1,1].map(s=>{ const w=new Geo(12+s); sail(w,(u,t)=>{const a=lerp(-.42,.62,t),R=u*2.35*(1-.14*Math.abs(Math.sin(t*Math.PI*4))*u);return[Math.cos(a)*R,Math.sin(a)*R,Math.sin(u*2.2)*.16]},6,16,'plaster'); for(let i=0;i<5;i++){const a=lerp(-.42,.62,i/4);w.sweep([0,.33,.66,1].map(u=>[Math.cos(a)*u*2.42,Math.sin(a)*u*2.42,Math.sin(u*2.2)*.16+.03]),rect(.06,.06,0),{mat:'wood',taper:t=>1.3-t*.7})} const o=done(w,'fin',{map:256}); const h=new THREE.Group(); h.position.set(s*2.5,.1,-.15); h.scale.x=s; h.add(o); G.add(h); return h });
   const props=[[PX,PY,.80,.98,3,1],[-PX,PY,.80,.98,3,-1],[0,-.35,-2.5,1.3,4,1]].map(([x,y,z,R,n,s])=>{const p=propeller(R,n);p.position.set(x,y,z);if(z<0)p.rotation.y=Math.PI;G.add(p);return[p,s]});
-  const sm=smoke(ch.map(([x,y,z,k,h])=>[x+.1,y+h+.15,z])); G.add(sm); const A=v(),B=v(),D=v(),UP=v(0,1,0); let spin=0,th=1.49,tv=0,open=false;
+  const sm=smoke(ch.map(([x,y,z,k,h])=>[x+.1,y+h+.15,z])); G.add(sm); const A=v(),B=v(),D=v(),UP=v(0,1,0); let spin=0,th=1.49,tv=0,open=false,soon=false;
   /* w: how far the board is put away: 0 hanging open, .5 folded shut, 1 up in the hold. go: how hard it is flying, 0 to 1. sw_: the sign's swing */
   const pose=(t,dt,w,go,swing,real,hot)=>{ wings.forEach((h,i)=>{const s=i?1:-1,a=t*(1.5+go*.0);h.rotation.z=s*(Math.sin(a)*(.15+.10*go)+.04);h.rotation.y=s*Math.sin(a-.7)*.18});
     spin+=dt*(4.2+go*9); for(const[p,s]of props)p.rotation.z=spin*s*(p.position.z<0?.7:1); sm.userData.tick(t,go);
     const lift=smooth(.5,.97,w), want=smooth(.03,.5,w)*1.49; if(dt){ tv+=((want-th)*150-15*tv)*dt; th=Math.min(1.49,th+tv*dt) } else th=want; const ends=bd.fold(th);
     open=w<.09&&Math.abs(th)<.12; if(w>.98)bd.blank(); if(open)bd.tell(real,!dt); bd.hot(hot?1:0);
-    S.visible=w<.985; uTop.value=lerp(HANG,RIM+BD.H+.02,lift); S.position.set(0,uTop.value,0); S.rotation.z=swing*(1-smooth(.3,.6,w)); S.updateMatrix();
+    S.visible=w<.985; soon=w<.4; uTop.value=lerp(HANG,RIM+BD.H+.02,lift); S.position.set(0,uTop.value,0); S.rotation.z=swing*(1-smooth(.3,.6,w)); S.updateMatrix();
     ropes.forEach((r,i)=>{ const s=i-.5; r.visible=w<.985; if(i<2){ A.set(Math.sign(s)*2.36,-.66,0); B.set(ends[i][0],-.02,ends[i][1]) } else { A.set(0,-1.5,0); B.set(0,-.02,0) } B.applyMatrix4(S.matrix); if(i===2&&B.y>-1.7)r.visible=false; if(i<2&&lift>.55)r.visible=false; D.subVectors(B,A); const l=D.length(); r.position.copy(A); r.scale.set(1,Math.max(.01,l),1); r.quaternion.setFromUnitVectors(UP,D.divideScalar(l||1)) });
     const gape=smooth(.40,.53,w)*(1-smooth(.95,1,w)); doors.forEach((d,i)=>{d.rotation.z=(i?1:-1)*gape*1.85}) };
   /* where the open board sits on screen, as [left, top, right, bottom] in pixels, or null while it is folded */
   const box=(cam,wd,ht)=>{ if(!open)return null; const o=[1e9,1e9,-1e9,-1e9]; for(const x of[-BD.W/2,BD.W/2])for(const y of[0,-BD.H]){ A.set(x,y,0).applyMatrix4(S.matrixWorld).project(cam); const X=(A.x+1)/2*wd,Y=(1-A.y)/2*ht; o[0]=Math.min(o[0],X);o[1]=Math.min(o[1],Y);o[2]=Math.max(o[2],X);o[3]=Math.max(o[3],Y) } return o };
   /* sharp: lay the full-sharpness words over the board. steady: it is hanging open and going nowhere */
-  const sharp=(steady,dt,cam,wd,ht)=>bd.crisp(steady&&open,dt,cam,wd,ht);
+  const sharp=(steady,dt,cam,wd,ht,ok)=>bd.crisp(steady&&open,dt,cam,wd,ht,ok&&soon);
   /* the pond mirrors the painted words, so they are put back for the moment its reflection is drawn */
   let ink=1; const mirror=v=>{ if(v){ink=bd.uInk.value;bd.uInk.value=1}else bd.uInk.value=ink };
-  return {o:G,pose,box,sharp,mirror} }
+  return {o:G,pose,box,sharp,mirror,get said(){return bd.said}} }
 
 /* where it is, and how it gets there. u is the distance along the way out: 0 at home, OUT far off over the mountains.
    Scrolling only tells it to go (or, at the top of the page, to come back): the way it takes hangs in the landscape and the pace is its own. It only ever moves the way it is facing, so it turns round first. */
@@ -174,4 +184,4 @@ export async function createShip({q,small,cam:lens,calm,home}){ let cam=lens;   
     const roll=(Math.sin(t*.63+.6)*.026+Math.sin(t*.34)*.014)*n-yv*.05-bank; sv+=(-sg*7-1.5*sv-roll*4.2+Math.sin(t*1.3)*.05*n)*dt; sg+=sv*dt;
     G.rotation.set((Math.sin(t*.55)*.02)*n+Math.abs(vel)*.22,yaw+(Math.sin(t*.31)*.085+Math.sin(t*.19+1)*.05)*n+mx*.05*(1-far)+bank*1.5-.42*far*(1-smooth(1.1,1.4,u)*.4),roll,'YXZ');
     G.scale.setScalar((small?.73:tall?.80:.68)*lerp(fit,1,smooth(0,.42,u))*(1+1.35*smooth(.25,1.1,u)+.5*smooth(1,1.42,u))*Math.max(.001,1-smooth(1.24,1.47,u))); M.o.visible=u<1.465; M.pose(calm?1.2:t,calm?0:dt,w,go,calm?0:sg,dt,hot) };
-  return {o:G,tick,moor:on=>{ cam=on?lens.clone():lens },box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht),state:()=>({u,w,yaw,dir,vel,go})} }
+  return {o:G,tick,moor:on=>{ cam=on?lens.clone():lens },box:M.box,mirror:M.mirror,sharp:(dt,wd,ht,ok=true)=>M.sharp(ok&&w<=0,dt,cam,wd,ht,ok&&!gone),get said(){return calm||M.said},state:()=>({u,w,yaw,dir,vel,go})} }

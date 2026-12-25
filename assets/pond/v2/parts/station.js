@@ -111,7 +111,7 @@ function line(q){ const hi=q>.7, g=new Geo(77), r=g.r, END=hi?150:120, at=(s,o,y
 
 /* ---------- everything together. far: the pond scene's distant country, lent and turned to stand beyond the lake ---------- */
 export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([document.fonts.load(`600 60px ${SERIF}`,'Train Station')]); const G=new THREE.Group(), r=rng(31), hi=q>.7, lo=Math.min(q,.6);
-  const isle=isles(); G.add(ground(q),lake(),isle); await nap(); G.add(building(q)); await nap(); G.add(line(q)); await nap();
+  const isle=isles(); await nap(); { const g=ground(q); await nap(); G.add(g,lake(),isle) } await nap(); G.add(building(q)); await nap(); G.add(line(q)); await nap();
   if(far){ far.position.set(12,-6.4,14); far.rotation.y=PEAK; far.children[0].visible=false; G.add(far,shoreline(q)) }   // its open hills would hang over the lake; woods run along the shore instead
   { const a=nameBoard(2.2,.76,'Train Station'); a.position.set(1.6,FLOOR+1.55,7.315); a.rotation.y=Math.PI; G.add(a); const h=new Geo(5); for(const e of[-1,1])h.beam([HX[0]-1.42,FLOOR+3.0,EDGE+1.62+e*.62],[HX[0]-1.42,FLOOR+2.66,EDGE+1.62+e*.62],.02,.02,{mat:'dark',bev:0}); h.box(HX[0]-1.42,FLOOR+2.45,EDGE+1.62,.05,.46,1.62,{mat:'wood',bev:.015}); G.add(h.finish({name:'hang',map:256,cell:.1})); for(const e of[-1,1]){ const b=hangBoard(1.54,.38,'Train Station'); b.position.set(HX[0]-1.42+e*.029,FLOOR+2.45,EDGE+1.62); b.rotation.y=e*Math.PI/2; G.add(b) } }
   const put=(o,x,z,s=1,ry=r()*TAU,y=land(x,z)-.12)=>{ o.position.set(x,y,z); o.scale.setScalar(s); o.rotation.y=ry; G.add(o); return o };
@@ -126,7 +126,7 @@ export async function createStation({q=1,far,nap=()=>{}}){ await Promise.all([do
   // the lake side: a flower bank along the fence, a tree at either hand, a gate standing in the water
   G.add(await bank({q,land,nap,hedge:[-12.5,26],open:4.4,z:-3.75,trees:[['sak',-7.2,-6.0,.78,1.1],['round',-10.6,-6.4,.8,2],['round',27.5,-6.2,.8,.4]],things:[['lantern',-3.3,-4.35,1.05,.3],['torii',4.6,-17,2.1,-.18,LAKE-.35]]}));
   G.add(verge({n:q>.7?4200:2000,x0:-15,x1:12,band:[9.2,25.5],y:land,seed:31,tall:.95})); await nap();
-  G.add(verge({n:q>.7?1500:620,x0:-13,x1:26,band:[-1.95,-4.6],y:land,seed:5}),verge({n:q>.7?420:180,x0:-13,x1:26,band:[1.35,1.62],y:()=>-.2,seed:9,tall:.8})); await nap();
+  G.add(verge({n:q>.7?1500:620,x0:-13,x1:26,band:[-1.95,-4.6],y:land,seed:5})); await nap(); G.add(verge({n:q>.7?420:180,x0:-13,x1:26,band:[1.35,1.62],y:()=>-.2,seed:9,tall:.8})); await nap();
   put(F.roundTree(2,lo),17.2,10.2,.95,.4); for(const[x,z,k,s]of[[5.5,13.1,'green',.55],[4.0,12.3,'azalea',.5],[12.9,13.2,'azalea',.55],[11.5,12.2,'green',.5],[1.2,15.6,'azalea',.75],[-3.4,17.4,'green',.7],[7.8,16.4,'azalea',.7],[-7.6,14.2,'azalea',.7]])put(F.bush(1+(Math.abs(x*7)|0)%4,k,lo),x,z,s); put(F.roundTree(1,lo),12.2,12.6,1.0); put(F.roundTree(2,lo),21.6,8.6,.95); put(F.roundTree(3,lo),4.8,12.6,1.05); put(F.roundTree(4,lo),27.5,6.6,1.05); put(F.roundTree(1,lo),33,9.4,1.2); put(F.roundTree(3,lo),-20,-9.6,1.0); await nap();
   for(let i=-8;i<=8;i+=2){ const h=toHere({x:i*2.3+Math.sin(i*2.7)*.6,z:24.6+Math.sin(i*1.7)*.7,y:0,yaw:0}); put(F.bush(1+(i+8)%4,i%8?'green':'azalea',lo),h.x,h.z,.8+.25*Math.sin(i*3.1)**2) } await nap();
   for(let i=0;i<22;i++){ const s=i%2?1:-1, a=17+(i>>1)*4.1+r()*1.5, h=toHere({x:s*a,z:26.2+r()*3+(i%4>1?3:0),y:0,yaw:0}); if(Math.abs(h.z)>6)put(i%5===3?F.cedar(1+i%3,lo):F.roundTree(1+i%4,lo),h.x,h.z,r.range(1,1.4)) } await nap();   // a wood along the seam between the two countries

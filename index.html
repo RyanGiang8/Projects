@@ -52,14 +52,14 @@
 <script>/* which version this visitor gets, decided before anything big is fetched: the 3D page, or the picture version (assets/pond/still.js) on a very slow connection or a computer without a graphics chip */
 (()=>{const d=document,c=navigator.connection,add=(t,o)=>d.head.append(Object.assign(d.createElement(t),o)),L=window.__lite=w=>{if(L.on)return;L.on=w||'soft';d.documentElement.classList.add('no-gl');add('script',{src:'/assets/pond/still.js?v=d63b12e6'})};
 let w=c&&(c.saveData||/2g|3g/.test(c.effectiveType))?'slow':'';if(!w)try{const g=d.createElement('canvas').getContext('webgl2',{failIfMajorPerformanceCaveat:true});if(g){const n=g.getExtension('WEBGL_debug_renderer_info'),x=g.getExtension('WEBGL_lose_context');if(/swiftshader|llvmpipe|basic render|software/i.test(g.getParameter(n?n.UNMASKED_RENDERER_WEBGL:g.RENDERER)))w='soft';x&&x.loseContext()}else w='soft'}catch(e){}
-if(w)return L(w);add('link',{rel:'modulepreload',href:'/assets/pond/v2/pond.min.js?v=d05fed6e'});add('link',{rel:'modulepreload',href:'/assets/pond/v2/shared.min.js?v=d2ec8498'});
-addEventListener('DOMContentLoaded',()=>L.on||add('script',{type:'module',src:'/assets/pond/v2/pond.min.js?v=d05fed6e'}));setTimeout(()=>window.__began||L('slow'),9000)})()</script>
+if(w)return L(w);add('link',{rel:'modulepreload',href:'/assets/pond/v2/pond.min.js?v=16e47d0d'});add('link',{rel:'modulepreload',href:'/assets/pond/v2/shared.min.js?v=2eade01c'});
+addEventListener('DOMContentLoaded',()=>L.on||add('script',{type:'module',src:'/assets/pond/v2/pond.min.js?v=16e47d0d'}));setTimeout(()=>window.__began||L('slow'),9000)})()</script>
 <script>/* the inside of the train is the first thing you see: fetch its pictures first */
 (()=>{if(__lite.on)return;let h=.51;try{const v=parseFloat(localStorage.getItem('pond-hour'));if(!isNaN(v))h=v;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
+const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid||performance.getEntriesByType('navigation')[0]?.activationStart)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
 h=h<.15?'day':h<.38?'gold':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700||(navigator.connection||{}).downlink<3?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
 <script>/* a helper on another processor core starts on the clouds, mountains and leaves while the page is still arriving: assets/pond/v2/parts/ahead.js */
-(()=>{try{if(__lite.on)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js?v=19bbd370');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'home',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
+(()=>{try{if(__lite.on||document.prerendering)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js?v=19bbd370');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'home',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
 <link id="fonts" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{
@@ -249,7 +249,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
 </style>
 </head>
 <body>
-<script src="/assets/pond/ride/ride.js?v=ba77902b"></script>
+<script src="/assets/pond/ride/ride.js?v=2035d9ec"></script>
 <script>window.pondLoad=n=>window.__ride?.progress(n)</script>
 <a class="skip" href="#about">Skip to content</a>
 <canvas id="scene" aria-hidden="true"></canvas>
