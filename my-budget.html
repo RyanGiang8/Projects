@@ -21,27 +21,14 @@
 <link rel="apple-touch-icon" href="/assets/ledger/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap"></noscript>
 <link rel="manifest" href="/assets/ledger/manifest.json">
-<link rel="stylesheet" href="/assets/ledger/ledger.css">
-<link rel="stylesheet" href="/assets/ledger/screens.css">
-<link rel="stylesheet" href="/assets/ledger/news.css">
-<link rel="stylesheet" href="/assets/ledger/move.css">
-<link rel="modulepreload" href="/assets/ledger/app.js">
-<link rel="modulepreload" href="/assets/ledger/store.js">
-<link rel="modulepreload" href="/assets/ledger/ui.js">
-<link rel="modulepreload" href="/assets/ledger/charts.js">
-<link rel="modulepreload" href="/assets/ledger/board.js">
-<link rel="modulepreload" href="/assets/ledger/glass.js">
-<link rel="modulepreload" href="/assets/ledger/reveal.js">
-<link rel="modulepreload" href="/assets/ledger/move.js">
-<link rel="modulepreload" href="/assets/ledger/activity.js">
-<link rel="modulepreload" href="/assets/ledger/plan.js">
-<link rel="modulepreload" href="/assets/ledger/research.js">
-<link rel="modulepreload" href="/assets/ledger/candles.js">
-<link rel="modulepreload" href="/assets/ledger/news.js">
-<link rel="modulepreload" href="/assets/ledger/start.js">
+<script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s='XEQT.TO,RY.TO,ENB.TO,SHOP.TO,AAPL,BTC-CAD,CNR.TO,VFV.TO,NVDA,^GSPTSE,^GSPC,^IXIC,^DJI,MSFT,GOOGL,AMZN,META,AVGO,TSLA,TD.TO,BRK-B,JPM,LLY,V,WMT,BN.TO,MA,XOM,COST,NFLX,ORCL,BMO.TO,CNQ.TO,BNS.TO,USDCAD=X';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).catch(()=>null)}}}catch(e){}</script>
+<link rel="stylesheet" href="/assets/ledger/mb-LGICJQJN.css">
+<link rel="modulepreload" href="/assets/ledger/mb-KT64P7JG.js">
+<link rel="modulepreload" href="/assets/ledger/mb-XQY2EJOT.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -70,10 +57,10 @@
     </div>
   </header>
 </div>
-<div id="banner" hidden><div class="wrap"><p><span class="long">These are sample numbers, so you can look around first.</span><span class="short">Sample numbers</span></p><button type="button" class="link" data-act="intro">How it works</button><button type="button" class="link" data-act="setup">Use my own<span class="long"> numbers</span></button></div></div>
+<div id="banner" hidden><div class="wrap"><p><span class="long">These are sample numbers</span><span class="short">Sample numbers</span></p><button type="button" class="link" data-act="intro">How it works</button><button type="button" class="link" data-act="setup">Use my own<span class="long"> numbers</span></button></div></div>
 <main id="main" tabindex="-1"></main>
 <footer class="foot"><div class="wrap"><a href="/">ryangiang.com</a><span>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</span></div></footer>
 <noscript><p style="padding:2rem">My Budget needs JavaScript to run.</p></noscript>
-<script type="module" src="/assets/ledger/app.js"></script>
+<script type="module" src="/assets/ledger/mb-KT64P7JG.js"></script>
 </body>
 </html>

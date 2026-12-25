@@ -242,7 +242,7 @@ function clean(d) {
   const holdings = rows(d.holdings, h => {
     if (!str(h.symbol) || !Array.isArray(h.trades)) return false;
     text(h, 'id', 'h-' + h.symbol); text(h, 'name', h.symbol); text(h, 'sector'); text(h, 'account'); text(h, 'currency', 'CAD');
-    if (h.manual != null && !num(h.manual)) { h.manual = null; bad++; }
+    if (h.manual != null && !num(h.manual)) { h.manual = null; bad++; } if (h.cash) { h.cash = h.custom = true; h.manual = 1; h.currency = h.currency === 'USD' ? 'USD' : 'CAD'; }
     const had = h.trades.length;
     h.trades = rows(h.trades, t => {
       if (!str(t.id) || !isDate(t.date) || !['buy', 'sell'].includes(t.type) || !num(t.shares) || !num(t.price)) return false;
@@ -622,15 +622,15 @@ export function valued() {
   const rows = db.holdings.map(h => {
     const q = quote(h.symbol), cur = currencyOf(h), rate = fx(cur), p = position(h, '9999', cur);
     const own = db.sample && !h.custom && !h.quoted ? null : h.manual ?? null;
-    const price = q?.price ?? own ?? p.avg, basis = q ? 'live' : own == null ? 'paid' : h.quoted && !h.custom ? 'last' : 'set';
+    const price = q?.price ?? own ?? p.avg, basis = h.cash ? 'set' : q ? 'live' : own == null ? 'paid' : h.quoted && !h.custom ? 'last' : 'set';
     const value = rate == null ? null : p.shares * price * rate, cost = rate == null ? null : p.costCad;
-    const gain = value == null || basis === 'paid' ? null : value - cost;
+    const gain = value == null || basis === 'paid' || h.cash ? null : value - cost;
     const session = sessionOf(q), move = rate != null ? dayMove(h, q, session) : null;
     return { h, ...p, price, cur, live: !!q, basis, native: p.shares * price, value, costCad: cost, gain, gainPct: gain == null ? null : cost ? gain / cost * 100 : 0, dayPct: q?.changePct ?? null, session, today: isToday(q), around: q?.type === 'CRYPTOCURRENCY', dayGain: move ? move.gain * rate : null, dayBase: move ? move.base * rate : null, name: q?.name || h.name || h.symbol, spark: q?.spark || [], type: kindName(q?.type) || h.type || 'Other' };
   });
-  const open = rows.filter(r => r.shares > 0).sort((a, b) => (b.value || 0) - (a.value || 0)), sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0);
+  const open = rows.filter(r => r.shares > 0).sort((a, b) => !!a.h.cash - !!b.h.cash || (b.value || 0) - (a.value || 0)), sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0);
   const counted = open.filter(r => r.value != null), missing = open.filter(r => r.value == null), unpriced = counted.filter(r => r.basis === 'paid');
-  const value = sum(counted, 'value'), cost = sum(counted, 'costCad'), gain = unpriced.length ? null : sum(counted, 'gain'), costRough = counted.some(r => r.shares && r.costRough), realisedRough = rows.some(r => r.realisedRough);
+  const value = sum(counted, 'value'), cash = sum(counted.filter(r => r.h.cash), 'value'), cost = sum(counted.filter(r => !r.h.cash), 'costCad'), gain = unpriced.length ? null : sum(counted, 'gain'), costRough = counted.some(r => !r.h.cash && r.shares && r.costRough), realisedRough = rows.some(r => !r.h.cash && r.realisedRough);
   // one day's figure holds one day's moves: the latest stock day. What last moved on another day is left out and named
   const quoted = rows.filter(r => listedSymbol(r.h) && (r.shares > 0 || !!r.session && r.h.trades.some(t => t.date >= r.session)));
   const latest = list => list.reduce((a, r) => r.session > a ? r.session : a, ''), session = latest(quoted.filter(r => !r.around)) || latest(quoted);
@@ -638,7 +638,7 @@ export function valued() {
   const known_ = moving.length && moving.every(r => r.dayGain != null), base = known_ ? sum(moving, 'dayBase') : 0, gained = known_ ? sum(moving, 'dayGain') : 0;
   const dayGain = known_ && (base || gained) ? gained : null, sessionToday = moving.some(r => r.session === session && r.today);
   open.forEach(r => { r.weight = value && r.value != null ? r.value / value * 100 : 0; });
-  return { rows: open, closed: rows.filter(r => !r.shares), value, cost, gain, gainPct: gain == null ? null : cost ? gain / cost * 100 : 0, dayGain, dayPct: dayGain == null ? null : base ? dayGain / base * 100 : 0, session, sessionToday, left, realised: rows.some(r => r.realised && r.realisedCad == null) ? null : sum(rows, 'realisedCad'), missing, unpriced, costRough, realisedRough };
+  return { rows: open, closed: rows.filter(r => !r.shares && !r.h.cash), value, cash, cost, gain, gainPct: gain == null ? null : cost ? gain / cost * 100 : 0, dayGain, dayPct: dayGain == null ? null : base ? dayGain / base * 100 : 0, session, sessionToday, left, realised: rows.some(r => !r.h.cash && r.realised && r.realisedCad == null) ? null : sum(rows.filter(r => !r.h.cash), 'realisedCad'), missing, unpriced, costRough, realisedRough };
 }
 const kindName = t => ({ EQUITY: 'Stock', ETF: 'ETF', CRYPTOCURRENCY: 'Crypto', MUTUALFUND: 'Fund' })[t];
 export const worth = () => {

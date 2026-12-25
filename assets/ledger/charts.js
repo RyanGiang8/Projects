@@ -58,7 +58,7 @@ function allot(items, count) { // whole lines per item, largest remainder, never
 export function flow(node, { sources, dests, run, onHover, onUnit }) {
   const total = Math.max(1, dests.reduce((s, d) => s + d.amount, 0));
   let hot = null, raf = 0;
-  live(node, width => {
+  const draw = width => {
     cancelAnimationFrame(raf); node.classList.remove('drawing');
     const large = grown > 1.05 && width < 560 * grown, wide = Math.max(1, Math.min(grown, width / 560)); let need = null;
     node.classList.toggle('stacked', large);
@@ -113,7 +113,7 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
     if (run && !run.over && !calm()) {
       let was = 0; run.e ||= 0; if (pour) { node.classList.add('drawing'); show(run.e); } paint(run.e);
       const step = now => {
-        if (!node.isConnected) return; const over = document.querySelector('dialog[open]');
+        if (!node.isConnected) return; const over = document.querySelector('dialog[open]'); if (node.getBoundingClientRect().bottom < 0) { was = 0; raf = requestAnimationFrame(step); return; } // scrolled past: it waits, so the scrolling gets the whole frame
         if (was && !(over && !over.contains(node))) run.e += Math.min(now - was, 50); was = now; // it waits while a pop-up covers it, and a page left in the background picks up where it was
         if (run.e >= whole) return rest(); if (pour) show(run.e); paint(run.e); raf = requestAnimationFrame(step);
       };
@@ -124,7 +124,10 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
     cv.onpointermove = e => { if (e.pointerType !== 'mouse') return; const l = near(e); cv.style.cursor = l ? 'pointer' : ''; set(l ? l.id : null); };
     cv.onpointerleave = () => set(null); cv.onclick = e => { const l = near(e); if (l) location.hash = l.href; };
     node.querySelectorAll('.flow-dest').forEach(a => { const on = () => set(a.dataset.id), off = () => set(null); a.onpointerenter = e => { if (e.pointerType === 'mouse') on(); }; a.onfocus = () => { if (a.matches(':focus-visible')) on(); }; a.onpointerleave = a.onblur = off; });
-  });
+  };
+  live(node, draw);
+  /* from the beginning once more: used when the introduction closes. It starts a moment late, so the pop-up is out of the way */
+  node.replay = () => { if (!run || calm()) return; Object.assign(run, { pour: true, e: -240, over: false }); draw(Math.round(node.clientWidth)); };
 }
 
 /* ---------- line chart: crosshair, arrow keys, optional headline pins ---------- */

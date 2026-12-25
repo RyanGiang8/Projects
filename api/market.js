@@ -7,22 +7,24 @@ const YAHOO = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo
 const MIN = 60e3, HOUR = 60 * MIN;
 const memory = new Map();
 
+/* everyone asking for the same thing at once shares one request. An answer with a part missing (in `thin`) is asked for again after a minute */
+const pending = new Map(), thin = new WeakSet();
 async function cached(key, ttl, load) {
   const hit = memory.get(key);
-  if (hit && Date.now() - hit.at < ttl) return hit.value;
-  try {
-    const value = await load();
+  if (hit && Date.now() - hit.at < (hit.thin ? Math.min(ttl, 60e3) : ttl)) return hit.value;
+  if (!pending.has(key)) pending.set(key, load().then(value => {
     if (memory.size > 600) memory.delete(memory.keys().next().value);
-    memory.set(key, { at: Date.now(), value });
+    memory.set(key, { at: Date.now(), value, thin: value && typeof value === 'object' && thin.has(value) });
     return value;
-  } catch (err) {
+  }).finally(() => pending.delete(key)));
+  try { return await pending.get(key); } catch (err) {
     if (hit) return hit.value; // stale beats nothing
     throw err;
   }
 }
 
-async function get(url, as = 'json') {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: '*/*' }, signal: AbortSignal.timeout(8000) });
+async function get(url, as = 'json', ms = 8000) {
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: '*/*' }, signal: AbortSignal.timeout(ms) });
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
   return as === 'json' ? res.json() : res.text();
 }
@@ -110,11 +112,27 @@ function about(symbol) {
       const n = last('quarterlyOrdinarySharesNumber')?.reportedValue?.raw, p = last('trailingNetIncome'), cap = n * m.regularMarketPrice / (m.currency === 'GBp' ? 100 : 1) / 1e6;
       // some companies count only one class of their shares. Where the size is known from elsewhere, the two have to agree
       // A foreign company's US listing often stands for several of its shares, or for part of one, so there the count alone says nothing about size
-      const us = !/[.=^]/.test(symbol), live = us ? (await sizes()).of(symbol.replace('-', '/')) : 0, known = live || SAVED.us.find(x => x[0] === symbol)?.[3] || (SAVED.ca.find(x => x[0] === symbol)?.[3] || 0) * 1.4, unit = m.regularMarketPrice / (m.currency === 'GBp' ? 100 : 1), cur = p?.currencyCode;
-      const fits = known ? known / cap < 1.35 && cap / known < 1.35 : !us || !OVERSEAS.has(symbol), shares = n > 0 && fits ? n : live ? live * 1e6 / unit : null;
+      const isUs = !/[.=^]/.test(symbol), live = isUs ? (await sizes()).of(symbol) : 0, known = live || SAVED.us.find(x => x[0] === symbol)?.[3] || (SAVED.ca.find(x => x[0] === symbol)?.[3] || 0) * 1.4, unit = m.regularMarketPrice / (m.currency === 'GBp' ? 100 : 1), cur = p?.currencyCode;
+      const fits = known ? known / cap < 1.35 && cap / known < 1.35 : !isUs || !OVERSEAS.has(symbol), shares = n > 0 && fits ? n : live ? live * 1e6 / unit : null;
       if (shares) Object.assign(out, { shares, profit: p?.reportedValue?.raw ?? null, profitCur: p?.currencyCode || null, profitTo: p?.asOfDate || null });
     } catch { /* the rest still stands */ }
+    try { const q = isAmerican(symbol) ? (await american()).get(symbol) : /\.(TO|V)$/.test(symbol) ? (await canada()).find(x => x.symbol === symbol) : null; if (q) Object.assign(out, { size: num(q.marketCap), pe: q.trailingPE > 0 ? num(q.trailingPE) : null, ahead: q.forwardPE > 0 ? num(q.forwardPE) : null, eps: num(q.epsTrailingTwelveMonths) }); } catch { thin.add(out); /* worked out from the reports instead */ }
     return out;
+  });
+}
+const isAmerican = s => /^[A-Z]+(-[A-Z])?$/.test(s);
+
+/* ---------- the business: what it sells and what it keeps, year by year, as the company reported it ---------- */
+function business(symbol) {
+  return cached('business:' + symbol, 12 * HOUR, async () => {
+    const at = encodeURIComponent(symbol), now = Math.floor(Date.now() / 1000), want = ['annualOperatingRevenue', 'annualNetIncome', 'annualFreeCashFlow', 'quarterlyTotalDebt', 'quarterlyCashCashEquivalentsAndShortTermInvestments'];
+    const t = await yahoo(`/ws/fundamentals-timeseries/v1/finance/timeseries/${at}?symbol=${at}&type=${want.join()}&period1=${now - 2e8}&period2=${now}`), of = k => ((t.timeseries?.result || []).find(x => x[k])?.[k] || []).filter(x => x?.reportedValue && x.asOfDate);
+    const sales = of(want[0]), v = (l, d) => l.find(x => x.asOfDate === d)?.reportedValue.raw ?? null, last = l => l[l.length - 1], cur = last(sales)?.currencyCode, profit = of(want[1]), free = of(want[2]), debt = last(of(want[3])), cash = last(of(want[4]));
+    const years = sales.filter(x => x.currencyCode === cur && x.reportedValue.raw > 0).slice(-5).map(x => ({ end: x.asOfDate, sales: x.reportedValue.raw, profit: v(profit, x.asOfDate), free: v(free, x.asOfDate) }));
+    // the parts are shown only when they are all there: together they come to the year's sales
+    const y = last(sales), l = (y?.businessSegmentData || []).filter(p => p.segmentType === 'Business' && p.segmentName && p.dataValue), sum = l.reduce((s, p) => s + p.dataValue, 0), whole = l.length > 1 && l.every(p => p.dataValue > 0) && Math.abs(sum / y.reportedValue.raw - 1) < .03;
+    const both = debt && cash && debt.asOfDate === cash.asOfDate && debt.currencyCode === cur && cash.currencyCode === cur;
+    return { symbol, cur: cur || null, years, parts: whole ? l.map(p => [String(p.segmentName).slice(0, 60), p.dataValue]).sort((a, b) => b[1] - a[1]) : [], debt: both ? debt.reportedValue.raw : null, cash: both ? cash.reportedValue.raw : null, at: both ? debt.asOfDate : null };
   });
 }
 
@@ -153,18 +171,27 @@ async function tmx(symbol) {
   if (!res.ok) throw new Error('TMX answered ' + res.status);
   return (await res.json()).data?.dividends?.dividends || [];
 }
+/* the largest US listings, from Yahoo's public lists by industry: size, profit, the past year and the next results for each */
+const FIELDS = 'basic_materials communication_services consumer_cyclical consumer_defensive energy financial_services healthcare industrials real_estate technology utilities'.split(' ');
+const KEEP = 'symbol,longName,shortName,quoteType,currency,regularMarketPrice,regularMarketChangePercent,regularMarketVolume,regularMarketTime,averageDailyVolume3Month,marketCap,trailingPE,forwardPE,dividendYield,fiftyTwoWeekHigh,fiftyTwoWeekLow,fiftyTwoWeekChangePercent,fiftyDayAverage,twoHundredDayAverage,earningsTimestamp,earningsTimestampStart,isEarningsDateEstimate,epsTrailingTwelveMonths', KEPT = KEEP.split(',');
+function american() {
+  return cached('us', 15 * MIN, async () => {
+    const got = await Promise.allSettled(FIELDS.map(f => yahoo(`/v1/finance/screener/predefined/saved?scrIds=ms_${f}&count=250&fields=${KEEP}`))), m = new Map();
+    got.forEach(g => (g.value?.finance?.result?.[0]?.quotes || []).forEach(q => { if (q.quoteType === 'EQUITY' && q.currency === 'USD' && q.regularMarketPrice > 0 && SYMBOL.test(q.symbol)) m.set(q.symbol, Object.fromEntries(KEPT.map(k => [k, q[k]]))); }));
+    if (got.some(g => g.status === 'rejected')) thin.add(m); if (m.size < 1000) throw new Error('Too few companies'); return m;
+  });
+}
+const nextResults = (q, now) => { const t = [q?.earningsTimestampStart, q?.earningsTimestamp].map(x => x && toronto(x * 1000)).filter(d => d && d >= now).sort()[0]; return t ? { date: t, about: q.isEarningsDateEstimate !== false, when: '' } : null; };
 function ahead(symbol) {
   return cached('ahead:' + symbol, 6 * HOUR, async () => {
     const now = toronto(Date.now()), ca = /\.(TO|V)$/.test(symbol), us = /^[A-Z]+(-[A-Z])?$/.test(symbol) && !/-(CAD|USD)$/.test(symbol), out = { symbol, results: null, dividend: null }; if (!ca && !us) return out;
-    const pick = l => l.filter(x => x.pay && x.pay >= now && x.amount > 0).sort((a, b) => a.pay < b.pay ? -1 : 1)[0] || null, ny = symbol.replace('-', '.');
-    const jobs = ca ? [
-      canada().then(l => { const q = l.find(x => x.symbol === symbol), t = [q?.earningsTimestampStart, q?.earningsTimestamp].map(x => x && toronto(x * 1000)).filter(d => d && d >= now).sort()[0]; if (t) out.results = { date: t, about: q.isEarningsDateEstimate !== false, when: '' }; }),
-      tmx(symbol.replace(/\.(TO|V)$/, '').replace(/-/g, '.')).then(l => { out.dividend = pick(l.map(x => ({ ex: dayOf(x.exDate), pay: dayOf(x.payableDate), amount: +x.amount, currency: x.currency || 'CAD' }))); })
-    ] : [
-      get(`https://api.nasdaq.com/api/analyst/${ny}/earnings-date`).then(d => { const m = /(estimated|expected)\*? to report earnings on\s+(\d\d\/\d\d\/\d{4})(?:\s+(after market close|before market open))?/.exec(d.data?.reportText || ''), day = m && dayOf(m[2]); if (day && day >= now) out.results = { date: day, about: m[1] === 'estimated', when: m[3] ? m[3].startsWith('after') ? 'after the close' : 'before the open' : '' }; }),
-      Promise.any(['stocks', 'etf'].map(k => get(`https://api.nasdaq.com/api/quote/${ny}/dividends?assetclass=${k}`).then(d => { const l = d.data?.dividends?.rows; if (!l?.length) throw 0; return l; }))).then(l => { out.dividend = pick(l.slice(0, 6).map(x => ({ ex: dayOf(x.exOrEffDate), pay: dayOf(x.paymentDate), amount: +String(x.amount).replace(/[$,]/g, ''), currency: x.currency || 'USD' }))); }, () => {})
+    const pick = l => l.filter(x => x.pay && x.pay >= now && x.amount > 0).sort((a, b) => a.pay < b.pay ? -1 : 1)[0] || null;
+    const bare = symbol.replace(/\.(TO|V)$/, '').replace(/-/g, '.');
+    const jobs = [
+      ca ? canada().then(l => { out.results = nextResults(l.find(x => x.symbol === symbol), now); }) : american().then(m => { out.results = nextResults(m.get(symbol), now); }),
+      tmx(ca ? bare : bare + ':US').then(l => { out.dividend = pick(l.map(x => ({ ex: dayOf(x.exDate), pay: dayOf(x.payableDate), amount: +x.amount, currency: x.currency || (ca ? 'CAD' : 'USD') }))); })
     ];
-    const done = await Promise.allSettled(jobs); if (done.every(j => j.status === 'rejected')) throw new Error('No dates right now');
+    const done = await Promise.allSettled(jobs); if (done.some(j => j.status === 'rejected')) thin.add(out); if (done.every(j => j.status === 'rejected')) throw new Error('No dates right now');
     return out;
   });
 }
@@ -191,17 +218,13 @@ function screen() {
       more.forEach(q => { rows[q.symbol] = [q.name, num(q.price), num(q.changePct), null, null, null, null, null, null, num(q.high52), num(q.low52), null, null]; });
       lists.trending = want.filter(x => rows[x]);
     } catch { /* that one list is left out */ }
+    try { for (const q of (await american()).values()) if (q.marketCap >= 1e10 && !rows[q.symbol]) rows[q.symbol] = brief(q); } catch { /* the lists still stand on their own */ }
     return { lists, rows, time: time * 1000 };
   });
 }
-/* the largest companies by industry, for the heatmap. Prices are live. Sizes come from Nasdaq's public list, or the copy saved with the app when that cannot be reached */
+/* the largest companies by industry, for the heatmap. Prices and sizes are live, or sizes come from the copy saved with the app when those lists cannot be reached */
 const SAVED = require('../assets/ledger/sizes.json'), OVERSEAS = new Set((SAVED.abroad || '').split(' '));
-function sizes() {
-  return cached('sizes', 12 * HOUR, async () => {
-    try { const d = await get('https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&download=true'), m = new Map((d.data?.rows || []).map(x => [x.symbol.trim(), +x.marketCap / 1e6])); if (m.size < 3000) throw 0; return { at: new Date().toISOString().slice(0, 10), of: ny => m.get(ny) }; }
-    catch { return { at: SAVED.at, of: () => 0 }; }
-  });
-}
+const sizes = () => american().then(m => ({ at: new Date().toISOString().slice(0, 10), of: ny => (m.get(String(ny || '').replace('/', '-'))?.marketCap || 0) / 1e6 }), () => ({ at: SAVED.at, of: () => 0 }));
 /* the month's daily closes, always ending on the day the price is from: the feed can be late to add the current day */
 function daily(x) {
   const close = x.indicators?.quote?.[0]?.close || [], at = x.timestamp || [], off = x.meta.gmtoffset || 0, dayOf = t => Math.floor((t + off) / 86400), out = []; let last = 0;
@@ -211,10 +234,10 @@ function daily(x) {
 }
 function map(where) {
   return cached('map:' + where, 60e3, async () => {
-    const list = SAVED[where], [z, q] = await Promise.all([sizes(), quotes(list.map(x => x[0]))]), by = new Map(q.map(x => [x.symbol, x]));
-    const items = list.map(([s, name, group, cap, ny]) => { const x = by.get(s), c = x?.spark || []; if (!x || x.changePct == null) return null; const was = k => c.length > k ? num((x.price / c[c.length - 1 - k] - 1) * 100) : null; return [s, name, group, Math.round(z.of(ny) || cap), num(x.price), num(x.changePct), was(5), c.length > 14 ? num((x.price / c[0] - 1) * 100) : null]; }).filter(Boolean);
+    const list = SAVED[where], [z, q, far] = await Promise.all([sizes(), quotes(list.map(x => x[0])), (where === 'us' ? american() : canada().then(l => new Map(l.map(x => [x.symbol, x])))).catch(() => null)]), by = new Map(q.map(x => [x.symbol, x]));
+    const items = list.map(([s, name, group, cap, ny]) => { const x = by.get(s), c = x?.spark || []; if (!x || x.changePct == null) return null; const was = k => c.length > k ? num((x.price / c[c.length - 1 - k] - 1) * 100) : null; return [s, name, group, Math.round(z.of(ny) || cap), num(x.price), num(x.changePct), was(5), c.length > 14 ? num((x.price / c[0] - 1) * 100) : null, num(far?.get(s)?.fiftyTwoWeekChangePercent)]; }).filter(Boolean);
     if (items.length < list.length / 2) throw new Error('Too few prices');
-    return { items, sizes: z.at, time: Math.max(...q.map(x => x.time)) };
+    const out = { items, sizes: z.at, time: Math.max(...q.map(x => x.time)) }; if (!far) thin.add(out); return out;
   });
 }
 /* the Canadian dollar close of a currency on given past days, from the same feed. A day with nothing within the six
@@ -387,7 +410,26 @@ function parseFeed(xml, feed) {
     return { title, link: plain(tag(it, 'link')), source, dek: dek === title ? '' : dek, time: Date.parse(plain(tag(it, 'pubDate') || tag(it, 'dc:date'))) || 0, tickers: [], about: [] };
   });
 }
-const loadFeed = feed => cached('f:' + feed.url, 5 * MIN, async () => parseFeed(await get(feed.url, 'text'), feed));
+/* a newsroom that has just failed is left alone for a minute and a half; its last headlines stand in if there are any */
+const resting = new Map();
+const loadFeed = feed => {
+  const key = 'f:' + feed.url; if ((resting.get(key) || 0) > Date.now()) return memory.has(key) ? Promise.resolve(memory.get(key).value) : Promise.reject(new Error(feed.source + ' is resting'));
+  return cached(key, 5 * MIN, async () => { try { const l = parseFeed(await get(feed.url, 'text', 5000), feed); if (!l.length) throw new Error(feed.source + ' sent nothing'); resting.delete(key); return l; } catch (e) { resting.set(key, Date.now() + 90e3); throw e; } });
+};
+/* backups: other newsrooms' own feeds, asked only when too few of the usual ones answer in time */
+const own = (source, url) => ({ source, url }), BNN = own('BNN Bloomberg', 'https://www.bnnbloomberg.ca/arc/outboundfeeds/rss/?outputType=xml'), SENSE = own('MoneySense', 'https://www.moneysense.ca/feed/'), STAR = own('Toronto Star', 'https://www.thestar.com/search/?f=rss&t=article&c=business*&l=50&s=start_time&sd=desc');
+const SPARE_CA = [BNN, SENSE, STAR, CTV, GLOBAL, CBC, globe('business')], SPARE_WORLD = [BNN, own('The Wall Street Journal', 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain'), own('BBC News', 'https://feeds.bbci.co.uk/news/business/rss.xml'), own('CBS News', 'https://www.cbsnews.com/latest/rss/moneywatch'), own('Financial Times', 'https://www.ft.com/markets?format=rss'), cnbc(100003114), globe('business')];
+const ABOUT = { technology: 'tech technology ai chip software apple microsoft google nvidia', financials: 'bank banks insurer loan credit visa rbc cibc', energy: 'oil gas energy crude opec pipeline', materials: 'gold copper mining metal lumber steel', industrials: 'airline railway manufacturing factory freight boeing bombardier', consumer: 'retail retailer consumer walmart amazon grocery shoppers', healthcare: 'drug pharma health biotech vaccine hospital', realestate: 'housing home mortgage real estate property', utilities: 'electricity power hydro utility grid', communications: 'telecom wireless media streaming netflix rogers telus', crypto: 'bitcoin crypto ether token' };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+/* everyone is asked at once. The slow ones get two seconds, not eight; if that leaves too little to show, the backups are asked as well. Late answers are kept for the next reader */
+async function gather(feeds, spare, keep, enough = 6, keepSpare = keep) {
+  const got = new Map(), ask = (l, sift) => Promise.all(l.map(f => loadFeed(f).then(v => { got.set(f.url, sift(v)); }, () => {}))), all = [ask(feeds, keep)], has = () => [...got.values()].reduce((n, l) => n + l.length, 0) >= enough;
+  await Promise.race([all[0], pause(2000)]);
+  if (!has()) { const more = spare.filter(f => !feeds.some(x => x.url === f.url)); all.push(ask(more, keepSpare)); await Promise.race([Promise.all(all), pause(2500)]); }
+  if (!got.size) await Promise.all(all); if (!got.size) throw new Error('No news source answered');
+  return { lists: [...got.values()], short: feeds.some(f => !got.has(f.url)) };
+}
+const marked = (l, short) => { if (short) thin.add(l); return l; };
 
 function tidy(lists, limit) {
   const seen = new Map(), oldest = Date.now() - 45 * 24 * HOUR;
@@ -416,8 +458,8 @@ const COMMON = /^(royal|canadian|national|bank|first|american|general|united|gre
 const FILLER = /\b(inc|corp|corporation|company|co|ltd|limited|plc|holdings|group|the|class [a-z]|cad|usd)\b\.?/gi;
 async function forSymbol(symbol) {
   const crypto = symbol.match(/^([A-Z0-9]+)-(CAD|USD)$/);
-  const meta = (await quotes([symbol]).catch(() => []))[0];
-  const name = (meta?.name || symbol).replace(FILLER, ' ').replace(/[^\w&' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const meta = (await Promise.race([quotes([symbol]).catch(() => []), pause(1000).then(() => [])]))[0], bare = symbol.replace(/[.-].*$/, ''); // the name only sharpens the search, so nobody waits long for it
+  const name = (meta?.name || KNOWN_AS[bare]?.[0] || bare).replace(FILLER, ' ').replace(/[^\w&' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const lead = (name.split(' ')[0] || '').toLowerCase();
   const company = !!meta && (meta.type === 'EQUITY' || meta.type === 'CRYPTOCURRENCY');
   const jobs = [loadFeed(yh(crypto ? crypto[1] + '-USD' : symbol, /\.(TO|V|NE|CN)$/.test(symbol)))];
@@ -427,19 +469,24 @@ async function forSymbol(symbol) {
     return (d.news || []).filter(n => (n.relatedTickers || []).includes(symbol) || n.title.toLowerCase().includes(lead))
       .map(n => ({ title: plain(n.title), link: n.link, source: n.publisher, dek: '', time: n.providerPublishTime * 1000, tickers: [] }));
   }));
-  let got = (await Promise.allSettled(jobs)).filter(r => r.status === 'fulfilled').map(r => r.value);
-  if (!got.flat().length) got = [await loadFeed(google(`"${name}" when:14d`)).catch(() => [])];
+  /* Yahoo first. Google News joins in when Yahoo is slow, fails or has next to nothing */
+  const got = []; let failed = 0; const asked = jobs.map(j => j.then(v => { got.push(v); }, () => { failed++; }));
+  await Promise.race([Promise.all(asked), pause(1500)]);
+  if (got.flat().length < 3) await Promise.race([Promise.all([...asked, loadFeed(google(`"${name}"${crypto ? '' : ' (stock OR shares OR earnings OR ETF)'} when:14d`)).then(v => { got.push(v); }, () => { failed++; })]), pause(2000)]);
+  const short = got.length < jobs.length;
   // "about" marks stories that name the holding in the headline, not just ones filed under it. Tickers count only in capitals
   const base = symbol.replace(/[.-].*$/, ''), words = name.split(' ');
   const called = company && lead.length > 2 ? (COMMON.test(words[0]) ? words.slice(0, 2).join(' ') : words[0]).replace(/[^\w& ]/g, '') : '';
-  const names = [called, ...(company ? KNOWN_AS[base] || [] : [])].filter(Boolean);
+  const names = [called, ...(company || !meta && !crypto ? KNOWN_AS[base] || [] : [])].filter(Boolean);
   const byName = names.length ? new RegExp(`\\b(${names.filter(n => n.length > 3 || !/^[A-Z]+$/.test(n)).join('|') || '(?!)'})\\b`, 'i') : null;
   const exact = [base.length > 1 ? base : null, ...names.filter(n => n.length <= 4 && /^[A-Z]+$/.test(n))].filter(Boolean);
   const byTicker = new RegExp(`\\b(${exact.join('|') || symbol.replace(/[^\w]/g, '.')})\\b`);
   const named = { test: t => !!byName?.test(t) || byTicker.test(t) };
+  // neither of them answered: the other newsrooms' headlines, kept only where they name the company
+  if (!got.flat().length && failed) { const more = await gather([...SPARE_WORLD, CTV, POST], [], l => l.filter(i => named.test(i.title)), 1).catch(() => null); if (!more) throw new Error('No news source answered'); got.push(more.lists.flat()); }
   // a headline that spells out some other company's ticker, like "Rayonier (RYN)", was filed here by mistake
   const other = t => { const m = [...t.matchAll(/\((?:[A-Za-z]+: ?)?([A-Z]{2,5})(?:\.[A-Z]+)?\)/g)].map(x => x[1]).filter(x => !/^(ETFS?|CEO|CFO|AI|TFSA|RRSP|FHSA|IPO|EV|EVS|US|UK|EU|GDP|CPI|CRA|SEC|FDA|CAD|USD)$/.test(x)); return m.length && !m.includes(base); };
-  return got.flat().map(it => ({ ...it, tickers: [symbol], about: named.test(it.title) ? [symbol] : [] })).filter(it => it.about.length || !other(it.title));
+  return marked(got.flat().map(it => ({ ...it, tickers: [symbol], about: named.test(it.title) ? [symbol] : [] })).filter(it => it.about.length || !other(it.title)), short);
 }
 /* What several newsrooms report at once, and what is new, comes first. Order only: nothing is written or reworded. */
 const STOP = new Set('a an and are as at be by for from has have how in into is it its new of on or over says than that the their this to up was what why will with canada canadian after more year amid could'.split(' '));
@@ -463,27 +510,25 @@ function lead(items, limit) {
   return out.slice(0, limit);
 }
 async function everyday({ feeds, only, rank, home }) {
-  const got = await Promise.allSettled(feeds.map(loadFeed));
-  if (got.every(r => r.status === 'rejected')) throw new Error('No news source answered');
-  const items = tidy(got.map(r => r.status === 'fulfilled' ? r.value.filter(i => only.test(i.title) && !(home && (!PRESS.test(i.source) || ABROAD.test(i.title) || CRIME.test(i.title)))) : []), rank ? 200 : 80).filter(i => (!home && !rank) || i.kind !== 'release');
-  return (rank ? lead(items, 20) : once(items)).map(i => { const at = i.title.match(PLACE); return at ? { ...i, place: at[0] } : i; });
+  const got = await gather(feeds, home || rank ? SPARE_CA : SPARE_WORLD, l => l.filter(i => only.test(i.title) && !(home && (!PRESS.test(i.source) || ABROAD.test(i.title) || CRIME.test(i.title)))), home ? 3 : 8);
+  const items = tidy(got.lists, rank ? 200 : 80).filter(i => (!home && !rank) || i.kind !== 'release');
+  return marked((rank ? lead(items, 20) : once(items)).map(i => { const at = i.title.match(PLACE); return at ? { ...i, place: at[0] } : i; }), got.short);
 }
 async function news({ symbols, topic, q }) {
   if (!symbols && !q && Object.hasOwn(EVERYDAY, topic || '')) return everyday(EVERYDAY[topic]);
   if (symbols) {
     const list = symbolList(symbols, 20);
     if (!list.length) throw new Error('No valid symbols');
-    const lists = await Promise.all(list.map(forSymbol));
-    if (list.length === 1) return tidy(lists, 40);
+    const got = await Promise.allSettled(list.map(forSymbol)), lists = got.filter(r => r.status === 'fulfilled').map(r => r.value), short = lists.length < got.length || lists.some(l => thin.has(l));
+    if (!lists.length) throw new Error('No news source answered'); if (list.length === 1) return marked(tidy(lists, 40), short);
     // a busy ticker shouldn't drown the rest: up to eight reported stories each, headline mentions first
-    return tidy(lists.map(l => { const t = tidy([l], 60), good = t.filter(i => i.kind !== 'picks' && i.kind !== 'release').sort((a, b) => b.about.length - a.about.length || b.time - a.time).slice(0, 8); return [...good, ...t.filter(i => i.kind === 'picks' || i.kind === 'release').slice(0, 6)]; }), 120);
+    return marked(tidy(lists.map(l => { const t = tidy([l], 60), good = t.filter(i => i.kind !== 'picks' && i.kind !== 'release').sort((a, b) => b.about.length - a.about.length || b.time - a.time).slice(0, 8); return [...good, ...t.filter(i => i.kind === 'picks' || i.kind === 'release').slice(0, 6)]; }), 120), short);
   }
   const feeds = q ? [google(`${q} (stock OR shares OR economy OR market) when:14d`)] : Object.hasOwn(TOPICS, topic || '') ? TOPICS[topic] : null;
   if (!feeds) throw new Error('Unknown topic');
-  const got = await Promise.allSettled(feeds.map(loadFeed));
-  if (got.every(r => r.status === 'rejected')) throw new Error('No news source answered');
-  const items = tidy(got.map(r => r.status === 'fulfilled' ? r.value : []), 80);
-  return q ? items.sort((a, b) => (a.kind === 'picks') - (b.kind === 'picks')) : once(items);
+  /* a backup for an industry or a search is only worth showing if it is on the subject */
+  const about = words(q || ABOUT[topic] || ''), got = await gather(feeds, SPARE_WORLD, l => l, 5, l => l.filter(i => [...words(i.title)].some(w => about.has(w)))), items = tidy(got.lists, 80);
+  return marked(q ? items.sort((a, b) => (a.kind === 'picks') - (b.kind === 'picks')) : once(items), got.short);
 }
 
 /* ---------- one story: what the newsroom says it is about, and three short sentences from it. Never the article itself ---------- */
@@ -596,6 +641,7 @@ module.exports = async function handler(req, res) {
     if (maxAge) res.setHeader('Vercel-CDN-Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=${late}`);
     res.end(JSON.stringify(body));
   };
+  const sendAll = (body, maxAge, late) => thin.has(body) ? send(200, body, 45, 15) : send(200, body, maxAge, late);
   if (req.method !== 'GET') return send(405, { error: 'GET only' });
   try {
     if (p.op === 'quotes') return send(200, { quotes: await quotes(symbolList(p.symbols, 90)) }, 25, 20); // a price is never handed out long after it was fetched
@@ -613,13 +659,14 @@ module.exports = async function handler(req, res) {
       if (!symbol || !Object.hasOwn(REACH, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
       return send(200, await bars(symbol, p.range), 120);
     }
-    if (p.op === 'about') { const [symbol] = symbolList(p.symbol, 1); return symbol ? send(200, await about(symbol), 300) : send(400, { error: 'Unknown symbol' }); }
+    if (p.op === 'about') { const [symbol] = symbolList(p.symbol, 1); return symbol ? sendAll(await about(symbol), 300) : send(400, { error: 'Unknown symbol' }); }
+    if (p.op === 'business') { const [symbol] = symbolList(p.symbol, 1); return symbol ? send(200, await business(symbol), 3600, 86400) : send(400, { error: 'Unknown symbol' }); }
     if (p.op === 'screen') return !p.where || p.where === 'us' ? send(200, await screen(), 90, 60) : p.where === 'ca' ? send(200, await screenCa(), 90, 60) : send(400, { error: 'Unknown market' });
     if (p.op === 'ahead' || p.op === 'splits') {
       const got = await Promise.allSettled(symbolList(p.symbols, 30).map(p.op === 'ahead' ? ahead : splits));
-      return send(200, { [p.op]: got.filter(r => r.status === 'fulfilled').map(r => r.value) }, 3600);
+      const l = got.filter(r => r.status === 'fulfilled').map(r => r.value); return send(200, { [p.op]: l }, l.length < got.length || l.some(v => thin.has(v)) ? 60 : 3600, 60);
     }
-    if (p.op === 'map') return ['us', 'ca'].includes(p.where) ? send(200, await map(p.where), 60, 60) : send(400, { error: 'Unknown market' });
+    if (p.op === 'map') return ['us', 'ca'].includes(p.where) ? sendAll(await map(p.where), 60, 60) : send(400, { error: 'Unknown market' });
     if (p.op === 'search') {
       const q = String(p.q || '').trim().slice(0, 60);
       return send(200, { results: q ? await search(q) : [] }, 3600);
@@ -633,7 +680,9 @@ module.exports = async function handler(req, res) {
     if (p.op === 'rates') return send(200, await rates(), 3600);
     if (p.op === 'figures') return send(200, { figures: await figures() }, 3600);
     if (p.op === 'dates') return send(200, { dates: await dates() }, 3600);
-    if (p.op === 'news') return send(200, { items: await news({ symbols: p.symbols, topic: p.topic, q: String(p.q || '').trim().slice(0, 80) }), at: Date.now() }, 300);
+    if (p.op === 'news') { // after a quiet spell the last page is handed over at once and a new one is made behind it; one with a newsroom missing is made again sooner
+      const items = await news({ symbols: p.symbols, topic: p.topic, q: String(p.q || '').trim().slice(0, 80) }); return send(200, { items, at: Date.now() }, thin.has(items) ? 45 : 300, 7200);
+    }
     if (p.op === 'story') { const got = await story(p); return send(200, got, got.ok ? 3600 : 300); }
     return send(400, { error: 'Unknown request' });
   } catch (err) {

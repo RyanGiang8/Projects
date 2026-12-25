@@ -44,16 +44,29 @@ export default function makeNews(ctx) {
 
   /* ---------- the feed ---------- */
   /* an answer is kept for five minutes, and a question already on its way is not asked twice */
-  const cache = new Map();
+  const cache = new Map(), pause = ms => new Promise(r => setTimeout(r, ms));
   function ask(op, params = {}) {
     const k = op + JSON.stringify(params), hit = cache.get(k); if (hit && Date.now() - hit.at < 3e5) return hit.p;
     const e = { at: Date.now(), p: api(op, params) }; cache.set(k, e);
     e.p.then(d => { e.d = d; }, () => { if (cache.get(k) === e) cache.delete(k); }); return e.p;
   }
   const known = new Map(), inTopic = new Map(); // every story that has come in, by its link, and the everyday sections it came with
-  const get = params => ask('news', params).then(d => { const l = d.items || []; l.forEach(i => { known.set(i.link, i); if (Object.hasOwn(MONEY, params.topic || '')) inTopic.set(i.link, [...(inTopic.get(i.link) || []), params.topic]); }); return l; });
-  const clear = () => cache.clear();
-  const quietly = p => p.catch(() => null), pause = ms => new Promise(r => setTimeout(r, ms));
+  /* the last headlines that came in stay on this device. If the sources are slow or silent they are shown, with the time they are from */
+  const SHELF = 'mb_news'; let from = 0;
+  const shelf = () => { try { return JSON.parse(localStorage.getItem(SHELF)) || {}; } catch { return {}; } };
+  const shelve = (k, d) => { if (!d.items?.length) return; const all = { ...shelf(), [k]: { at: d.at, items: d.items.slice(0, 40) } }, keep = Object.entries(all).filter(([, x]) => Date.now() - x.at < 3 * DAY).sort((a, b) => b[1].at - a[1].at).slice(0, 14); try { localStorage.setItem(SHELF, JSON.stringify(Object.fromEntries(keep))); } catch { try { localStorage.removeItem(SHELF); } catch { /* nothing is kept */ } } };
+  const forget = () => { try { localStorage.removeItem(SHELF); } catch { /* nothing was kept */ } };
+  function headlines(params) {
+    const k = JSON.stringify(params), had = shelf()[k], old = had && Date.now() - had.at < 3 * DAY ? had : null;
+    const now = ask('news', params).catch(e => { if (!navigator.onLine) throw e; return pause(900).then(() => ask('news', params)); }); // one more try
+    now.then(d => { shelve(k, d); if (Date.now() - d.at > 6e5) setTimeout(() => { cache.delete('news' + k); ask('news', params).then(x => shelve(k, x)).catch(() => {}); }, 4000); }, () => {}); // handed over from store: the newer page is fetched for next time
+    let done = false; now.then(() => { done = true; }, () => {}); const stored = () => { if (!done) { from = old.at; note_(); } return old; };
+    return old ? Promise.race([now.then(d => d.items?.length ? d : old, stored), pause(4000).then(stored)]) : now;
+  }
+  const note_ = () => { const page = $('.n-page'); if (!page || !from || $('.n-old', page)) return; const p = document.createElement('p'); p.className = 'n-old'; p.setAttribute('role', 'status'); p.innerHTML = html`Headlines from ${S.iso(new Date(from)) === S.today() ? date(from, 't') : date(from)}, because the sources are slow to answer. <button type="button" class="link" data-act="reload">Try again</button>`; ($('.n-bar', page) || page.firstElementChild).after(p); };
+  const get = params => headlines(params).then(d => { const l = d.items || []; l.forEach(i => { known.set(i.link, i); if (Object.hasOwn(MONEY, params.topic || '')) inTopic.set(i.link, [...(inTopic.get(i.link) || []), params.topic]); }); return l; });
+  const clear = () => { cache.clear(); from = 0; };
+  const quietly = p => p.catch(() => null);
 
   const about = i => i.about?.[0] || '';
 
@@ -154,7 +167,7 @@ export default function makeNews(ctx) {
     const held = heldNow(), here = location.hash, still = () => location.hash === here && $('#n-top');
     main.innerHTML = html`<div class="wrap page n-page n-front">${bar(s, html`<h1><span class="sr">News for </span>${day()}</h1>`)}
       <section id="n-top" class="n-top n-wait" aria-label="Top stories"><div class="n-lead">${ghost.lines(1)}</div><div class="n-next">${ghost.lines(3)}</div></section></div>
-      <section class="n-band" id="n-band"><div class="wrap"><h2>${known ? `Your money in ${date(me.month, 'm')}` : 'Everyday money'}</h2><ul>${rows.map(bandRow)}</ul><p class="n-src" hidden>Figures across Canada come from Statistics Canada.</p>${known ? '' : html`<p class="n-none">Add what you spend and your own figures sit beside these. <a href="#/start">Get started</a></p>`}</div></section>
+      <section class="n-band" id="n-band"><div class="wrap"><h2>${known ? `Your money in ${date(me.month, 'm')}` : 'Everyday money'}</h2><ul>${rows.map(bandRow)}</ul>${known ? '' : html`<p class="n-none">Add what you spend and your own figures sit beside these. <a href="#/start">Get started</a></p>`}</div></section>
       <div class="wrap n-foot"><section id="n-own" ${held.length ? '' : raw('hidden')}><h2><a href="#/news/holdings">What you own${icon('next')}</a></h2><ul class="n-own">${held.slice(0, 3).map(r => html`<li><a class="n-tick" href="${link(r.h.symbol)}"><b>${short(r.h.symbol)}</b>${move(r.h.symbol, r.dayPct)}</a><div>${ghost.lines(1)}</div></li>`)}</ul></section>
         <section id="n-figs"><h2>Canada in figures</h2>${ghost.lines(3, 'Loading figures')}</section><section id="n-up"><h2>Coming up</h2>${ghost.lines(3, 'Loading dates')}</section></div>`;
     wire();
@@ -170,7 +183,7 @@ export default function makeNews(ctx) {
       const figs = quietly(ask('figures')).then(d => {
         const l = d?.figures || []; if (!still()) return l; const mine_ = rows.map(r => r.figure).filter(Boolean);
         rows.forEach((r, n) => { const c = li(n) && $('.n-canada', li(n)); if (c) { c.classList.remove('n-wait'); c.innerHTML = rowFigure(l.find(f => f.id === r.figure)); } });
-        $('.n-src', band).hidden = !l.some(f => mine_.includes(f.id) && f.source === 'Statistics Canada');
+        
         const rest = l.filter(f => !mine_.includes(f.id)).slice(0, 5), box = $('#n-figs'); if (rest.length) box.innerHTML = html`<h2>Canada in figures</h2>${figureList(rest)}`; else box.remove(); return l;
       });
       const told_ = Promise.all(rows.map(async (r, n) => {
@@ -433,5 +446,5 @@ export default function makeNews(ctx) {
     newsmore: () => { many += PAGE; grow(); note(); },
     kind: b => { const k = b.dataset.v; ui[k] = !ui[k]; stories(false); $(`#news-filt [data-v="${k}"], .n-only [data-v="${k}"]`)?.focus({ preventScroll: true }); }
   };
-  return { view, act, get, clear, story, pickKinds, home, homeNews, homeLine };
+  return { view, act, get, clear, forget, story, pickKinds, home, homeNews, homeLine };
 }

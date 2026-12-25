@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Budget | Ryan Giang</title>
+<meta name="description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
+<link rel="canonical" href="https://ryangiang.com/my-budget">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ryan Giang">
+<meta property="og:title" content="My Budget | Ryan Giang">
+<meta property="og:description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
+<meta property="og:url" content="https://ryangiang.com/my-budget">
+<meta property="og:image" content="https://ryangiang.com/og/og-my-budget.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "My Budget", "url": "https://ryangiang.com/my-budget", "description": "A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.", "applicationCategory": "FinanceApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "image": "https://ryangiang.com/og/og-my-budget.jpg", "author": {"@type": "Person", "name": "Ryan Giang", "url": "https://ryangiang.com/"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CAD"}}</script>
+<meta name="theme-color" content="#0F1612">
+<link rel="icon" href="/assets/ledger/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/ledger/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap"></noscript>
+<link rel="manifest" href="/assets/ledger/manifest.json">
+<!--files-->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="chrome">
+  <section class="board" id="board" aria-label="Stock prices today">
+    <span class="board-state off"><i></i>Connecting</span>
+    <div class="lane"><div class="track-b"></div></div>
+    <button type="button" class="board-hold" aria-label="Pause the board" aria-pressed="false"><i></i></button>
+  </section>
+  <header class="bar glass" id="bar">
+    <a class="brand" href="#/overview"><svg viewBox="4 4 24 24" aria-hidden="true"><path class="l1" d="M4 28V16A12 12 0 0 1 16 4v12a12 12 0 0 1-12 12z"/><path class="l2" d="M28 28V16A12 12 0 0 0 16 4v12a12 12 0 0 0 12 12z"/></svg><span class="tw"><span data-app>My Budget</span><span class="now" aria-hidden="true"></span></span></a>
+    <nav class="mainnav" aria-label="Main" id="nav">
+      <a href="#/overview" data-nav="overview"><span data-icon="overview"></span>Home</a>
+      <a href="#/activity" data-nav="activity"><span data-icon="activity"></span>Activity</a>
+      <a href="#/plan" data-nav="plan"><span data-icon="plan"></span>Plan</a>
+      <a href="#/portfolio" data-nav="invest"><span data-icon="portfolio"></span>Invest</a>
+      <a href="#/research" data-nav="research" class="hide-s"><span data-icon="research"></span>Research</a>
+      <a href="#/news" data-nav="news"><span data-icon="news"></span>News</a>
+      <button type="button" class="tab-add" data-act="add" aria-label="Add a transaction"><span data-icon="plus"></span></button>
+    </nav>
+    <div class="tools">
+      <button type="button" id="status" data-act="refresh"></button>
+      <a class="icon" href="#/start" data-nav="start" aria-label="Get started and help"><span data-icon="help"></span></a>
+      <button type="button" class="icon" data-act="settings" aria-label="Settings"><span data-icon="gear"></span></button>
+      <button type="button" class="solid add" data-act="add" title="Shortcut: N"><span data-icon="plus"></span>Add</button>
+    </div>
+  </header>
+</div>
+<div id="banner" hidden><div class="wrap"><p><span class="long">These are sample numbers</span><span class="short">Sample numbers</span></p><button type="button" class="link" data-act="intro">How it works</button><button type="button" class="link" data-act="setup">Use my own<span class="long"> numbers</span></button></div></div>
+<main id="main" tabindex="-1"></main>
+<footer class="foot"><div class="wrap"><a href="/">ryangiang.com</a><span>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</span></div></footer>
+<noscript><p style="padding:2rem">My Budget needs JavaScript to run.</p></noscript>
+<!--app-->
+</body>
+</html>

@@ -47,7 +47,7 @@ export default function (ctx) {
     const [title, lede] = sample ? ['Make it yours', 'The numbers you see now are samples. Answer four short questions and your own replace them.'] : zero ? ['Get started', 'Answer four short questions to fill in the basics, or take the steps below one at a time.'] : n === l.length ? ['You are all set', 'Come back here any time you want a reminder of how something works.'] : ['Get started', 'Do these in order, or skip around. Each one ticks itself off.'];
     main.innerHTML = html`<div class="wrap page start"><div class="start-top"><h1>${title}</h1><p class="lede">${lede}</p>
       ${sample || zero ? html`<div class="row"><button type="button" class="solid large" data-act="setup">${sample ? 'Use my own numbers' : 'Answer the questions'}</button>${sample ? html`<a class="quiet large" href="#/overview">Keep looking around</a>` : ''}</div>` : ''}</div>
-      <div class="startgrid">${sample ? html`<section class="ahead"><h2>The four questions</h2><ol>${ASKS.map(([q, d], i) => html`<li><span class="no">${i + 1}</span><div><h3>${q}</h3><p>${d}</p></div></li>`)}</ol><p class="ahead-later">Later you can upload statements and add goals and investments.</p></section>`
+      <div class="startgrid">${sample ? html`<section class="ahead"><h2>The four questions</h2><ol>${ASKS.map(([q, d], i) => html`<li><span class="no">${i + 1}</span><div><h3>${q}</h3><p>${d}</p></div></li>`)}</ol></section>`
       : html`<ol class="steps panel">${l.map((s, i) => html`<li class="${s.done ? 'done' : ''}"><details ${s.id === open ? raw('open') : ''} data-step="${s.id}"><summary><span class="no">${s.done ? icon('check') : i + 1}</span><span>${s.name}${s.optional ? html`<small>Optional</small>` : ''}</span></summary><div class="step-body">${body[s.id]()}</div></details></li>`)}</ol>`}
       <section class="how"><div class="v-head"><h2>How it works</h2><button type="button" class="link" data-act="intro">Show the introduction</button></div>${HOW().map(([t, d]) => html`<div><h3>${t}</h3><p>${d}</p></div>`)}</section></div></div>`;
     main.querySelectorAll('[data-step]').forEach(d => d.addEventListener('toggle', () => { if (d.open) { ui.step = d.dataset.step; main.querySelectorAll('[data-step]').forEach(o => { if (o !== d) o.open = false; }); } }));
@@ -107,11 +107,11 @@ export default function (ctx) {
         ${panel(own ? 'Yours alone' : 'Make it yours', own ? 'Your numbers stay in this browser on this device. Download a backup from Settings now and then.' : 'The numbers you see are samples. Answer four short questions to use your own. They stay on this device.', html`<ol class="in-asks">${ASKS.map(([q], i) => html`<li><span class="no">${i + 1}</span>${q}</li>`)}</ol>`)}
       </div>`,
       foot: html`<div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(i => html`<i class="${i ? '' : 'on'}"></i>`)}</div>${own ? '' : html`<button type="button" class="quiet" data-close>Look around first</button>`}<button type="button" class="solid in-next">Next</button><button type="${own ? 'button' : 'submit'}" class="solid in-go" ${own ? raw('data-close') : ''}>${own ? 'Done' : 'Get started'}</button>`,
-      onSubmit: () => { setup(); },
+      onSubmit: () => { ctx.pour(); setup(); },
       ready: f => {
         const d = f.closest('dialog'), row = $('.in-row', f), pips = [...f.querySelectorAll('.pips i')], calm = matchMedia('(prefers-reduced-motion: reduce)').matches, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), at = () => Math.round(row.scrollLeft / (row.clientWidth || 1));
         const mark = () => { const n = at(); pips.forEach((p, i) => p.classList.toggle('on', i <= n)); d.classList.toggle('last', n === pips.length - 1); };
-        row.addEventListener('scroll', mark, { passive: true });
+        row.addEventListener('scroll', mark, { passive: true }); d.addEventListener('close', () => ctx.pour());
         $('.in-next', f).onclick = () => { const n = at() + 1; row.scrollTo({ left: n * row.clientWidth, behavior: calm ? 'auto' : 'smooth' }); if (n >= pips.length - 1) setTimeout(() => $('.in-go', f)?.focus({ preventScroll: true }), calm ? 0 : 420); };
         flow($('#in-flow', f), { run: { pour: true }, sources: PICTURE.sources.map(([name, amount]) => ({ name, amount })), dests: PICTURE.dests.map(([name, amount, group]) => ({ id: name, name, amount, group, color: css('--g-' + group), href: '#/overview' })) });
         /* the strip is the real board's own first prices, or a plain line until they are in */
