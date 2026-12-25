@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="index, follow">
 <title>Whisperly: Free Voice Dictation for Mac | Ryan Giang</title>
-<meta name="description" content="Whisperly is a free, open source dictation app for Mac by Ryan Giang. Hold a key, speak, and your words are typed wherever your cursor is. Runs entirely on your Mac.">
+<meta name="description" content="Whisperly is a free, open source dictation app for Mac by Ryan Giang. Hold a key, speak, see your words as you say them, and they land at your cursor. Runs entirely on your Mac.">
 <link rel="canonical" href="https://ryangiang.com/whisperly">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ryan Giang">
 <meta property="og:title" content="Whisperly: Free Voice Dictation for Mac">
-<meta property="og:description" content="Hold a key, speak, and your words are typed wherever your cursor is. Free, open source, and runs entirely on your Mac.">
+<meta property="og:description" content="Hold a key, speak, see your words as you say them, and they land at your cursor. Free, open source, and runs entirely on your Mac.">
 <meta property="og:url" content="https://ryangiang.com/whisperly">
 <meta property="og:image" content="https://ryangiang.com/og/og-whisperly.jpg">
 <meta property="og:image:width" content="1200">
@@ -18,14 +18,14 @@
 <meta property="og:image:alt" content="Spoken words riding a sound wave into Whisperly's black pill and coming out tidy">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Whisperly: Free Voice Dictation for Mac">
-<meta name="twitter:description" content="Hold a key, speak, and your words are typed wherever your cursor is. Free, open source, and runs entirely on your Mac.">
+<meta name="twitter:description" content="Hold a key, speak, see your words as you say them, and they land at your cursor. Free, open source, and runs entirely on your Mac.">
 <meta name="twitter:image" content="https://ryangiang.com/og/og-whisperly.jpg">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Whisperly",
-  "description": "A free, open source dictation app for Mac. Hold a key, speak, and your words are typed wherever your cursor is.",
+  "description": "A free, open source dictation app for Mac. Hold a key, speak, see your words as you say them, and they land at your cursor.",
   "url": "https://ryangiang.com/whisperly",
   "image": "https://ryangiang.com/Media/Projects/whisperly-icon.png",
   "applicationCategory": "UtilitiesApplication",
@@ -103,10 +103,16 @@ section{padding:112px 0 0}
 
 /* the passes */
 .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 72px;align-items:start}
-.nums{counter-reset:n;margin-top:22px}.nums li{counter-increment:n;position:relative;padding:15px 0 15px 50px;border-bottom:1px solid var(--rule)}.nums li:last-child{border:0}.nums li::before{content:counter(n);position:absolute;left:0;top:15px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--well);font-weight:500}.nums p,.small{color:var(--ink2)}
-.try{display:grid;grid-template-rows:1fr auto;gap:34px;min-height:440px;background:var(--panel);border-radius:26px;box-shadow:inset 0 0 0 1px var(--panel-line);padding:40px 44px 34px}
+.nums{counter-reset:n;margin-top:22px}.nums li{counter-increment:n;position:relative;padding:15px 0 15px 50px;border-bottom:1px solid var(--rule)}.nums li:last-child{border:0}.nums li::before{content:counter(n);position:absolute;left:0;top:15px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--well);font-weight:500}.nums p,.small{color:var(--ink2)}.nums+.small{margin-top:14px}
+.try{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto auto;gap:26px;min-height:440px;background:var(--panel);border-radius:26px;box-shadow:inset 0 0 0 1px var(--panel-line);padding:40px 44px 34px}
 .line{font-size:clamp(1.625rem,1.1rem + 1.7vw,2.5rem);line-height:1.22;letter-spacing:-.02em;font-weight:500;text-wrap:pretty}
-.line span{display:inline-block;white-space:pre;opacity:0;transform:translateY(.45em) rotate(3deg);color:color-mix(in srgb,var(--ink2) 62%,transparent);transition:opacity .45s,transform .7s cubic-bezier(.2,.8,.2,1),color .6s}.line .heard{opacity:1;transform:none}.line .sure{color:var(--ink)}
+.line{position:relative}.line::before{content:"";position:absolute;left:0;top:.14em;width:2px;height:.94em;border-radius:1px;background:var(--ink);animation:blink 1.1s steps(1) infinite}.line.landed::before{display:none}@keyframes blink{50%{opacity:0}}
+.line span{display:inline-block;white-space:pre;opacity:0;transform:translateY(5px)}.line.landed .in{opacity:1;transform:none;transition:opacity .22s,transform .4s cubic-bezier(.2,.8,.2,1)}
+/* the glass above the pill, over the same loose strands as the opening */
+.stage{position:relative;height:150px;margin-inline:-44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding-bottom:12px}.stage svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:1.4}.stage path{vector-effect:non-scaling-stroke}
+.cap{position:relative;height:38px;width:38px;max-width:calc(100% - 48px);border-radius:19px;color:#fff;background:rgba(22,22,22,.64);-webkit-backdrop-filter:blur(5px) saturate(1.2);backdrop-filter:blur(5px) saturate(1.2);box-shadow:inset 0 0 0 .75px rgba(255,255,255,.3),inset 0 1px .5px rgba(255,255,255,.5),inset 0 -1px .5px rgba(255,255,255,.18),0 8px 22px -10px rgba(0,0,0,.45);opacity:0;transform:scale(.7);transform-origin:50% 100%;transition:width .5s cubic-bezier(.25,1.1,.4,1),opacity .18s,transform .4s cubic-bezier(.3,1.25,.5,1)}.cap.on{opacity:1;transform:none}
+.cap>div{position:absolute;inset:0 16px;overflow:hidden}.cap.full>div{-webkit-mask:linear-gradient(90deg,transparent,#000 44px);mask:linear-gradient(90deg,transparent,#000 44px)}
+.cap p{position:absolute;left:0;top:0;width:max-content;white-space:pre;font:500 .9375rem/38px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;transition:transform .5s cubic-bezier(.25,1,.4,1)}.cap span{display:none;opacity:0;transform:translateY(3px);filter:blur(3px);transition:opacity .3s,transform .45s cubic-bezier(.2,.8,.2,1),filter .3s}.cap .here{display:inline-block}.cap .in{opacity:1;transform:none;filter:none}
 .press{display:flex;align-items:center;gap:18px}.press p{flex:1;font-weight:560;color:var(--ink2);line-height:1.3}
 
 /* on your Mac: always dark, like My Budget's price board */
@@ -129,7 +135,7 @@ section{padding:112px 0 0}
   .bar{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
   .hero{height:680px}.intro{padding-top:36px}.intro .lede{font-size:1.1875rem;margin-top:18px}.btns{width:100%;margin-top:22px}.btns>*{flex:1 1 0;padding:0 10px;font-size:1.0625rem}.pause{right:16px;bottom:10px}section{padding-top:72px}.home{margin-top:80px;padding:0}.home .wrap{padding:60px 0}
   #demo video{aspect-ratio:4/5;object-fit:cover;margin-top:22px}
-  .pick .seg{width:100%}.pick .seg button{flex:1;padding:0 6px}.sheet{padding:26px 24px 88px}.sheet .seg{left:24px;bottom:22px}.try{padding:28px 24px 26px;min-height:0}.press{gap:14px}
+  .pick .seg{width:100%}.pick .seg button{flex:1;padding:0 6px}.sheet{padding:26px 24px 88px}.sheet .seg{left:24px;bottom:22px}.try{padding:28px 24px 26px;min-height:0}.stage{margin-inline:-24px}.press{gap:14px}
 }
 @media (max-width:359px){.bar nav{display:none}.bar{grid-template-columns:1fr auto}h1{font-size:2.6rem}.btns>*{font-size:1rem;padding:0 6px}.pick .seg button{font-size:.9375rem;padding:0 3px;white-space:nowrap}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{transition:none!important;animation:none!important}}
@@ -167,26 +173,28 @@ section{padding:112px 0 0}
 
   <section id="demo">
     <div class="wrap">
-      <h2 class="rise">See it for real</h2>
-      <video class="rise" width="1280" height="800" controls muted loop playsinline preload="none" aria-label="Screen recording: Whisperly types a spoken email as it is said, then lays it out with a greeting, paragraphs, bullets and a sign-off"><source src="/assets/whisperly/demo-phone.mp4" type="video/mp4" media="(max-width:640px)"><source src="/assets/whisperly/demo.mp4" type="video/mp4"></video>
-      <p class="after rise">An unedited screen recording. The email is read out by a computer voice.</p>
+      <h2 class="rise">See it in action</h2>
+      <video class="rise" width="2400" height="1500" controls muted loop playsinline preload="none" aria-label="Animated demo: a short email is spoken, the words appear in a glass capsule above the pill, and the finished email lands in the message when the key is released"><source src="/assets/whisperly/toronto-phone.mp4?v=c8888971" type="video/mp4" media="(max-width:640px)"><source src="/assets/whisperly/toronto.mp4?v=5afbe0cc" type="video/mp4"></video>
+      <p class="after rise">An animated demo of Whisperly 1.4.</p>
     </div>
   </section>
 
   <section id="how">
     <div class="wrap two">
       <div>
-        <h2>It types a word once it’s sure</h2>
+        <h2>See your words before they land</h2>
         <ol class="nums">
           <li class="rise"><h3>Hold Fn</h3><p>The pill opens and starts listening.</p></li>
-          <li class="rise"><h3>Speak</h3><p>OpenAI’s Whisper model listens again and again while you talk.</p></li>
-          <li class="rise"><h3>Watch it type</h3><p>A word heard the same way twice is typed. The rest wait in the pill in grey.</p></li>
-          <li class="rise"><h3>Let go</h3><p>It listens through once more, fixes what it misheard, and lays out the text.</p></li>
+          <li class="rise"><h3>Speak</h3><p>Your words appear in glass above the pill as you say them.</p></li>
+          <li class="rise"><h3>Pause for breath</h3><p>OpenAI’s Whisper model finishes each sentence while you carry on.</p></li>
+          <li class="rise"><h3>Let go</h3><p>The tidy text lands at your cursor, all at once.</p></li>
         </ol>
+        <p class="small rise">Rather watch it type as you talk? Turn on Type While Speaking in the menu.</p>
       </div>
       <div class="try rise">
         <p class="line" aria-hidden="true"></p>
-        <div class="press"><button class="key" type="button" aria-label="Hold to watch it listen">fn</button><p>Press and hold</p><div class="pill" aria-hidden="true"><span class="bars"></span></div></div>
+        <div class="stage" aria-hidden="true"><svg viewBox="0 0 600 150" preserveAspectRatio="none"></svg><div class="cap"><div><p></p></div></div><div class="pill"><span class="bars"></span></div></div>
+        <div class="press"><button class="key" type="button" aria-label="Hold to watch it listen">fn</button><p>Press and hold</p></div>
       </div>
     </div>
   </section>
@@ -205,7 +213,7 @@ section{padding:112px 0 0}
         <ol class="nums">
           <li class="rise">Unzip it and drag Whisperly into your Applications folder.</li>
           <li class="rise">Open it. macOS will stop it the first time, because I’m not a registered Apple developer. Go to <b>System Settings</b>, then <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>.</li>
-          <li class="rise">Allow the microphone, so it can hear you, and Accessibility, so it can type for you.</li>
+          <li class="rise">Allow the microphone, so it can hear you, speech recognition, for the live preview, and Accessibility, so it can type for you.</li>
           <li class="rise">Wait a few minutes while it downloads the speech model, about 500 MB. This happens once.</li>
           <li class="rise">Hold Fn and say something.</li>
         </ol>
@@ -309,16 +317,19 @@ section{padding:112px 0 0}
   tabs.forEach((t,i)=>{ t.onclick=()=>open(i,true); t.onkeydown=e=>{ const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0; if(d){ const n=(i+d+3)%3; open(n,true); tabs[n].focus() } } }); open(0,false);
   const again=()=>{ measure(); $$('.seg').forEach(thumb) }; resized(again); document.fonts?.ready.then(again);
 
-  /* ================= hold the key and watch the words firm up ================= */
-  const LINE='Can we move the opening to the end of the month? That gives us time to hang the new sign.', line=$('.line'), press=$('.key'), hint=$('.press p'), pill=$('.pill'), bars=$('.bars'), spans=LINE.split(' ').map(w=>{ const e=span(w); line.append(e,' '); return e });
+  /* ================= hold the key, see the words in glass, let go and the text lands ================= */
+  const LINE='Can we move the opening to the end of the month? That gives us time to hang the new sign.', line=$('.line'), cap=$('.cap'), capP=$('.cap p'), capW=[], press=$('.key'), hint=$('.press p'), pill=$('.pill'), bars=$('.bars'), spans=LINE.split(' ').map(w=>{ const e=span(w); line.append(e,' '); const c=span(w+' '); capP.append(c); capW.push(c); return e });
+  { const W=600, y0=78; $('.stage svg').innerHTML=[0,1,2,3,4].map(k=>{ let d=''; for(let x=0;x<=W;x+=10)d+=(x?'L':'M')+x+' '+(y0+(k-2)*6+26*sin(x*(.012+k*.0017)+k*1.3)*(.55+.45*sin(x*.008+k))).toFixed(1); return `<path d="${d}" style="stroke:var(--t${k+1})" opacity=".55"/>` }).join('') }
   for(let i=0;i<11;i++)bars.append(document.createElement('i')); const bar=[...bars.children]; let on=false,self=0,t0=0,lv=0;
   const times=[]; { let t=350; for(const w of LINE.split(' ')){ times.push(t); t+=130+w.length*26+(/[?.]/.test(w)?380:0) } }
   function hearing(now){ if(!on)return; requestAnimationFrame(hearing); const t=now-t0; let v=0; times.forEach((s,i)=>{ const u=(t-s)/(160+spans[i].textContent.length*24); if(u>0&&u<1)v=Math.max(v,sin(Math.PI*u)) }); lv+=(v-lv)*.25;
     bar.forEach((b,i)=>{ const d=Math.abs(i-5)/5; b.style.transform=`scaleY(${Math.max(.12+.1*(.5+.5*sin(now*.004-i*.65)),lv*(1-.6*d*d)*(.45+.55*(.5+.5*sin(now*(.006+i%4*.0017)+i*1.9)))).toFixed(3)})` });
-    spans.forEach((s,i)=>{ s.classList.toggle('heard',t>times[i]+420); s.classList.toggle('sure',t>times[i]+1350) }); if(self&&t>times[times.length-1]+1500)rest() }
-  function begin(hand){ clearTimeout(self); self=hand?0:1; on=true; t0=performance.now(); spans.forEach(s=>s.className=''); pill.classList.add('on'); press.classList.add('down'); hint.textContent='Listening'; requestAnimationFrame(hearing) }
-  function rest(){ if(!on)return; const t=performance.now()-t0; on=false; self=0; pill.classList.remove('on'); press.classList.remove('down'); hint.textContent='Your turn: press and hold'; spans.forEach((s,i)=>{ if(t>times[i]+80)setTimeout(()=>{ if(!on)s.classList.add('heard','sure') },i*18) }) }
-  if(calm){ spans.forEach(s=>s.classList.add('heard','sure')); $('.press').style.display='none' }
+    while(shown<capW.length&&t>times[shown]+420)word(capW[shown++]); if(self&&t>times[times.length-1]+1100)rest() }
+  let shown=0, landing=0;
+  function word(c){ c.classList.add('here'); const w=capP.offsetWidth-4, max=cap.parentNode.clientWidth-48-32; cap.style.width=Math.min(w,max)+32+'px'; capP.style.transform=`translateX(${Math.min(0,max-w)}px)`; cap.classList.toggle('full',w>max); cap.classList.add('on'); c.classList.add('in') }
+  function begin(hand){ clearTimeout(self); clearTimeout(landing); self=hand?0:1; on=true; shown=0; t0=performance.now(); line.classList.remove('landed'); spans.forEach(s=>s.className=''); capW.forEach(c=>c.className=''); cap.classList.remove('full'); cap.style.width=''; capP.style.transform=''; pill.classList.add('on'); press.classList.add('down'); hint.textContent='Listening'; requestAnimationFrame(hearing) }
+  function rest(){ if(!on)return; const t=performance.now()-t0, n=times.filter(s=>t>s+80).length; on=false; self=0; pill.classList.remove('on'); cap.classList.remove('on'); press.classList.remove('down'); hint.textContent='Your turn: press and hold'; landing=setTimeout(()=>{ if(n){ spans.forEach((s,i)=>s.classList.toggle('in',i<n)); line.classList.add('landed') } },380) }
+  if(calm){ spans.forEach(s=>s.classList.add('in')); line.classList.add('landed'); $('.press').style.display=$('.stage').style.display='none' }
   else { press.addEventListener('pointerdown',e=>{ if(e.button)return; press.setPointerCapture(e.pointerId); begin(true) }); for(const e of['pointerup','pointercancel','lostpointercapture','blur'])press.addEventListener(e,()=>{ if(!self)rest() }); press.addEventListener('contextmenu',e=>e.preventDefault());
     press.addEventListener('keydown',e=>{ if(e.key!==' '&&e.key!=='Enter')return; e.preventDefault(); if(!e.repeat)begin(true) }); press.addEventListener('keyup',e=>{ if(e.key===' '||e.key==='Enter')rest() }) }
 
@@ -333,10 +344,10 @@ section{padding:112px 0 0}
   const turn=now=>{ if(!spin)return; ring(now); requestAnimationFrame(turn) }; const still=()=>{ Q=fit(rc); ring(4000) }; still(); resized(still); document.fonts?.ready.then(still);
 
   /* ================= start things as they come into view ================= */
-  if(calm)$('#demo video').poster='/assets/whisperly/demo'+(innerWidth<=640?'-phone':'')+'.jpg';
+  if(calm)$('#demo video').poster='/assets/whisperly/toronto'+(innerWidth<=640?'-phone':'')+'-still.webp';
   if(!calm){ new IntersectionObserver(e=>{ const was=spin; spin=e[0].isIntersecting; if(spin&&!was)requestAnimationFrame(turn) }).observe(rc);
     const once=(el,f,th)=>new IntersectionObserver((e,o)=>{ if(e[0].isIntersecting){ o.disconnect(); f(el) } },{threshold:th}).observe(el);
-    $$('.rise').forEach(el=>once(el,x=>x.classList.add('in'),.12)); { const v=$('#demo video'); new IntersectionObserver((e,o)=>{ if(e[0].isIntersecting){ o.disconnect(); v.poster='/assets/whisperly/demo'+(innerWidth<=640?'-phone':'')+'.jpg' } },{rootMargin:'700px'}).observe(v); new IntersectionObserver(e=>{ e[0].isIntersecting?v.play().catch(()=>{}):v.pause() },{threshold:.5}).observe(v) } once($('.sheet'),()=>{ if(!goal)auto=setTimeout(()=>go(1),1500) },.5); once($('.try'),()=>{ self=setTimeout(()=>{ if(!on)begin(false) },700) },.5) }
+    $$('.rise').forEach(el=>once(el,x=>x.classList.add('in'),.12)); { const v=$('#demo video'); new IntersectionObserver((e,o)=>{ if(e[0].isIntersecting){ o.disconnect(); v.poster='/assets/whisperly/toronto'+(innerWidth<=640?'-phone':'')+'.webp' } },{rootMargin:'700px'}).observe(v); new IntersectionObserver(e=>{ e[0].isIntersecting?v.play().catch(()=>{}):v.pause() },{threshold:.5}).observe(v) } once($('.sheet'),()=>{ if(!goal)auto=setTimeout(()=>go(1),1500) },.5); once($('.try'),()=>{ self=setTimeout(()=>{ if(!on)begin(false) },700) },.5) }
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
