@@ -1,7 +1,8 @@
 /* Sections rise into place the first time you scroll to them, and their bars and charts draw as they arrive.
    Runs on opacity and transform only, so scrolling stays smooth. New prices never replay it. */
+import { drawIn } from './charts.js';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const WHAT = '.plate h1,.lede,.head.big h1,.panel,.v-sheet>ul>li,.b-sheet>ul>li,.h-accts li,.v-watch li,.v-facts>*,.flow-note,.as-table,.day,.news-day,.story,.steps>li,.how>*,.nudge,.start-top>*,.h-left,.h-pay,.h-moves,.ahead li,.a-side>section,.p-hero,.p-start,.p-sec,.p-cover,.k-cal,.f-out,.y-top,.n-lead,.n-next,.n-band h2,.n-band li,.n-foot>section,.n-read header,.n-read aside>section,.h-news article';
+const WHAT = '.plate h1,.lede,.head.big h1,.panel,.v-sheet>ul>li,.b-sheet>ul>li,.h-accts li,.v-watch li,.v-facts>*,.flow-note,.as-table,.day,.news-day,.story,.steps>li,.how>*,.nudge,.start-top>*,.h-left,.h-pay,.h-moves,.ahead li,.a-side>section,.p-hero,.p-start,.p-sec,.p-cover,.k-cal,.f-out,.y-top,.n-lead,.n-next,.n-band h2,.n-band li,.n-foot>section,.r-hero,.r-map,.n-read header,.n-read aside>section,.h-news article';
 const OUT = 'cubic-bezier(.22,.8,.24,1)';
 let io = null, seen = 0, way = 0;
 
@@ -19,7 +20,8 @@ export function grown(el, now = false, delay = 0) {
   if (calm.matches || !el) return;
   const grow = (sel, from, origin) => el.querySelectorAll(sel).forEach((i, k) => { if (i.closest('.pre')) return; i.style.transformOrigin = origin; i.animate([{ transform: from }, { transform: 'none' }], { duration: now ? 320 : 760, delay: now ? 40 + Math.min(k, 6) * 12 : delay + 140 + Math.min(k, 14) * 26, easing: OUT, fill: 'backwards' }); });
   grow('.track i,.bars i,.meter i,.c-bar i', 'scaleX(0)', 'left'); grow('.cols i,.mini i,.col path,.r-bar i,.y-b i,.t-mini i', 'scaleY(0)', 'bottom');
-  el.querySelectorAll('.mix,.chart>svg:not(:has(.col))').forEach(s => s.animate([{ clipPath: 'inset(-30px 100% -30px -30px)' }, { clipPath: 'inset(-30px)' }], { duration: now ? 400 : 1000, delay: now ? 40 : delay + 140, easing: OUT, fill: 'backwards' }));
+  el.querySelectorAll('.chart>svg,svg.spark').forEach(s => { if (!s.closest('.pre')) drawIn(s, now, now ? 40 : delay + 140); });
+  el.querySelectorAll('.mix').forEach(s => s.animate([{ clipPath: 'inset(-30px 100% -30px -30px)' }, { clipPath: 'inset(-30px)' }], { duration: now ? 400 : 1000, delay: now ? 40 : delay + 140, easing: OUT, fill: 'backwards' }));
 }
 
 /* fresh: a new screen. Otherwise the same screen redrawn, where only parts not reached yet still wait */

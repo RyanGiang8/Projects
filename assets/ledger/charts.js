@@ -151,8 +151,8 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
     refs.forEach(r => { el('line', { x1: m.l, x2: width - m.r, y1: Y(r.y), y2: Y(r.y), class: 'ref' }, svg); // its words go above it, or below when a line runs through that spot
       const far = m.l + 6 + r.label.length * 7 * z, hits = (a, b) => own_.filter(([x, y]) => x < far && y > a && y < b).length, up = Y(r.y) - 7, under = Y(r.y) + 9 + 6 * z;
       el('text', { x: m.l + 6, y: hits(up - 11 * z, up + 3) > hits(under - 11 * z, under + 3) && under < height - m.b ? under : up, class: 'reftext' }, svg).textContent = r.label; });
-    series.forEach(s => { if (s.area && lo === 0) el('path', { d: path(s.points) + `L${X(xb)} ${Y(lo)}L${X(xa)} ${Y(lo)}Z`, fill: s.color, opacity: .1 }, svg); });
-    series.forEach(s => el('path', { d: path(s.points), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(s.dash ? { 'stroke-dasharray': '2 5' } : {}) }, svg));
+    series.forEach(s => { if (s.area && lo === 0 || s.fill) el('path', { d: path(s.points) + `L${X(xb)} ${Y(lo)}L${X(xa)} ${Y(lo)}Z`, fill: s.color, opacity: .1, class: 'ar' }, svg); });
+    series.forEach(s => el('path', { d: path(s.points), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', class: s.dash ? 'lnd' : 'ln', ...(s.dash ? { 'stroke-dasharray': '2 5' } : {}) }, svg));
     const last = series[0].points[xs.length - 1]; el('circle', { cx: X(last[0]), cy: Y(last[1]), r: 4.5, fill: series[0].color, class: 'ring' }, svg);
     const cross = el('g', { class: 'cross', visibility: 'hidden' }, svg), v = el('line', { y1: m.t, y2: m.t + h }, cross), dots = series.map(s => el('circle', { r: 4.5, fill: s.color, class: 'ring' }, cross));
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; node.append(tip);
@@ -199,6 +199,17 @@ export function columns(node, { rows, names, colors, height = 230, label }) {
 export function spark(values) {
   if (values.length < 2) return '';
   const lo = Math.min(...values), hi = Math.max(...values), pts = values.map((v, i) => `${(i / (values.length - 1) * 76 + 2).toFixed(1)} ${(22 - (v - lo) / (hi - lo || 1) * 20).toFixed(1)}`).join('L');
-  return `<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"><path d="M${pts}"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 80 24" aria-hidden="true"><path class="ln" d="M${pts}"/></svg>`;
 }
-export { css };
+export { css, niceTicks, el as chartEl };
+/* a chart that is drawn again whenever its width changes */
+export const stage = (node, draw) => live(node, width => { node.replaceChildren(); node.classList.add('chart'); draw(width, chartText()); });
+/* a chart fills in from left to right: the line draws itself, the colour under it rises, candles open one after another, and what is written on top comes last */
+export function drawIn(svg, quick = false, delay = 0) {
+  const OUT = 'cubic-bezier(.22,.8,.24,1)', all = quick ? 620 : 950, go = (e, from, to, o) => e.animate([from, to], { easing: OUT, fill: 'backwards', ...o });
+  svg.querySelectorAll('.ln').forEach((p, i) => { const n = p.getTotalLength(); if (n) go(p, { strokeDasharray: `${n} ${n}`, strokeDashoffset: n }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }, { duration: all, delay: delay + i * 90, easing: 'cubic-bezier(.45,.05,.25,1)' }); });
+  svg.querySelectorAll('.ar').forEach(p => { p.style.transformBox = 'fill-box'; p.style.transformOrigin = 'bottom'; go(p, { transform: 'scaleY(0)', opacity: 0 }, { transform: 'none', opacity: getComputedStyle(p).opacity }, { duration: all, delay: delay + all * .3 }); });
+  const ks = svg.querySelectorAll('.k,.vb'), half = Math.max(1, svg.querySelectorAll('.k').length); let k = 0, v = 0;
+  ks.forEach(e => { const vol = e.classList.contains('vb'), i = vol ? v++ : k++; e.style.transformBox = 'fill-box'; e.style.transformOrigin = vol ? 'bottom' : 'center'; go(e, { transform: 'scaleY(0)', opacity: 0 }, { transform: 'none', opacity: vol ? .34 : 1 }, { duration: 340, delay: delay + i / half * all * .75 }); });
+  svg.querySelectorAll('.lnd,.lv,.nowtag,.pin,.reftext,.ref,:scope>.ring').forEach(e => go(e, { opacity: 0 }, { opacity: 1 }, { duration: 320, delay: delay + all * .8 }));
+}

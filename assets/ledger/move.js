@@ -2,7 +2,7 @@
    pop-ups leave the way they came, and the title bar takes over the page's main figure once it has scrolled away.
    Opacity and transform only. With reduced motion switched on, everything is simply there. */
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width:760px)'), OUT = 'cubic-bezier(.22,.8,.24,1)';
-const TABS = ['overview', 'activity', 'plan', 'portfolio', 'news', 'start'];
+const TABS = ['overview', 'activity', 'plan', 'portfolio', 'research', 'news', 'start'];
 
 /* which way the next page lies: 1 to the right or deeper in, -1 to the left or back out */
 const spot = () => { const [tab, ...in_] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/'); return [Math.max(0, TABS.indexOf(tab || 'overview')), in_.filter(Boolean).length]; };
@@ -63,7 +63,7 @@ export function stay(d) { delete d.dataset.bye; d.inert = false; d.getAnimations
 let io = null;
 const now = root => {
   const t = s => root.querySelector(s)?.textContent.trim() || '', money = s => t(s).match(/[-–−]?\$[\d,.]+\d/)?.[0] || '';
-  if (root.querySelector('.plate h1')) return /^You kept/.test(t('.plate h1')) ? [money('.plate h1'), 'kept'] : [];
+  if (root.querySelector('.plate h1')) return /^You saved/.test(t('.plate h1')) ? [money('.plate h1'), 'saved'] : [];
   if (root.querySelector('.a-figure')) return [money('.a-figure'), /^went out/.test(t('.a-words')) ? 'out' : ''];
   if (root.querySelector('.v-name')) return [t('.v-name b,.v-name h1').split(/\s/)[0], money('.p-figure')];
   if (root.querySelector('.p-figure')) return [money('.p-figure'), root.querySelector('#port') ? '' : /over/.test(t('.p-say')) ? 'over' : 'left'];

@@ -205,7 +205,7 @@ export default function (ctx) {
     again: b => { const { id, notes, ...t } = S.db.tx.find(x => x.id === b.dataset.id); ctx.txDialog({ ...t, notes: '', date: S.today() }, true); },
     droptx: b => { const l = ask().list, i = l.findIndex(t => t.id === b.dataset.id), near = l[i + 1] || l[i - 1]; ui.sel = null; ctx.remove(b.dataset.id); if (near) focus(rowOf(near.id)); },
     samecat: b => { const t = S.db.tx.find(x => x.id === b.dataset.id), k = S.merchant(t.desc), was = S.db.tx.filter(x => x.type === t.type && S.merchant(x.desc) === k && x.category !== t.category).map(x => [x, x.category]); was.forEach(([x]) => { x.category = t.category; }); steady(rowOf(t.id), () => ctx.commit(`Moved ${was.length} to ${t.category}`, () => { was.forEach(([x, c]) => { x.category = c; }); ctx.commit(); })); focus(rowOf(t.id)); },
-    yearcat: b => { ui.yearcat = b.dataset.v; ctx.keep(); const c = $('#y-chart'), top = c.getBoundingClientRect().top; if (top < 60) scrollTo({ top: scrollY + top - 130, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    yearcat: b => { ui.yearcat = b.dataset.v; ctx.keep(); ctx.grown('#y-chart'); const c = $('#y-chart'), top = c.getBoundingClientRect().top; if (top < 60) scrollTo({ top: scrollY + top - 130, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   };
   /* a note saves when you leave the box. The page is not redrawn, so whatever you clicked next still works */
   function change(e) {

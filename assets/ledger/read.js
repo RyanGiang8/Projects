@@ -215,6 +215,9 @@ function columnsFrom(parts) {
 const OPENING = /\b(opening|starting|beginning|previous|prior)( statement| account| total| ledger)?( period)? balance|balance (brought |carried )?forward|balance on (your )?last statement|solde (d.ouverture|precedent|reporte|initial|au debut|du dernier releve)|ancien solde/;
 const CLOSING = /\b(closing|ending|final|new|total)( statement| account| total| ledger)? balance|total (amount )?owing|nouveau solde|solde (de (cloture|fermeture|fin)|final|a la fin|courant)/;
 const TOTAL = /^\W*(closing totals?|sub-?total|totals?|totaux|total des|grand total|net amount)\b/;
+/* a heading made only of these words names a part of the statement, whatever order a bank puts them in */
+const PART_IN = /^(deposits?|credits?|additions?|refunds?|depots?|received)$/, PART_OUT = /^(withdrawals?|debits?|checks?|cheques?|fees?|purchases?|charges?|subtractions?|retraits?|achats?)$/, PART = /^(electronic|automatic|automated|other|atm|debit|card|account|online|paper|and|&|service|bank|cash|direct|pos|bill|payments?|et|your|paid|continued|transfers?|out|in|wire|ach)$/;
+const sectionOf = t => { const w = t.replace(/[(),\/-]/g, ' ').split(/\s+/).filter(Boolean); if (!w.length || w.length > 8 || !w.every(x => PART.test(x) || PART_IN.test(x) || PART_OUT.test(x))) return 0; const i = w.some(x => PART_IN.test(x)), o = w.some((x, k) => PART_OUT.test(x) && !(x === 'debit' && w[k + 1] === 'card')); return i === o ? 0 : i ? 1 : -1; };
 const SECTION_IN = /^(your )?(payments?( received)?( (and|&) (other )?(credits|adjustments))?|deposits?( (and|&) (other )?(credits|additions))?|(other )?credits|refunds?( (and|&) credits)?|money in|vos paiements|paiements( et credits)?|depots( et credits)?|electronic deposits)( \(?(continued|suite)\)?)?$/;
 const SECTION_OUT = /^(your )?((new )?(charges|purchases)( (and|&) (credits|debits|adjustments|other charges|cash advances))?|withdrawals?( (and|&) (other )?(debits|subtractions))?|electronic withdrawals|(other )?withdrawals, debits (and|&) service charges|atm (and|&) debit card (withdrawals|subtractions)|checks( paid)?|(service )?fees|fees (and|&) interest( charged)?|interest( charged| charges)?|cash advances|money out|achats|retraits|vos achats|frais( et interets)?|purchases|transactions|new transactions( for .*)?)( \(?(continued|suite)\)?)?$/;
 const SKIP = /\b(rewards?|points|(air miles|aeroplan|scene).{0,20}(points|earned|summary|balance|activity)|cash ?back (earned|summary|balance)|recompenses?|remises?|upcoming|scheduled|interest rates?|taux d.interet|instal?lments?|versements egaux|exchange rates?|daily (ending |ledger )?balances?|overdraft|how to|account summary|sommaire|payment (information|options|coupon)|credit bureau|spend report|year.to.date)\b/;
@@ -253,7 +256,8 @@ function statement(lines, opt) {
       if (h.cells > 1) return;
     } else buffer = [];
     const bare = t.replace(/[:*]/g, '').trim();
-    if (!ms.length && (SECTION_IN.test(bare) || SECTION_OUT.test(bare)) && !lead(l)) { section = SECTION_IN.test(bare) ? 1 : -1; skip = -99; date = null; hang(); return; }
+    const part = SECTION_IN.test(bare) ? 1 : SECTION_OUT.test(bare) ? -1 : sectionOf(bare);
+    if (!ms.length && part && !lead(l)) { section = part; skip = -99; date = null; hang(); return; }
     if (!ms.length && !lead(l) && SKIP.test(bare) && bare.split(' ').length < 10 && !/\d\.\d{3}/.test(bare)) { skip = i; date = null; hang(); return; }
     if (skip >= 0 && i > skip) { if (lead(l)?.two && ms.length) skip = -99; else return; }
 
@@ -337,6 +341,8 @@ function statement(lines, opt) {
   let check = null; const run = kind === 'bank' && out.length > 1 && out.slice(opens.length ? 0 : 1).every(r => r.fits), last = [...out].reverse().find(r => r.bal != null)?.bal;
   if (out.length && o != null && c != null) check = { ok: Math.abs(o + k * sum - c) < .005, off: cents(Math.abs(o + k * sum - c)), opening: o, closing: c, last: run && last !== c ? last : null };
   if (check?.ok && guessed) { out.forEach(r => { r.guess = false; }); guessed = 0; }
+  // nothing on the page says which way these went, so the wording gives a first guess and every one is still marked to check
+  if (guessed) out.forEach(r => { if (r.guess && r.amount < 0 && kind === 'bank' && has(/\b(deposit|dep|payroll|salary|refund|rev|reversal|govt|gouv|gst|received|interest (paid|earned)|depot|paie)\b|\bpay$/, r.desc)) r.amount = -r.amount; });
   if (guessed) out.forEach(r => { if (r.guess) r.flags.push('Check if this was money in or out'); });
   if (unsureDay) out.forEach(r => r.flags.push('Check the day and month'));
   const notes = []; if (!period && out.length && lines.some(l => { const d = dateAt(l.text); return d && !d.y; })) notes.push('The statement doesn’t show its year, so the most recent one was used.');
@@ -512,8 +518,18 @@ function mend(w) {
   return s === w.s ? w : { ...w, s, c: /[.,]/.test(s) ? Math.min(w.c, 65) : w.c };
 }
 /* pages: [{ width, words }]. opt: today, taken (the day a picture was taken, if known), picture */
+/* a decimal point lost in a photo ("685" for 6.85) is put back only where the balance beside it moved by exactly that much */
+function points(page) {
+  let prev = null; const amount = w => /^\$?[\d,]+\.\d{2}$/.test(w?.s || '') ? +w.s.replace(/[$,]/g, '') : null;
+  for (const l of linesOf(page)) {
+    const last = l.words[l.words.length - 1], bal = amount(last), w = l.words[l.words.length - 2]; if (bal == null) continue;
+    if (prev != null && w && /^\d{3,7}$/.test(w.s) && Math.abs(Math.abs(bal - prev) - w.s / 100) < .005) { const fixed = (w.s / 100).toFixed(2), real = page.words.find(x => x === w || x.x0 === w.x0 && x.y0 === w.y0 && x.s === w.s); if (real) real.s = fixed; }
+    prev = bal;
+  }
+}
 export function readPages(pages, opt) {
   pages = pages.map(p => ({ ...p, words: p.words.map(mend) }));
+  pages.forEach(p => points(p));
   const lines = pages.flatMap((p, i) => linesOf(p, i)); if (!lines.length) return { rows: [], kind: 'none', notes: [], check: null, words: 0 };
   const low = lines.map(l => flat(l.text)), count = pages.reduce((s, p) => s + p.words.length, 0);
   const dated = lines.filter((l, i) => dateAt(l.text) && CENT.test(l.text) && /[a-z]{3}.*\d/i.test(l.text.slice(dateAt(l.text).len))).length, table = lines.some(l => { const h = heads(l); return h && columnsFrom([h]); });

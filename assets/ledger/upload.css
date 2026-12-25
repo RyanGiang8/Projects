@@ -72,3 +72,5 @@
 .big :is(.up-date,.up-cat,.up-amt){grid-column:1;grid-row:auto;text-align:left}
 .big .up-edit .seg label{flex:1 0 100%}
 .big dialog.from-file footer .quiet{display:none}
+
+.hold-tr{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.9375rem}.hold-tr li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}

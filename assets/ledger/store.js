@@ -123,7 +123,7 @@ const blanks = new WeakSet(); // made here rather than read from a file, so bala
 export const blank = () => {
   const d = {
     v: 3, sample: false, accounts: [{ id: 'main', name: 'Chequing', kind: 'cash', opening: 0 }],
-    tx: [], budgets: {}, limitPast: {}, goals: [], holdings: [], bills: [], notBills: [], skips: {}, rules: {}, watch: [], saved: [], settings: {}
+    tx: [], budgets: {}, limitPast: {}, goals: [], holdings: [], bills: [], notBills: [], skips: {}, rules: {}, watch: [], saved: [], alerts: [], screens: [], settings: {}
   };
   blanks.add(d); return d;
 };
@@ -174,7 +174,7 @@ function list(before, mine, theirs, key, join = record) {
 /* puts `theirs` into `mine`, given what both started from */
 function merge(before, mine, theirs) {
   const b = before || {}, had = { mine: [...mine.accounts], theirs: [...theirs.accounts] }, sampled = { mine: mine.sample, theirs: theirs.sample };
-  for (const k of ['accounts', 'tx', 'goals', 'bills']) mine[k] = list(b[k], mine[k], theirs[k], x => x.id);
+  for (const k of ['accounts', 'tx', 'goals', 'bills', 'alerts', 'screens']) mine[k] = list(b[k], mine[k], theirs[k], x => x.id);
   mine.holdings = list(b.holdings, mine.holdings, theirs.holdings, h => h.custom ? h.id : h.symbol);
   mine.saved = list(b.saved, mine.saved, theirs.saved, x => x.link);
   for (const k of ['watch', 'notBills']) mine[k] = list(b[k], mine[k], theirs[k], x => x, (_, m) => m);
@@ -248,7 +248,7 @@ function clean(d) {
       if (!str(t.id) || !isDate(t.date) || !['buy', 'sell'].includes(t.type) || !num(t.shares) || !num(t.price)) return false;
       t.shares = +t.shares; t.price = +t.price;
       optional(t, 'fee', num); if (t.fee !== undefined) t.fee = +t.fee;
-      optional(t, 'money', str); optional(t, 'seen', str);
+      optional(t, 'money', str); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
     });
     if (had && !h.trades.length) h.gone = true;
   });
@@ -269,6 +269,11 @@ function clean(d) {
     if (!str(x.link)) return false;
     text(x, 'title', x.link); text(x, 'source'); if (!Number.isFinite(x.time)) x.time = 0; if (x.about !== undefined && !Array.isArray(x.about)) x.about = [];
   });
+  d.alerts = rows(d.alerts, a => {
+    if (!str(a.id) || !str(a.symbol) || !['above', 'below'].includes(a.way) || !num(a.price) || !(+a.price > 0)) return false;
+    a.price = +a.price; if (!isDate(a.made)) a.made = today(); optional(a, 'hit', x => obj(x) && num(x.price) && isDate(x.on));
+  });
+  d.screens = rows(d.screens, x => { if (!str(x.id) || !str(x.scr) || !['us', 'ca'].includes(x.where)) return false; text(x, 'name', 'Saved search'); x.f = obj(x.f) ? x.f : {}; text(x, 'sort'); });
   if (!obj(d.settings)) { if (d.settings != null) bad++; d.settings = {}; }
   for (const k of ['growth', 'fire']) if (d.settings[k] != null) d.settings[k] = table(d.settings[k], num);
   d.sample = !!d.sample;
@@ -679,6 +684,77 @@ export function series(from, trades) {
   }
   out.complete = complete;
   return out;
+}
+/* How the holdings themselves moved, beside the two markets, each from 0% and in Canadian dollars. Every day compares what was
+   already held the evening before, so money added or taken out never looks like a gain or a loss. Prices only: no dividends on any side.
+   What has no market price is left out */
+export function against(from) {
+  const end = today(), now = valued(), all = [...now.rows, ...now.closed].filter(r => listedSymbol(r.h));
+  if (!all.length) return { points: [], complete: true };
+  const us = fx('USD'), marks = [['sp', '^GSPC', 'USDCAD=X'], ['tsx', '^GSPTSE', null]], first = all.flatMap(r => r.h.trades).reduce((a, t) => t.date < a ? t.date : a, end);
+  let d = from > first ? from : first;
+  for (const s of [...marks.flatMap(m => [m[1], m[2]]), ...all.filter(r => position(r.h, end).shares || r.h.trades.some(t => t.date >= d)).flatMap(r => [r.h.symbol, rateSymbol(r.cur)])].filter(Boolean)) {
+    const pts = market.history[s]?.points; if (!pts?.length) return { points: [], complete: false };
+    const start = iso(new Date(pts[0][0])); if (start > d && (/^\^|=X$/.test(s) || all.some(r => r.h.symbol === s && position(r.h, addDays(start, -1)).shares))) d = start;
+  }
+  if (us == null || !quote('^GSPC') || !quote('^GSPTSE')) return { points: [], complete: false };
+  const rows = all.map(r => ({ r, price: pricer(r.h.symbol), rate: pricer(rateSymbol(r.cur)), unit: r.cur === 'GBp' ? 0.01 : 1 })).filter(x => x.price && (x.r.cur === 'CAD' || x.rate)), bench = marks.map(([k, s, c]) => ({ k, s, price: pricer(s), rate: c && pricer(c) }));
+  const eachAt = on => new Map(rows.map(x => [x.r.h.id, on === end && x.r.basis === 'live' ? x.r.price * (fx(x.r.cur) ?? 0) : x.price(on) * (x.r.cur === 'CAD' ? 1 : x.rate(on) * x.unit)]));
+  const markAt = on => Object.fromEntries(bench.map(b => [b.k, on === end ? quote(b.s).price * (b.rate ? us : 1) : b.price(on) * (b.rate ? b.rate(on) : 1)]));
+  let before = eachAt(d), base = markAt(d), grew = 1; const points = [{ x: +day(d), you: 0, sp: 0, tsx: 0 }];
+  for (let on = addDays(d, 1), was = d; on <= end; was = on, on = addDays(on, 1)) {
+    const each = eachAt(on), at = markAt(on); let a = 0, b = 0;
+    for (const { r } of rows) { const n = position(r.h, was).shares; if (n) { a += n * before.get(r.h.id); b += n * each.get(r.h.id); } }
+    if (a > 0) grew *= b / a; before = each;
+    points.push({ x: +day(on), you: (grew - 1) * 100, sp: (at.sp / base.sp - 1) * 100, tsx: (at.tsx / base.tsx - 1) * 100 });
+  }
+  return { points, complete: true, from: d };
+}
+/* ---------- splits ----------
+   Trades are written down as they were made; every price the feed gives already counts later splits. A trade from before a split is
+   brought in line once. Whether it still needs it is read from its own price: one that already matches the feed's was entered afterwards */
+const realSplit = x => x.to <= 100 && x.from <= 100 && Math.abs(Math.log(x.to / x.from)) > .19; // small odd ratios are spin-offs and paper dividends, not splits
+export function applySplits(got) {
+  const done = [];
+  for (const { symbol, splits, closes } of got) {
+    const h = db.holdings.find(x => x.symbol === symbol && !x.custom), list = splits.filter(realSplit); if (!h || !list.length || !closes.length) continue;
+    const touched = [];
+    for (const t of h.trades) {
+      const last = t.split?.on || t.nosplit || '', later = list.filter(x => x.date > t.date && x.date > last && x.date <= today()); if (!later.length || !(t.price > 0)) continue;
+      const at = +day(t.date), near = closes.reduce((a, c) => c[0] <= at ? c : a, closes[0])[1]; let best = 1, off = Math.abs(Math.log(t.price / near)), k = 1;
+      for (let i = later.length - 1; i >= 0; i--) { k *= later[i].to / later[i].from; const o = Math.abs(Math.log(t.price / (near * k))); if (o < off) { off = o; best = k; } }
+      if (best === 1) { t.nosplit = later[later.length - 1].date; continue; }
+      const was = { shares: t.shares, price: t.price }; touched.push([t, was]); t.shares = +(t.shares * best).toPrecision(12); t.price = +(t.price / best).toPrecision(12);
+      const x = later[later.length - 1]; t.split = { on: x.date, to: +(best >= 1 ? best : 1).toPrecision(6), from: +(best >= 1 ? 1 : 1 / best).toPrecision(6) };
+    }
+    for (const a of db.alerts) if (a.symbol === symbol && !a.hit) for (const x of list) if (x.date > a.made) { a.price = +(a.price * x.from / x.to).toPrecision(6); a.made = x.date; }
+    if (touched.length) { const x = list.filter(s => s.date <= today()).pop(); done.push({ symbol, split: x, n: touched.length, undo: () => touched.forEach(([t, was]) => { Object.assign(t, was); t.nosplit = t.split.on; delete t.split; }) }); }
+  }
+  return done;
+}
+/* ---------- price alerts ---------- */
+/* an alert goes off once: at the price now, or at a day's close that passed it while the app was shut */
+export function checkAlerts() {
+  const news = [];
+  for (const a of db.alerts) {
+    if (a.hit) continue; const q = quote(a.symbol), over = p => a.way === 'above' ? p >= a.price : p <= a.price; if (!q?.price) continue;
+    const past = (market.history[a.symbol]?.points || []).find(p => iso(new Date(p[0])) > a.made && over(p[1]));
+    if (over(q.price)) a.hit = { on: sessionOf(q) || today(), price: q.price }; else if (past) a.hit = { on: iso(new Date(past[0])), price: past[1] }; else continue;
+    news.push(a);
+  }
+  return news;
+}
+/* ---------- coming up: results and dividends for what is held, soonest first ---------- */
+export function ahead() {
+  const out = [], now = today();
+  for (const r of valued().rows) {
+    const a = market.ahead?.[r.h.symbol]; if (!a) continue;
+    if (a.results?.date >= now) out.push({ kind: 'results', date: a.results.date, symbol: r.h.symbol, name: r.name, about: a.results.about, when: a.results.when });
+    const v = a.dividend; if (!v || v.pay < now) continue;
+    const held = v.ex && v.ex <= now, shares = held ? position(r.h, addDays(v.ex, -1)).shares : r.shares, rate = fx(v.currency); if (!shares) continue;
+    out.push({ kind: 'dividend', date: v.pay, symbol: r.h.symbol, name: r.name, amount: rate == null ? null : shares * v.amount * rate, each: v.amount, currency: v.currency, by: held || !v.ex ? '' : addDays(v.ex, -1) });
+  }
+  return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
 export function dividends() {
   const cut = Date.now() - 365 * 864e5, rows = [], open = valued().rows;

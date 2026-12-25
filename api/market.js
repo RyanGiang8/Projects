@@ -1,6 +1,6 @@
 'use strict';
 /* My Budget market data: prices and news from free public feeds, no API keys.
-   GET /api/market?op=quotes|history|chart|search|fx|rates|figures|dates|news|story
+   GET /api/market?op=quotes|history|chart|bars|about|map|screen|ahead|splits|search|fx|rates|figures|dates|news|story
    Only ticker symbols, topic names, search words and the address of a story being opened ever reach this function; balances and transactions stay in the browser. */
 
 const YAHOO = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
@@ -44,6 +44,7 @@ function closeBefore(meta, times, closes) {
   return null;
 }
 /* change and changePct always describe the same move as price. Yahoo's fulldayChange counts after-hours trading, so it is not used. */
+const PLACES = { NasdaqGS: 'Nasdaq', NasdaqGM: 'Nasdaq', NasdaqCM: 'Nasdaq', NYSEArca: 'NYSE Arca', CCC: '', CCY: '', SNP: '', LSE: 'London' };
 function describe(meta, prev) {
   const price = meta.regularMarketPrice;
   let pct = meta.regularMarketChangePercent ?? null, change = pct == null ? null : price - price / (1 + pct / 100);
@@ -51,8 +52,8 @@ function describe(meta, prev) {
   // For coins the reported percent can contradict the price outright, so the close always wins.
   if (prev && (meta.instrumentType === 'CRYPTOCURRENCY' || pct != null && Math.abs((price / prev - 1) * 100 - pct) < 0.01)) { change = price - prev; pct = change / prev * 100; }
   return {
-    symbol: meta.symbol, name: meta.longName || meta.shortName || meta.symbol, currency: meta.currency,
-    type: meta.instrumentType, exchange: meta.fullExchangeName, tz: meta.exchangeTimezoneName, price, changePct: pct,
+    symbol: meta.symbol, name: (meta.longName || meta.shortName || meta.symbol).replace(meta.instrumentType === 'CRYPTOCURRENCY' ? / (CAD|USD)$/ : /$^/, ''), currency: meta.currency,
+    type: meta.instrumentType, exchange: PLACES[meta.fullExchangeName] ?? meta.fullExchangeName, tz: meta.exchangeTimezoneName, price, changePct: pct,
     change,
     time: (meta.regularMarketTime || 0) * 1000, high52: meta.fiftyTwoWeekHigh, low52: meta.fiftyTwoWeekLow
   };
@@ -64,7 +65,7 @@ async function quotes(symbols) {
     const d = await yahoo(`/v7/finance/spark?symbols=${encodeURIComponent(c.join(','))}&range=1mo&interval=1d`);
     return (d.spark?.result || []).filter(r => r.response?.[0]?.meta?.regularMarketPrice != null).map(r => {
       const x = r.response[0];
-      return { ...describe(x.meta, closeBefore(x.meta, x.timestamp, x.indicators?.quote?.[0]?.close)), symbol: r.symbol && c.includes(r.symbol) ? r.symbol : x.meta.symbol === 'CAD=X' && c.includes('USDCAD=X') ? 'USDCAD=X' : x.meta.symbol, spark: (x.indicators?.quote?.[0]?.close || []).filter(v => v != null) };
+      return { ...describe(x.meta, closeBefore(x.meta, x.timestamp, x.indicators?.quote?.[0]?.close)), symbol: r.symbol && c.includes(r.symbol) ? r.symbol : x.meta.symbol === 'CAD=X' && c.includes('USDCAD=X') ? 'USDCAD=X' : x.meta.symbol, spark: daily(x) };
     });
   })));
   return parts.flat();
@@ -81,6 +82,139 @@ function chart(symbol, range) {
       points: (r.timestamp || []).map((t, i) => [t * 1000, close[i]]).filter(p => p[1] != null).map(p => [p[0], +p[1].toPrecision(7)]),
       dividends: Object.values(r.events?.dividends || {}).map(v => [v.date * 1000, v.amount]).sort((a, b) => a[0] - b[0])
     };
+  });
+}
+/* every bar with its open, high, low and volume, reaching further back than is shown so an average has its full run-up from the first bar */
+const REACH = { '1d': ['5d', '5m'], '5d': ['1mo', '30m'], '1mo': ['1y', '1d'], '6mo': ['2y', '1d'], '1y': ['2y', '1d'], '5y': ['10y', '1wk'] };
+function bars(symbol, range) {
+  return cached(`b:${symbol}:${range}`, range === '1d' ? 2 * MIN : 20 * MIN, async () => {
+    const [reach, step] = REACH[range], d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${reach}&interval=${step}`);
+    const r = d.chart?.result?.[0], q = r?.indicators?.quote?.[0]; if (!q) throw new Error('No prices for ' + symbol);
+    const n = v => +v.toPrecision(7), all = (r.timestamp || []).map((t, i) => [t * 1000, q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i], q.volume?.[i] || 0]).filter(b => b.slice(1, 5).every(v => v > 0)).map(b => [b[0], n(b[1]), n(b[2]), n(b[3]), n(b[4]), b[5]]);
+    const last = all[all.length - 1]?.[0] || 0, day = t => Math.floor((t / 1000 + (r.meta.gmtoffset || 0)) / 86400), days = [...new Set(all.map(b => day(b[0])))], back = m => { const x = new Date(last); x.setUTCMonth(x.getUTCMonth() - m); return +x; };
+    const from = range === '1d' ? all.findIndex(b => day(b[0]) === days[days.length - 1]) : range === '5d' ? all.findIndex(b => day(b[0]) >= days[Math.max(0, days.length - 5)]) : all.findIndex(b => b[0] >= back({ '1mo': 1, '6mo': 6, '1y': 12, '5y': 60 }[range]));
+    return { ...describe(r.meta), symbol, bars: all, from: Math.max(0, from) };
+  });
+}
+
+/* what stands behind one price: the day so far, how busy it is, dividends, and for a company its shares and its yearly profit.
+   Size and P/E are worked out from these in the app, with the price it is showing */
+function about(symbol) {
+  return cached('about:' + symbol, 10 * MIN, async () => {
+    const at = encodeURIComponent(symbol), now = Math.floor(Date.now() / 1000), d = await yahoo(`/v8/finance/chart/${at}?range=1y&interval=1d&events=div`), r = d.chart?.result?.[0], q = r?.indicators?.quote?.[0] || {}; if (!r?.meta) throw new Error('Nothing known about ' + symbol);
+    const m = r.meta, vol = (q.volume || []).slice(0, -1).filter(v => v > 0).slice(-63), first = (q.close || []).find(v => v > 0), old = r.timestamp?.length && now - r.timestamp[0] > 350 * 86400;
+    const out = { symbol, low: num(m.regularMarketDayLow), high: num(m.regularMarketDayHigh), volume: m.regularMarketVolume || null, usual: vol.length > 20 ? Math.round(vol.reduce((a, b) => a + b, 0) / vol.length) : null, yearAgo: old ? num(first) : null, dividend: num(Object.values(r.events?.dividends || {}).reduce((s, x) => s + (x.amount || 0), 0)) || null };
+    if (m.instrumentType !== 'EQUITY') return out;
+    try {
+      const t = await yahoo(`/ws/fundamentals-timeseries/v1/finance/timeseries/${at}?symbol=${at}&type=quarterlyOrdinarySharesNumber,trailingNetIncome&period1=${now - 5e7}&period2=${now}`), last = k => (t.timeseries?.result || []).find(x => x[k])?.[k]?.filter(Boolean).pop();
+      const n = last('quarterlyOrdinarySharesNumber')?.reportedValue?.raw, p = last('trailingNetIncome'), cap = n * m.regularMarketPrice / (m.currency === 'GBp' ? 100 : 1) / 1e6;
+      // some companies count only one class of their shares. Where the size is known from elsewhere, the two have to agree
+      // A foreign company's US listing often stands for several of its shares, or for part of one, so there the count alone says nothing about size
+      const us = !/[.=^]/.test(symbol), live = us ? (await sizes()).of(symbol.replace('-', '/')) : 0, known = live || SAVED.us.find(x => x[0] === symbol)?.[3] || (SAVED.ca.find(x => x[0] === symbol)?.[3] || 0) * 1.4, unit = m.regularMarketPrice / (m.currency === 'GBp' ? 100 : 1), cur = p?.currencyCode;
+      const fits = known ? known / cap < 1.35 && cap / known < 1.35 : !us || !OVERSEAS.has(symbol), shares = n > 0 && fits ? n : live ? live * 1e6 / unit : null;
+      if (shares) Object.assign(out, { shares, profit: p?.reportedValue?.raw ?? null, profitCur: p?.currencyCode || null, profitTo: p?.asOfDate || null });
+    } catch { /* the rest still stands */ }
+    return out;
+  });
+}
+
+/* ---------- research ---------- */
+/* Ready-made lists from Yahoo's public screener. One answer carries every list, so moving between them needs no further request */
+const LISTS = { gainers: 'day_gainers', losers: 'day_losers', active: 'most_actives', value: 'undervalued_large_caps', growth: 'growth_technology_stocks', fair: 'undervalued_growth_stocks', small: 'small_cap_gainers', shorted: 'most_shorted_stocks' };
+const num = v => typeof v === 'number' && Number.isFinite(v) ? +v.toPrecision(6) : null;
+const brief = q => [q.longName || q.shortName || q.symbol, num(q.regularMarketPrice), num(q.regularMarketChangePercent), num(q.marketCap), num(q.regularMarketVolume), num(q.averageDailyVolume3Month), num(q.trailingPE), num(q.forwardPE), num(q.dividendYield), num(q.fiftyTwoWeekHigh), num(q.fiftyTwoWeekLow), num(q.fiftyDayAverage), num(q.twoHundredDayAverage)];
+/* Canada: Yahoo keeps one long list of what trades there, with size, profit and dividend for each. The other lists are worked out from it.
+   Shares on the smaller boards that repeat a Toronto or Venture listing are left out, and so are the Canadian receipts for US companies (CDRs) */
+function canada() {
+  return cached('canada', 3 * MIN, async () => {
+    const page = (id, start) => yahoo(`/v1/finance/screener/predefined/saved?scrIds=${id}&count=250&start=${start}`).then(d => d.finance?.result?.[0]?.quotes || []);
+    const got = await Promise.allSettled([page('most_actives_ca', 0), page('most_actives_ca', 250), page('most_actives_ca', 500), page('day_gainers_ca', 0), page('day_losers_ca', 0)]);
+    if (got[0].status === 'rejected') throw got[0].reason;
+    const all = new Map(); got.forEach(g => (g.value || []).forEach(q => { if (q.quoteType === 'EQUITY' && q.regularMarketPrice > 0 && q.currency === 'CAD' && /\.(TO|V)$/.test(q.symbol) && SYMBOL.test(q.symbol) && !/\bCDR\b/.test(`${q.shortName} ${q.longName}`)) all.set(q.symbol, q); }));
+    return [...all.values()];
+  });
+}
+async function screenCa() {
+  const l = await canada(), rows = {}, by = (ok, key, up) => l.filter(ok).sort((a, b) => up ? key(a) - key(b) : key(b) - key(a)).slice(0, 100).map(q => q.symbol), cap = q => q.marketCap || 0, chg = q => q.regularMarketChangePercent || 0, pe = q => q.trailingPE, grows = q => q.epsTrailingTwelveMonths > 0 && q.epsForward > 0 ? q.epsForward / q.epsTrailingTwelveMonths - 1 : -1;
+  l.forEach(q => { rows[q.symbol] = brief(q); });
+  return { rows, time: Math.max(...l.map(q => q.regularMarketTime || 0)) * 1000, lists: {
+    gainers: by(q => cap(q) >= 1e8 && chg(q) > 0, chg), losers: by(q => cap(q) >= 1e8 && chg(q) < 0, chg, true), active: by(q => q.regularMarketVolume > 0 && cap(q) >= 1e8, q => q.regularMarketVolume),
+    value: by(q => cap(q) >= 2e9 && pe(q) > 0 && pe(q) < 15, cap), growth: by(q => cap(q) >= 3e8 && grows(q) >= .25 && grows(q) < 5, cap), fair: by(q => cap(q) >= 3e8 && grows(q) >= .1 && grows(q) < 5 && q.forwardPE > 0 && q.forwardPE < 18, cap),
+    small: by(q => cap(q) >= 5e7 && cap(q) < 2e9 && chg(q) > 0, chg)
+  } };
+}
+
+/* ---------- what is coming up: the next results and the next dividend that has been declared. A date nobody has given is left out ---------- */
+const dayOf = s => { const m = /^(\d\d?)\/(\d\d?)\/(\d{4})/.exec(s || ''); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : /^\d{4}-\d\d-\d\d/.test(s || '') ? s.slice(0, 10) : null; };
+const toronto = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+async function tmx(symbol) {
+  const res = await fetch('https://app-money.tmx.com/graphql', { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', Origin: 'https://money.tmx.com', locale: 'en' },
+    body: JSON.stringify({ query: 'query d($symbol:String!){dividends:getDividendsForSymbol(symbol:$symbol,page:1,batch:4){dividends{exDate amount currency payableDate}}}', variables: { symbol } }) });
+  if (!res.ok) throw new Error('TMX answered ' + res.status);
+  return (await res.json()).data?.dividends?.dividends || [];
+}
+function ahead(symbol) {
+  return cached('ahead:' + symbol, 6 * HOUR, async () => {
+    const now = toronto(Date.now()), ca = /\.(TO|V)$/.test(symbol), us = /^[A-Z]+(-[A-Z])?$/.test(symbol) && !/-(CAD|USD)$/.test(symbol), out = { symbol, results: null, dividend: null }; if (!ca && !us) return out;
+    const pick = l => l.filter(x => x.pay && x.pay >= now && x.amount > 0).sort((a, b) => a.pay < b.pay ? -1 : 1)[0] || null, ny = symbol.replace('-', '.');
+    const jobs = ca ? [
+      canada().then(l => { const q = l.find(x => x.symbol === symbol), t = [q?.earningsTimestampStart, q?.earningsTimestamp].map(x => x && toronto(x * 1000)).filter(d => d && d >= now).sort()[0]; if (t) out.results = { date: t, about: q.isEarningsDateEstimate !== false, when: '' }; }),
+      tmx(symbol.replace(/\.(TO|V)$/, '').replace(/-/g, '.')).then(l => { out.dividend = pick(l.map(x => ({ ex: dayOf(x.exDate), pay: dayOf(x.payableDate), amount: +x.amount, currency: x.currency || 'CAD' }))); })
+    ] : [
+      get(`https://api.nasdaq.com/api/analyst/${ny}/earnings-date`).then(d => { const m = /(estimated|expected)\*? to report earnings on\s+(\d\d\/\d\d\/\d{4})(?:\s+(after market close|before market open))?/.exec(d.data?.reportText || ''), day = m && dayOf(m[2]); if (day && day >= now) out.results = { date: day, about: m[1] === 'estimated', when: m[3] ? m[3].startsWith('after') ? 'after the close' : 'before the open' : '' }; }),
+      Promise.any(['stocks', 'etf'].map(k => get(`https://api.nasdaq.com/api/quote/${ny}/dividends?assetclass=${k}`).then(d => { const l = d.data?.dividends?.rows; if (!l?.length) throw 0; return l; }))).then(l => { out.dividend = pick(l.slice(0, 6).map(x => ({ ex: dayOf(x.exOrEffDate), pay: dayOf(x.paymentDate), amount: +String(x.amount).replace(/[$,]/g, ''), currency: x.currency || 'USD' }))); }, () => {})
+    ];
+    const done = await Promise.allSettled(jobs); if (done.every(j => j.status === 'rejected')) throw new Error('No dates right now');
+    return out;
+  });
+}
+/* past splits, with weekly closes to tell whether a trade was written down before or after one. The closes already count every split */
+function splits(symbol) {
+  return cached('split:' + symbol, 12 * HOUR, async () => {
+    const d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=10y&interval=1wk&events=split`), r = d.chart?.result?.[0]; if (!r) throw new Error('No prices for ' + symbol);
+    const list = Object.values(r.events?.splits || {}).map(x => ({ date: new Date((x.date + (r.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10), to: x.numerator, from: x.denominator })).filter(x => x.to > 0 && x.from > 0).sort((a, b) => a.date < b.date ? -1 : 1), close = r.indicators?.quote?.[0]?.close || [];
+    return { symbol, splits: list, closes: list.length ? (r.timestamp || []).map((t, i) => [t * 1000, num(close[i])]).filter(x => x[1]) : [] };
+  });
+}
+function screen() {
+  return cached('screen', 90e3, async () => {
+    const rows = {}, lists = {}; let time = 0;
+    const got = await Promise.allSettled(Object.entries(LISTS).map(async ([id, scr]) => {
+      const d = await yahoo(`/v1/finance/screener/predefined/saved?scrIds=${scr}&count=${id === 'active' ? 200 : 100}`);
+      const l = (d.finance?.result?.[0]?.quotes || []).filter(q => q.quoteType === 'EQUITY' && q.regularMarketPrice > 0 && q.currency === 'USD' && SYMBOL.test(q.symbol));
+      lists[id] = l.map(q => q.symbol); l.forEach(q => { rows[q.symbol] = brief(q); time = Math.max(time, q.regularMarketTime || 0); });
+    }));
+    if (got.every(r => r.status === 'rejected')) throw got[0].reason;
+    try { // what people are looking up right now; only shares, with the figures from the lists where they are known
+      const t = (await yahoo('/v1/finance/trending/US?count=40')).finance?.result?.[0]?.quotes || [], want = t.map(q => q.symbol).filter(x => SYMBOL.test(x) && !/[=^]|-USD$|-CAD$/.test(x));
+      const more = (await quotes(want.filter(x => !rows[x]))).filter(q => q.type === 'EQUITY' && q.currency === 'USD');
+      more.forEach(q => { rows[q.symbol] = [q.name, num(q.price), num(q.changePct), null, null, null, null, null, null, num(q.high52), num(q.low52), null, null]; });
+      lists.trending = want.filter(x => rows[x]);
+    } catch { /* that one list is left out */ }
+    return { lists, rows, time: time * 1000 };
+  });
+}
+/* the largest companies by industry, for the heatmap. Prices are live. Sizes come from Nasdaq's public list, or the copy saved with the app when that cannot be reached */
+const SAVED = require('../assets/ledger/sizes.json'), OVERSEAS = new Set((SAVED.abroad || '').split(' '));
+function sizes() {
+  return cached('sizes', 12 * HOUR, async () => {
+    try { const d = await get('https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&download=true'), m = new Map((d.data?.rows || []).map(x => [x.symbol.trim(), +x.marketCap / 1e6])); if (m.size < 3000) throw 0; return { at: new Date().toISOString().slice(0, 10), of: ny => m.get(ny) }; }
+    catch { return { at: SAVED.at, of: () => 0 }; }
+  });
+}
+/* the month's daily closes, always ending on the day the price is from: the feed can be late to add the current day */
+function daily(x) {
+  const close = x.indicators?.quote?.[0]?.close || [], at = x.timestamp || [], off = x.meta.gmtoffset || 0, dayOf = t => Math.floor((t + off) / 86400), out = []; let last = 0;
+  close.forEach((v, i) => { if (v != null) { out.push(v); last = at[i] || last; } });
+  if (last && x.meta.regularMarketTime && dayOf(x.meta.regularMarketTime) > dayOf(last)) out.push(x.meta.regularMarketPrice);
+  return out;
+}
+function map(where) {
+  return cached('map:' + where, 60e3, async () => {
+    const list = SAVED[where], [z, q] = await Promise.all([sizes(), quotes(list.map(x => x[0]))]), by = new Map(q.map(x => [x.symbol, x]));
+    const items = list.map(([s, name, group, cap, ny]) => { const x = by.get(s), c = x?.spark || []; if (!x || x.changePct == null) return null; const was = k => c.length > k ? num((x.price / c[c.length - 1 - k] - 1) * 100) : null; return [s, name, group, Math.round(z.of(ny) || cap), num(x.price), num(x.changePct), was(5), c.length > 14 ? num((x.price / c[0] - 1) * 100) : null]; }).filter(Boolean);
+    if (items.length < list.length / 2) throw new Error('Too few prices');
+    return { items, sizes: z.at, time: Math.max(...q.map(x => x.time)) };
   });
 }
 /* the Canadian dollar close of a currency on given past days, from the same feed. A day with nothing within the six
@@ -474,6 +608,18 @@ module.exports = async function handler(req, res) {
       if (!symbol || !Object.hasOwn(RANGES, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
       return send(200, await chart(symbol, p.range), 120);
     }
+    if (p.op === 'bars') {
+      const [symbol] = symbolList(p.symbol, 1);
+      if (!symbol || !Object.hasOwn(REACH, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
+      return send(200, await bars(symbol, p.range), 120);
+    }
+    if (p.op === 'about') { const [symbol] = symbolList(p.symbol, 1); return symbol ? send(200, await about(symbol), 300) : send(400, { error: 'Unknown symbol' }); }
+    if (p.op === 'screen') return !p.where || p.where === 'us' ? send(200, await screen(), 90, 60) : p.where === 'ca' ? send(200, await screenCa(), 90, 60) : send(400, { error: 'Unknown market' });
+    if (p.op === 'ahead' || p.op === 'splits') {
+      const got = await Promise.allSettled(symbolList(p.symbols, 30).map(p.op === 'ahead' ? ahead : splits));
+      return send(200, { [p.op]: got.filter(r => r.status === 'fulfilled').map(r => r.value) }, 3600);
+    }
+    if (p.op === 'map') return ['us', 'ca'].includes(p.where) ? send(200, await map(p.where), 60, 60) : send(400, { error: 'Unknown market' });
     if (p.op === 'search') {
       const q = String(p.q || '').trim().slice(0, 60);
       return send(200, { results: q ? await search(q) : [] }, 3600);

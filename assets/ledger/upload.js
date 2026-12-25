@@ -2,6 +2,7 @@
    The PDF and picture readers are large, so they load only when a file needs them. ctx: commit, landed and recordedAs from app.js */
 import * as S from './store.js';
 import * as R from './read.js';
+import * as H from './holdings.js';
 import { html, $, dialog, field, options, date, cash, signed, icon } from './ui.js';
 import { chev } from './activity.js';
 
@@ -61,7 +62,8 @@ function around(paper, bw, bh) {
 /* how many degrees the lines of text lean: the tilt at which rows of ink and rows of paper stand furthest apart */
 function lean(c) {
   const k = Math.min(1, 900 / Math.max(c.width, c.height)), s = canvas(Math.round(c.width * k), Math.round(c.height * k)), x = s.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, s.width, s.height);
-  const p = x.getImageData(0, 0, s.width, s.height).data, ink = []; for (let y = 1; y < s.height; y++) for (let X = 0; X < s.width; X++) { const i = (y * s.width + X) * 4; if (p[i] < 150 && p[i - s.width * 4] > p[i] + 25) ink.push(X, y); }
+  const p = x.getImageData(0, 0, s.width, s.height).data; let ink = []; const seek = (dark, step) => { ink = []; for (let y = 1; y < s.height; y++) for (let X = 0; X < s.width; X++) { const i = (y * s.width + X) * 4; if (p[i] < dark && p[i - s.width * 4] > p[i] + step) ink.push(X, y); } };
+  seek(150, 25); if (ink.length < 1200) seek(195, 9); // a soft photo has no crisp edges
   if (ink.length < 400) return 0;
   const score = deg => { const t = Math.tan(deg * Math.PI / 180), rows = new Float32Array(s.height * 2 + s.width); for (let i = 0; i < ink.length; i += 2) rows[Math.round(ink[i + 1] - ink[i] * t + s.width / 2)]++; let v = 0; for (const n of rows) v += n * n; return v; };
   let best = 0, top = score(0) * 1.04; for (let d = -9; d <= 9; d += .5) { const v = score(d); if (v > top) { top = v; best = d; } }
@@ -71,6 +73,14 @@ function lean(c) {
 function turned(c, deg) {
   const r = deg * Math.PI / 180, w = Math.round(Math.abs(c.width * Math.cos(r)) + Math.abs(c.height * Math.sin(r))), h = Math.round(Math.abs(c.width * Math.sin(r)) + Math.abs(c.height * Math.cos(r))), o = canvas(w, h), x = o.getContext('2d', { willReadFrequently: true });
   x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.rotate(r); x.drawImage(c, -c.width / 2, -c.height / 2); return o;
+}
+/* a blurred picture with its edges brought back: each point is pushed away from the average around it */
+function crisp(c) {
+  const o = canvas(c.width, c.height), x = o.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0); const { width: w, height: h } = c, img = x.getImageData(0, 0, w, h), p = img.data, g = new Float32Array(w * h), t = new Float32Array(w * h), R = Math.max(3, Math.round(w / 420));
+  for (let n = 0; n < g.length; n++) g[n] = p[n * 4];
+  for (let y = 0; y < h; y++) { let s = 0; const at = X => g[y * w + Math.min(w - 1, Math.max(0, X))]; for (let X = -R; X <= R; X++) s += at(X); for (let X = 0; X < w; X++) { t[y * w + X] = s / (2 * R + 1); s += at(X + R + 1) - at(X - R); } }
+  for (let X = 0; X < w; X++) { let s = 0; const at = y => t[Math.min(h - 1, Math.max(0, y)) * w + X]; for (let y = -R; y <= R; y++) s += at(y); for (let y = 0; y < h; y++) { const n = y * w + X, v = Math.max(0, Math.min(255, g[n] + 2.2 * (g[n] - s / (2 * R + 1)))); p[n * 4] = p[n * 4 + 1] = p[n * 4 + 2] = v; s += at(y + R + 1) - at(y - R); } }
+  x.putImageData(img, 0, 0); return o;
 }
 /* one reader for the whole batch, put away when the batch is done */
 function eyes(job) {
@@ -93,6 +103,7 @@ function eyes(job) {
         for (const deg of [90, 270, 180]) { say('Turning the picture', .3); const p = await see(turned(s, deg)); if (p.sure > top && p.words.length > 4) { top = p.sure; way = deg; } }
         if (way) page = await see(turned(c, way));
       }
+      if (page.sure < 84) { say('Sharpening the picture', .3); const p = await see(crisp(c)); if (p.sure > page.sure + 1) page = p; }
       return page;
     },
     stop() { worker?.terminate(); worker = null; }
@@ -132,20 +143,21 @@ async function readFile(file, job, say, look) {
   if (file.size > 60e6) throw new Plain('This file is over 60 MB. Choose a smaller one, or only the pages you need.');
   const head = new Uint8Array(await file.slice(0, 200000).arrayBuffer()), sig = String.fromCharCode(...head.subarray(0, 8)); job.check();
   if (sig.startsWith('%PDF') || /pdf/.test(type)) {
-    const { pages, notes, ocr } = await pdfPages(file, job, say, look), doc = R.readPages(pages, opt);
+    const { pages, notes, ocr } = await pdfPages(file, job, say, look), owned = H.fromPages(pages); if (owned) return { ...owned, notes: [...owned.notes, ...notes], ocr }; const doc = R.readPages(pages, opt);
     if (!doc.rows.length) throw new Plain(doc.words < 8 ? 'No words could be read in this PDF.' : 'No transactions were found in this PDF. Look for the statement that lists each purchase, or export a CSV from your bank.');
     return { ...doc, notes: [...doc.notes, ...notes], ocr };
   }
   if (/^image\//.test(type) || /\.(jpe?g|png|webp|gif|bmp|avif|hei[cf])$/i.test(name)) {
     say('Opening the picture', .01); opt.taken = R.takenOn(name, head); opt.picture = true;
-    const c = await pictureOf(file); job.check(); const page = await look.read(c, say), known = !!opt.taken; opt.taken ||= opt.today;
+    const c = await pictureOf(file); job.check(); const page = await look.read(c, say), known = !!opt.taken, owned = H.fromPages([page]); if (owned) return { ...owned, ocr: true, picture: true }; opt.taken ||= opt.today;
     const again = taken => R.readPages([page], { ...opt, taken }), doc = again(opt.taken);
-    if (!doc.rows.length) throw new Plain(page.words.length < 6 ? 'No words could be read in this picture. Hold the phone flat over the page in good light and try again.' : 'No amounts could be matched to a purchase in this picture. Try one that shows the names and the amounts together.');
+    if (!doc.rows.length) throw new Plain(page.sure < 60 && page.words.length ? 'This picture is too blurry to read. Tap the page on your screen to focus, hold still, and take it again.' : page.words.length < 6 ? 'No words could be read in this picture. Hold the phone flat over the page in good light and try again.' : 'No amounts could be matched to a purchase in this picture. Try one that shows the names and the amounts together.');
     return { ...doc, ocr: true, picture: true, again: !known && doc.leans ? again : null, taken: opt.taken };
   }
   if (/^PK|^\u00d0\u00cf/.test(sig) || /\.(xlsx?|numbers|docx?)$/i.test(name)) throw new Plain('Spreadsheets can’t be read yet. Save it as CSV and choose that.');
   say('Reading the rows', .5); const buf = await file.arrayBuffer(); job.check();
   let text = new TextDecoder('utf-8').decode(buf); if (text.includes('\ufffd')) text = new TextDecoder('windows-1252').decode(buf); // older French exports
+  const owned = /<OFX>|OFXHEADER/i.test(text) ? null : H.fromCsv(text); if (owned) return owned;
   const doc = R.readText(text, name); if (!doc.rows.length) throw new Plain(doc.error || 'No transactions were found in this file.');
   return doc;
 }
@@ -185,6 +197,36 @@ export async function openUpload(ctx, given) {
   const files = []; // { name, doc, account, rows, wrong }
   let job = null, step = 0, go = null, form = null, tools = null;
   const box = () => $('#up', form), foot = () => $('footer', form), all = () => files.flatMap(f => f.rows), ticked = () => all().filter(r => r.on);
+
+  /* ---------- holdings ---------- */
+  const owned = () => files.flatMap(f => f.hold || []), bought = () => owned().filter(h => h.on);
+  const many = v => (+v).toLocaleString('en-CA', { maximumFractionDigits: 4 }), plenty = v => `${many(v)} ${+v === 1 ? 'share' : 'shares'}`, each = h => h.avg == null ? '' : `${cash(h.avg)} ${h.currency && h.currency !== 'CAD' ? h.currency : ''}`.trim();
+  const keyOf = h => h.custom ? h.name.toUpperCase().slice(0, 40) : h.symbol || null;
+  function known(h) {
+    const own = S.db.holdings.find(x => x.symbol === keyOf(h)); h.own = null; h.why = ''; if (!own) return; const has = S.position(own).shares; h.own = own; h.has = has; h.on = false;
+    h.why = Math.abs(has - h.shares) < 1e-4 ? 'Already in your portfolio' : h.trades ? `Your portfolio already has ${plenty(has)}. Tick to add these trades to it` : `Your portfolio has ${plenty(has)}, this says ${many(h.shares)}. Tick to match it`;
+  }
+  const holdCard = h => { const id = owned().indexOf(h), says = [h.why, ...h.flags].filter(Boolean); return html`<li class="up-row hold ${h.on ? '' : 'off'}" data-h="${id}"><label class="up-tick"><input type="checkbox" data-q="on" ${h.on ? html`checked` : ''} aria-label="Add ${h.name || h.symbol}"></label><button type="button" class="up-main" data-up="hold" aria-expanded="${String(!!h.open)}"><span class="up-name">${h.name || h.symbol || 'No name'}</span><span class="up-amt">${plenty(h.shares)}</span><span class="up-date">${h.custom ? 'Not listed' : h.symbol || 'No ticker'}</span><span class="up-cat">${h.trades ? `${h.trades.length} ${h.trades.length === 1 ? 'trade' : 'trades'}` : each(h)}</span><span class="chev">${chev}</span>${says.map(t => html`<span class="up-why ${h.why && t === h.why ? 'mute' : ''}">${t}</span>`)}</button>
+    ${h.open ? html`<div class="up-edit"><div class="two">${field('Ticker', html`<input data-q="symbol" value="${h.symbol}" maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false">`, h.custom ? 'Not on an exchange, so its price is kept by hand.' : 'Toronto ones end in .TO, such as RY.TO.')}${field('Shares or units', html`<input data-q="shares" type="number" step="any" min="0" inputmode="decimal" value="${h.shares}" ${h.trades ? html`disabled` : ''}>`)}</div>${h.trades ? html`<ul class="hold-tr">${h.trades.map(t => html`<li><span>${date(t.date, 'mdy')}</span><span>${t.type === 'buy' ? 'Bought' : 'Sold'} ${many(t.shares)} at ${cash(t.price)}</span></li>`)}</ul>` : field(`Average cost each${h.currency ? `, in ${h.currency}` : ''}`, html`<input data-q="avg" type="number" step="any" min="0" inputmode="decimal" value="${h.avg == null ? '' : +h.avg.toFixed(4)}">`)}<button type="button" class="quiet" data-up="held">Done</button></div>` : ''}</li>`; };
+  const holdGroup = f => { const must = f.hold.filter(h => h.flags.length || h.why && Math.abs((h.has || 0) - h.shares) > 1e-4), rest = f.hold.filter(h => !must.includes(h)), part = (t, l) => l.length ? html`${t ? html`<h4>${t}</h4>` : ''}<ul>${l.map(holdCard)}</ul>` : ''; return html`<section class="up-doc" data-f="${files.indexOf(f)}"><div><h3>${f.name}</h3><p>${f.hold.length} ${f.hold.length === 1 ? 'holding' : 'holdings'} found</p></div>${f.doc.notes.map(n => html`<p class="up-sum"><span>${n}</span></p>`)}${(f.doc.off || []).map(([sum, says]) => html`<p class="up-sum no"><span>The holdings read here add up to ${cash(sum)}, but the file’s total says ${cash(says)}. One may be missing or misread.</span></p>`)}${f.doc.picture || f.doc.ocr ? html`<p class="up-sum"><span>This was read from a picture, so look over the numbers.</span></p>` : ''}${part(must.length ? 'Check these first' : '', must)}${part(must.length ? 'The rest' : '', rest)}<p class="up-sum"><span>Cash and totals aren’t added.</span></p></section>`; };
+  const holdDraw = (li, h, focus) => { const t = document.createElement('ul'); t.innerHTML = String(holdCard(h)); const next = t.firstElementChild; li.replaceWith(next); if (focus) $(focus, next)?.focus({ preventScroll: true }); count(); };
+  async function holdEdit(li, h, k, v) {
+    if (k === 'on') { h.on = v; li.classList.toggle('off', !v); return count(); }
+    if (k === 'shares') h.shares = +v || 0; if (k === 'avg') h.avg = v === '' ? null : +v || 0;
+    if (k === 'symbol') { const s = v.trim().toUpperCase(); h.symbol = s; h.lost = false; h.flags = []; if (!s) { h.lost = !h.custom; h.on = false; } else { h.custom = h.fixed = false; let q = null; try { q = (await ctx.feed.quotes([s]))[0]; } catch { /* said below */ } if (h.symbol !== s) return; if (q) { Object.assign(h, { name: q.name || h.name, currency: q.currency, found: true, on: true }); } else { h.lost = true; h.on = false; h.flags = [`${s} wasn’t found. Check the ticker`]; } } }
+    known(h); if (k !== 'symbol' && !h.own && h.shares > 0 && !h.lost) h.on = true; if (li.isConnected) holdDraw(li, h, `[data-q=${k}]`);
+  }
+  /* what is written: a starting position, the trades themselves, or one trade that makes up the difference */
+  function keepHoldings(list) {
+    const before = structuredClone(S.db.holdings), watch = [...S.db.watch], today = S.today();
+    for (const h of list) {
+      const s = keyOf(h), own = S.db.holdings.find(x => x.symbol === s), as = t => ({ id: S.uid(), fee: 0, ...t });
+      const start = h.trades ? h.trades.map(as) : own ? (d => d ? [as({ date: today, type: d > 0 ? 'buy' : 'sell', shares: Math.abs(+d.toFixed(6)), price: h.price || h.avg || 0 })] : [])(h.shares - S.position(own).shares) : [as({ date: '2000-01-01', type: 'buy', shares: h.shares, price: h.avg || 0, opening: true })];
+      if (own) own.trades.push(...start); else S.db.holdings.push({ id: S.uid(), symbol: s, name: h.name || s, sector: '', type: '', currency: h.custom ? 'CAD' : h.currency || 'CAD', account: '', manual: h.custom ? h.price || h.avg || 0 : null, custom: !!h.custom, trades: start });
+      S.db.watch = S.db.watch.filter(x => x !== s);
+    }
+    return () => { S.db.holdings = before; S.db.watch = watch; };
+  }
 
   /* what the app already knows about each row: its category, and whether it's here already */
   function assess(f) {
@@ -230,7 +272,7 @@ export async function openUpload(ctx, given) {
     if (job) return reading();
     if (n === 1 && files.length) return check();
     step = 0; d.classList.remove('wide'); foot().hidden = true;
-    box().innerHTML = html`${wrongs()}<label class="up-drop">${icon('file')}<b>Take a photo or choose a file</b><span>A statement, a receipt, a screenshot of your bank’s app, or a CSV. Several at once is fine.</span><span class="up-desk">You can also drop files here or paste a picture.</span>${accept}</label><p class="up-note">Files are read on this device and never leave it.</p>${files.length ? html`<button type="button" class="quiet" data-up="back">Back to the ${all().length} found</button>` : note()}`;
+    box().innerHTML = html`${wrongs()}<label class="up-drop">${icon('file')}<b>Take a photo or choose a file</b><span>A bank or card statement, a receipt, or what you own at a broker. PDFs, photos, screenshots and CSVs all work, several at once.</span><span class="up-desk">You can also drop files here or paste a picture.</span>${accept}</label><p class="up-note">Files are read on this device and never leave it. For investments, only the ticker or name is looked up to get a price.</p>${files.length ? html`<button type="button" class="quiet" data-up="back">Back to the ${all().length + owned().length} found</button>` : note()}`;
   }
   function reading() {
     box().innerHTML = html`<div class="up-read"><p class="up-file"></p><progress max="1" value="0" aria-label="Reading"></progress><p class="up-say" role="status">Starting</p><div class="up-ask" hidden></div><button type="button" class="quiet" data-up="stop">Stop</button></div>`; $('[data-up=stop]', form).focus({ preventScroll: true });
@@ -248,11 +290,11 @@ export async function openUpload(ctx, given) {
     for (const [i, file] of list.entries()) {
       const name = file.name || 'Pasted picture', show = $('.up-file', form); if (show) show.textContent = list.length > 1 ? `${name}, ${i + 1} of ${list.length}` : name;
       const say = (t, v) => { const p = $('.up-say', form), b = $('.up-read progress', form); if (p && p.textContent !== t) p.textContent = t; if (b) b.value = (i + v) / list.length; };
-      try { const doc = await readFile(file, mine, say, look); found.push({ name, doc }); }
-      catch (e) { if (off || e === STOPPED) break; if (!(e instanceof Plain)) console.warn(e); files.wrong.push({ name, text: e instanceof Plain ? e.message : 'Something went wrong while reading this file. Try again, or use a CSV from your bank.' }); }
+      try { const doc = await readFile(file, mine, say, look); if (doc.kind === 'holdings') { say('Finding each one on its exchange', .97); doc.rows = await H.match(doc.rows, ctx.feed); mine.check(); } found.push({ name, doc }); }
+      catch (e) { if (off || e === STOPPED) break; if (!(e instanceof Plain)) console.warn(e); files.wrong.push({ name, text: e instanceof Plain ? e.message : e.message === 'offline' ? 'Prices couldn’t be reached, so the tickers can’t be checked. Try again when you’re connected.' : 'Something went wrong while reading this file. Try again, or use a CSV from your bank.' }); }
     }
     look.stop(); if (job !== mine) return; job = null; if (!form.isConnected) return;
-    if (!off) for (const f of found) { f.account = suggest(f.doc); files.push(f); take(f); }
+    if (!off) for (const f of found) { files.push(f); if (f.doc.kind === 'holdings') { f.rows = []; f.hold = f.doc.rows; f.hold.forEach(known); } else { f.account = suggest(f.doc); take(f); } }
     if (found.length && !off) form.dispatchEvent(new Event('input')); // from here there is something to lose
     if (found.length && !off) { if (step === 1) draw(1); else go(1); } else draw(files.length ? step : 0);
   }
@@ -278,13 +320,14 @@ export async function openUpload(ctx, given) {
       ${part(must.length ? 'Check these first' : '', must)}${part(must.length ? 'The rest' : '', rest)}${part('Already here, left out', here)}</section>`;
   }
   function check() {
-    foot().hidden = false; if (files.some(f => f.rows.length > 0)) box().innerHTML = html`${wrongs()}<p class="up-total" aria-live="polite"></p>${files.map(group)}<div class="row up-more"><label class="quiet filebtn">Add another file${accept}</label></div>${note()}`;
+    foot().hidden = false; if (files.some(f => f.rows.length || f.hold?.length)) box().innerHTML = html`${wrongs()}<p class="up-total" aria-live="polite"></p>${files.map(f => f.hold ? holdGroup(f) : group(f))}<div class="row up-more"><label class="quiet filebtn">Add another file${accept}</label></div>${note()}`;
     count();
   }
   function count() {
     const t = ticked(), sum = w => t.filter(r => r.way === w).reduce((s, r) => s + (+r.amount || 0), 0), out = sum('out'), inn = sum('in'), mv = sum('move'), p = $('.up-total', form);
-    if (p) p.textContent = t.length ? 'Adding: ' + [out && `${cash(out)} out`, inn && `${cash(inn)} in`, mv && `${cash(mv)} moved`].filter(Boolean).join(', ') : all().every(r => r.why) ? 'All of this is already in Activity.' : 'Nothing is ticked.';
-    const b = $('footer .solid', form); if (b) b.textContent = t.length ? `Add ${t.length} to Activity` : 'Add to Activity';
+    const hs = bought(), worth = hs.length ? `${hs.length} ${hs.length === 1 ? 'holding' : 'holdings'}` : '', only = !all().length && owned().length;
+    if (p) p.textContent = t.length || hs.length ? 'Adding: ' + [out && `${cash(out)} out`, inn && `${cash(inn)} in`, mv && `${cash(mv)} moved`, worth].filter(Boolean).join(', ') : only && owned().every(h => h.why) ? 'All of this is already in your portfolio.' : !only && all().every(r => r.why) ? 'All of this is already in Activity.' : 'Nothing is ticked.';
+    const b = $('footer .solid', form); if (b) b.textContent = hs.length ? t.length ? `Add ${t.length + hs.length}` : `Add ${hs.length} to Portfolio` : t.length ? `Add ${t.length} to Activity` : only ? 'Add to Portfolio' : 'Add to Activity';
   }
   const rowOf = e => { const li = e.target.closest('.up-row'); return li && { li, r: all()[li.dataset.r] }; };
   const redraw = (li, r, focus) => { const t = document.createElement('ul'); t.innerHTML = String(card(r)); const next = t.firstElementChild; li.replaceWith(next); if (focus) $(focus, next)?.focus({ preventScroll: true }); return next; };
@@ -293,6 +336,7 @@ export async function openUpload(ctx, given) {
     if (what === 'stop') { const j = job; job = null; j?.stop(); draw(files.length ? step : 0); }
     if (what === 'back') go(1);
     if (what === 'swap') { const f = files[b.closest('.up-doc').dataset.f]; f.doc.rows.forEach(r => { r.amount = -r.amount; }); f.doc.kind = f.doc.kind === 'card' ? 'card' : 'bank'; take(f); check(); }
+    const hl = e.target.closest('[data-h]'); if (hl) { const h = owned()[hl.dataset.h]; h.open = what === 'hold' ? !h.open : false; if (what === 'held') h.flags = h.lost ? h.flags : []; return holdDraw(hl, h, '.up-main'); }
     const at = rowOf(e); if (!at) return;
     if (what === 'open') { at.r.open = !at.r.open; redraw(at.li, at.r, '.up-main'); }
     if (what === 'done') { at.r.open = false; at.r.flags = []; redraw(at.li, at.r, '.up-main'); }
@@ -302,6 +346,7 @@ export async function openUpload(ctx, given) {
     if (x.type === 'file') { const l = [...x.files]; x.value = ''; return run(l); }
     if ('fAccount' in x.dataset) { f.account = x.value; settle(f); check(); return $(`[data-f="${sec.dataset.f}"] [data-f-account]`, form).focus({ preventScroll: true }); }
     if ('fTaken' in x.dataset) { if (!x.value) return; const again = f.doc.again; f.doc = { ...f.doc, ...again(x.value), again, taken: x.value }; take(f); return check(); }
+    const hl = x.closest('[data-h]'); if (hl && x.dataset.q) return void holdEdit(hl, owned()[hl.dataset.h], x.dataset.q, x.type === 'checkbox' ? x.checked : x.value);
     const at = rowOf(e), k = x.dataset.k; if (!at || !k) return; const { li, r } = at; r.touched = true;
     if (k === 'on') { r.on = x.checked; li.classList.toggle('off', !r.on); return count(); }
     if (k === 'amount') r.amount = Math.round((+x.value || 0) * 100) / 100;
@@ -313,7 +358,9 @@ export async function openUpload(ctx, given) {
   }
   function add() {
     if (job) return 'Still reading. Wait for it to finish, or stop it.';
-    const list = ticked(); if (!list.length) return 'Tick at least one to add.';
+    const list = ticked(), hs = bought(); if (!list.length && !hs.length) return 'Tick at least one to add.';
+    const odd = hs.find(h => !(h.shares > 0) && !h.trades || !h.custom && !h.found || h.avg == null && !h.trades);
+    if (odd) { odd.open = true; const li = $(`.up-row[data-h="${owned().indexOf(odd)}"]`, form); holdDraw(li, odd, !odd.custom && !odd.found ? '[data-q=symbol]' : odd.shares > 0 ? '[data-q=avg]' : '[data-q=shares]'); return !odd.custom && !odd.found ? 'Enter its ticker, or untick it.' : odd.shares > 0 ? 'Enter what each one cost, or 0 if you don’t know.' : 'Enter how many you own.'; }
     const bad = list.find(r => !r.date || !(r.amount > 0) || r.way === 'move' && !r.other);
     if (bad) { bad.open = true; const li = $(`.up-row[data-r="${all().indexOf(bad)}"]`, form), next = redraw(li, bad, !bad.date ? '[data-k=date]' : !(bad.amount > 0) ? '[data-k=amount]' : '[data-k=other]'); next.scrollIntoView({ block: 'center' }); return !bad.date ? 'Add the date for this one, or untick it.' : !(bad.amount > 0) ? 'Add the amount for this one, or untick it.' : 'Choose the other account, or pick Spent or Received.'; }
     const made = new Map(), into = f => {
@@ -327,12 +374,14 @@ export async function openUpload(ctx, given) {
       return t;
     });
     done.forEach((t, i) => { S.db.tx.push(t); if (list[i].picked && t.type !== 'transfer') S.learn(t); });
+    const back = hs.length ? keepHoldings(hs) : null, held = `${hs.length} ${hs.length === 1 ? 'holding' : 'holdings'}`;
+    if (!done.length) { ctx.commit(`Added ${held} to Portfolio`, () => { back(); ctx.commit(); }, false, location.hash.startsWith('#/portfolio') ? undefined : ['See it', () => { location.hash = '#/portfolio'; }]); return void ctx.refresh(); }
     const ids = new Set(done.map(t => t.id)), fresh = new Set([...made.values()].map(a => a.id)), went = ctx.landed(done);
-    ctx.commit(`Added ${done.length} to Activity${went.where}`, () => { S.db.tx = S.db.tx.filter(t => !ids.has(t.id)); if (fresh.size) S.db.accounts = S.db.accounts.filter(a => !fresh.has(a.id) || S.db.tx.some(t => t.account === a.id || t.to === a.id)); ctx.commit(); }, false, went.show);
+    ctx.commit(`Added ${done.length} to Activity${went.where}${back ? `, and ${held} to Portfolio` : ''}`, () => { back?.(); S.db.tx = S.db.tx.filter(t => !ids.has(t.id)); if (fresh.size) S.db.accounts = S.db.accounts.filter(a => !fresh.has(a.id) || S.db.tx.some(t => t.account === a.id || t.to === a.id)); ctx.commit(); }, false, went.show); if (back) ctx.refresh();
   }
 
   dialog({
-    title: 'Upload a statement or receipt', action: 'Add to Activity', body: html`<div id="up"></div>`, onSubmit: add,
+    title: 'Upload a statement', action: 'Add to Activity', body: html`<div id="up"></div>`, onSubmit: add,
     ready: (f, t) => {
       form = f; tools = t; const d = f.closest('dialog'); let shut = false; d.classList.add('from-file');
       // brought back with Reopen, it goes straight to the lines
