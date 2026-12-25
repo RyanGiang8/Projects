@@ -1,0 +1,10 @@
+{
+  "id": "/my-budget", "name": "My Budget", "short_name": "My Budget", "start_url": "/my-budget", "scope": "/my-budget",
+  "display": "standalone", "background_color": "#EFF1EB", "theme_color": "#0F1612", "lang": "en-CA",
+  "description": "Spending, bills, goals and investments in one private place.",
+  "icons": [
+    { "src": "/assets/ledger/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/ledger/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/ledger/icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

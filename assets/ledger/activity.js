@@ -114,12 +114,12 @@ export default function (ctx) {
     redraw();
   }
   function redraw() {
-    const a = ask(), slid = $('#cats')?.scrollLeft || 0, rx = $('#rail')?.scrollLeft;
+    const old = ctx.before(), a = ask(), slid = $('#cats')?.scrollLeft || 0, rx = $('#rail')?.scrollLeft;
     $('#a-head').innerHTML = head(a); $('#a-answer').innerHTML = answer(a); $('#a-cats').innerHTML = cats(a);
     const row = $('#cats'), dark = row?.querySelector('[aria-pressed=true]'); if (row) row.scrollLeft = slid;
     if (dark && row.scrollWidth > row.clientWidth && (dark.offsetLeft < row.scrollLeft || dark.offsetLeft + dark.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = dark.offsetLeft - 14;
     const r = $('#rail'); if (r) { const on = r.querySelector('[aria-pressed=true]') || [...r.querySelectorAll('.in')].pop(); r.scrollLeft = rx ?? r.scrollWidth; if (on && (on.offsetLeft < r.scrollLeft || on.offsetLeft + on.offsetWidth > r.scrollLeft + r.clientWidth)) r.scrollLeft = on.offsetLeft - r.clientWidth / 2 + on.offsetWidth / 2; }
-    filters(); tags(a); list(a); ctx.slide();
+    filters(); tags(a); list(a); ctx.slide(); ctx.after(old);
   }
   const choice = (act, items, now) => items.map(([v, l]) => html`<button type="button" class="pick-one" data-act="${act}" data-v="${v}" aria-pressed="${String(v === now)}">${l}</button>`);
   function filters() {
@@ -191,7 +191,7 @@ export default function (ctx) {
   const act = {
     /* Year opens the year of the month on screen; Month goes back to it, or to the last one in the year being looked at */
     aspan: b => { const y = (ui.when || S.today()).slice(0, 4); if (b.dataset.v === 'year') { if (ui.when && !isYear(ui.when)) ui.month = ui.when; period(ui, y); } else if (isYear(ui.when) || !ui.when) period(ui, monthIn(ui, y)); ui.only = !!asking(); reset(); redraw(); focus(`[data-act=aspan][data-v=${b.dataset.v}]`); },
-    when: b => { const step = b.classList.contains('m-prev') ? '.m-prev' : b.classList.contains('m-next') ? '.m-next' : ''; period(ui, b.dataset.v); ui.only = !!(asking() && ui.when); reset(); redraw(); const to = step && $(step); to && !to.disabled ? to.focus({ preventScroll: true }) : b.classList.contains('a-all') ? focus('.a-all') : focus(`.rail [data-v="${ui.when}"]`); },
+    when: b => { const step = b.classList.contains('m-prev') ? '.m-prev' : b.classList.contains('m-next') ? '.m-next' : ''; const was = ui.when; period(ui, b.dataset.v); ui.only = !!(asking() && ui.when); reset(); redraw(); ctx.shift(was && ui.when && was.length === ui.when.length ? (ui.when > was ? 1 : ui.when < was ? -1 : 0) : 0); const to = step && $(step); to && !to.disabled ? to.focus({ preventScroll: true }) : b.classList.contains('a-all') ? focus('.a-all') : focus(`.rail [data-v="${ui.when}"]`); },
     only: () => { ui.only = !ui.only; reset(); redraw(); focus('[data-act=only]'); },
     filters: () => { ui.filt = !ui.filt; filters(); },
     way: b => { ui.way = b.dataset.v; ui.cat = ''; reset(); redraw(); focus(b.classList.contains('pick-one') ? `.a-filt [data-act=way][data-v="${ui.way}"]` : '.a-facts .link'); },

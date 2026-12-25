@@ -4,7 +4,8 @@ import { APP, html, raw, $, cash, round, signed, pct, units, tone, date, toast, 
 import { flow, line, spark, css } from './charts.js';
 import { board, BOARD } from './board.js';
 import { slide } from './glass.js';
-import { reveal } from './reveal.js';
+import { reveal, grown } from './reveal.js';
+import { heading, draw, figures, roll, shift, title } from './move.js';
 import makeActivity, { glyph, chev, spans, monthLabel, period, monthIn } from './activity.js';
 import makePlan from './plan.js';
 import makeNews, { TOPICS, topicOf, sourceOf, ago, curly } from './news.js';
@@ -96,7 +97,7 @@ function redraw() {
   const drawn = performance.now();
   setTimeout(() => { if (location.hash === here && scrolledAt < drawn + 50 && !pressed) settleIn(); main.style.minHeight = ''; }, 500);
 }
-function soften() { const wait = Math.max(navAt + 1900, scrolledAt + 350) - performance.now(); clearTimeout(later); if (wait > 0 || pressed) { later = setTimeout(soften, Math.max(wait, 200) + 20); return; } if ($('dialog') || main.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (/^#\/(news|start|plan\/future)/.test(location.hash)) return; redraw(); }
+function soften() { const wait = Math.max(navAt + 1900, scrolledAt + 350) - performance.now(); clearTimeout(later); if (wait > 0 || pressed) { later = setTimeout(soften, Math.max(wait, 200) + 20); return; } if ($('dialog[open]') || main.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (/^#\/(news|start|plan\/future)/.test(location.hash)) return; redraw(); }
 
 
 /* the currency is said wherever two of them meet */
@@ -139,7 +140,7 @@ function leftLine(l, m, shown) {
   return html`<a class="h-left" href="#/plan"><span><b class="${n < 0 ? 'down' : ''}">${lead}</b>${n > 0 && l.days > 1 ? ', ' : ' '}${rest}</span>${icon('next')}</a>`;
 }
 function overview() {
-  const zero = untouched(), tip = nudge();
+  const zero = untouched(), tip = nudge() || safety();
   const now = S.monthOf(S.today());
   ui.month ||= S.monthFigures(now).income > 0 || S.months().length < 2 ? now : S.shiftMonth(now, -1);
   if (ui.year && !S.years().includes(ui.year)) ui.year = '';
@@ -170,17 +171,18 @@ function overview() {
     </div>`}${news.homeNews}`;
   if (dests.length) {
     const all = dests.reduce((s, d) => s + d.amount, 0), prev = yearly ? '' : S.shiftMonth(m, -1), upto = yearly ? '' : m === now ? `${prev}-${String(Math.min(S.daysIn(prev), +S.today().slice(8))).padStart(2, '0')}` : prev + '-31';
-    flow($('#flow'), { sources, dests, animate: !drawn().includes(m), onUnit: u => { note = noteAt(u); const n = $('#flow-note'); if (n) n.textContent = note; }, onHover: id => {
+    if (flowing?.m !== m) { flowing = { m, pour: !poured.has(m) }; poured.add(m); }
+    flow($('#flow'), { sources, dests, run: flowing, onUnit: u => { note = noteAt(u); const n = $('#flow-note'); if (n) n.textContent = note; }, onHover: id => {
       const n = $('#flow-note'), d = dests.find(x => x.id === id); if (!n) return; if (!d) { n.textContent = note; return; }
       if (yearly) { n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the year, about ${round(d.amount / f.count)} a month.`; return; }
       const was = id === 'left' ? null : S.total(S.inMonth(prev).filter(t => t.type === 'expense' && t.category === id && t.date <= upto)), diff = was == null ? 0 : d.amount - was;
       n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the month.` + (was == null || !S.inMonth(prev).length ? '' : Math.abs(diff) < 1 ? ` Same as ${date(prev, 'm')}.` : ` ${cash(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${m === now ? 'by this day in ' : 'in '}${date(prev, 'm')}.`);
-    } }); if (!drawn().includes(m)) try { sessionStorage.setItem('mb_drawn', [...drawn(), m].join()); } catch { /* draws again */ }
+    } });
   }
   if (!zero) drawWorth(); const told = fillMovers(moved.map(r => r.h.symbol).filter(listed)); news.home(told);
 }
-/* each month's flow draws in once per visit to the site, not on every return */
-const drawn = () => { try { return (sessionStorage.getItem('mb_drawn') || '').split(','); } catch { return []; } };
+/* each month's flow streams in the first time it is opened; after that only a ripple runs through it, and nothing is hidden */
+const poured = new Set(); let flowing = null;
 const spanFmt = s => x => date(x, s.length > 300 ? 'msy' : 'md');
 const again = act => html`<button type="button" class="link" data-act="${act}">Try again</button>`;
 const noHistory = height => waiting() ? ghost.chart(height, true) : html`<p class="empty">Price history has not loaded yet. ${again('retry')}</p>`;
@@ -349,9 +351,17 @@ function txDialog(t, fresh) {
   });
 }
 /* a change that was not stored is not announced as done. Undo is still offered; the bar says it isn't saved */
-function commit(msg, undo, stay, more) { const kept = S.save(); render(); if (msg && (kept || undo)) toast(msg, undo, stay, more); }
+function commit(msg, undo, stay, more) { const kept = S.save(); hold(); render(); if (msg && (kept || undo)) toast(msg, undo, stay, more); }
 function download(text, kind) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `${APP.toLowerCase().replace(/\W+/g, '-')}-${kind}-${S.today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-const backup = () => download(JSON.stringify(S.db, null, 1), 'backup');
+const backup = () => { S.db.settings.backupAt = S.today(); S.save(); download(JSON.stringify(S.db, null, 1), 'backup'); };
+/* your own numbers live only in this browser, so Home asks for a copy once there is something to lose, and again after a month */
+const daysSince = d => d ? Math.round((new Date(S.today()) - new Date(d)) / 864e5) : Infinity;
+function safety() {
+  const { backupAt: at, backupAsk: asked } = S.db.settings; if (S.db.sample || S.db.tx.length < 15 || daysSince(at) < 30 || daysSince(asked) < 30) return '';
+  return html`<div class="wrap"><section class="panel nudge-start"><p><b>${at ? `Your last backup was ${date(at, at.slice(0, 4) === S.today().slice(0, 4) ? 'md' : 'mdy')}.` : 'Keep a copy.'}</b> Your numbers are stored only in this browser.</p><button type="button" class="solid" data-act="backup">Download a backup</button><button type="button" class="icon" data-act="backuplater" aria-label="Not now">${icon('close')}</button></section></div>`;
+}
+/* asks the browser not to clear the numbers to free up space. Firefox would interrupt with a question, so it is left out there */
+let held = false; function hold() { if (held || S.db.sample || /Firefox/.test(navigator.userAgent)) return; held = true; navigator.storage?.persist?.().catch(() => {}); }
 /* stays on screen until a save goes through. It looks like a message at the bottom, and other messages stack above it */
 function warn() {
   const why = S.state.unreadable; let bar = $('#unsaved');
@@ -374,7 +384,7 @@ function warn() {
   document.body.append(bar); document.body.style.paddingBottom = bar.offsetHeight + 40 + 'px';
 }
 /* work that redraws the page waits until no window is open and nothing is being typed */
-const busy = () => !!$('dialog') || main.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+const busy = () => !!$('dialog[open]') || main.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
 const idle = new Map();
 function whenIdle(name, job) { clearTimeout(idle.get(name)); if (busy()) idle.set(name, setTimeout(() => whenIdle(name, job), 1000)); else job(); }
 /* another tab saved: take it in and show it */
@@ -581,10 +591,10 @@ function settingsDialog() {
   dialog({
     title: 'Settings',
     body: html`<fieldset class="seg"><legend>Appearance</legend>${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => html`<label><input type="radio" name="theme" value="${v}" ${v === (S.db.settings.theme || '') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
-      <h3>Your data</h3><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section, article link or search words only; your balances and transactions are never sent.</p><div class="row"><button type="button" class="quiet" id="s-out">Download a backup</button><label class="quiet filebtn">Restore a backup<input type="file" id="s-in" accept="application/json,.json"></label></div>
-      <h3>Start over</h3><div class="row" id="s-over"><button type="button" class="quiet danger" id="s-clear">Erase everything</button><button type="button" class="quiet" id="s-sample">Load sample data</button></div>
+      <h3>Your data</h3><div class="s-list"><button type="button" id="s-out">${icon('download')}<span><b>Download a backup</b><small>One file with everything, to keep or to move to another device${S.db.settings.backupAt && !S.db.sample ? `. Last one ${date(S.db.settings.backupAt, 'mdy')}` : ''}</small></span>${icon('next')}</button><label class="filebtn">${icon('upload')}<span><b>Restore a backup</b><small>Puts back what is in that file</small></span>${icon('next')}<input type="file" id="s-in" accept="application/json,.json"></label></div><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section, article link or search words only; your balances and transactions are never sent.</p>
+      <h3>Start over</h3><div class="s-list" id="s-over"><button type="button" id="s-sample">${icon('refresh')}<span><b>Load sample data</b><small>Look around with made-up numbers</small></span>${icon('next')}</button><button type="button" class="danger" id="s-clear">${icon('trash')}<span><b>Erase everything</b><small>Removes all of it from this browser</small></span>${icon('next')}</button></div>
       <div id="s-sure" hidden><p></p><div class="row"><button type="button" class="quiet" id="s-keep">Cancel</button><button type="button" class="quiet" id="s-first">Download a backup first</button><button type="button" class="quiet danger" id="s-yes"></button></div></div>
-      <h3>Sources</h3><p>Prices, dividends and company headlines: Yahoo Finance. News: The Globe and Mail, Financial Post, CBC News, CTV News, Global News, BNN Bloomberg, MoneySense, Toronto Star, CityNews, CNBC, Reuters, MarketWatch, The Northern Miner, the US Federal Reserve and Google News. Canadian figures and dates: Statistics Canada and the Bank of Canada. Prices can be delayed.</p>`,
+      <details class="s-src"><summary>Where prices and news come from${chev}</summary><p>Prices, dividends and company headlines: Yahoo Finance. News: The Globe and Mail, Financial Post, CBC News, CTV News, Global News, BNN Bloomberg, MoneySense, Toronto Star, CityNews, CNBC, Reuters, MarketWatch, The Northern Miner, the US Federal Reserve and Google News. Canadian figures and dates: Statistics Canada and the Bank of Canada. Prices can be delayed.</p></details>`,
     ready: (f, { close, fail, steps }) => {
       f.querySelectorAll('[name=theme]').forEach(r => { r.onchange = () => { S.db.settings.theme = r.value; S.save(); theme(); render(); }; });
       $('#s-out', f).onclick = backup;
@@ -610,7 +620,7 @@ function settingsDialog() {
 /* ---------- actions ---------- */
 const act = {
   add: () => txDialog(), edit: b => txDialog(S.db.tx.find(t => t.id === b.dataset.id)), import: importFiles, settings: settingsDialog,
-  month: b => { period(ui, b.dataset.v); keep(); }, span: b => { period(ui, b.dataset.v === 'year' ? ui.month.slice(0, 4) : monthIn(ui, ui.year)); const far = b.className === 'h-sofar'; keep(); if (far) { scrollTo(0, 0); $('.month [data-v=year]')?.focus({ preventScroll: true }); } }, worth: b => { ui.worth = b.dataset.v; keep(); }, port: b => { ui.port = b.dataset.v; keep(); }, split: b => { ui.split = b.dataset.v; keep(); }, chart: b => { ui.chart = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); slide(); drawPrice(ui.symbol); },
+  month: b => { const a = ui.year || ui.month; period(ui, b.dataset.v); const z = ui.year || ui.month; keep(); shift(main, a.length === z.length ? Math.sign(a < z ? 1 : a > z ? -1 : 0) : 0); }, span: b => { period(ui, b.dataset.v === 'year' ? ui.month.slice(0, 4) : monthIn(ui, ui.year)); const far = b.className === 'h-sofar'; keep(); shift(main, 0); if (far) { scrollTo(0, 0); $('.month [data-v=year]')?.focus({ preventScroll: true }); } }, worth: b => { ui.worth = b.dataset.v; keep(); grown($('.h-worth')); }, port: b => { ui.port = b.dataset.v; keep(); grown($('#port')?.parentNode); }, split: b => { ui.split = b.dataset.v; keep(); grown(b.isConnected ? b.closest('section') : $('[data-act=split]')?.closest('section')); }, chart: b => { ui.chart = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); slide(); drawPrice(ui.symbol); },
   account: b => S.db.sample && !b.dataset.id ? start.act.setup() : accountDialog(b.dataset.id), // a real account never joins the samples
   goal: b => goalDialog(b.dataset.id), bill: b => billDialog(b.dataset.id), holding: b => tradeDialog(b.dataset.v), trade: b => tradeDialog(b.dataset.v, b.dataset.id), watch: watchDialog, setprice: b => priceDialog(b.dataset.v),
   notbill: b => { S.db.notBills.push(b.dataset.id); commit('Hidden from bills', () => { S.db.notBills = S.db.notBills.filter(k => k !== b.dataset.id); commit(); }); },
@@ -619,6 +629,7 @@ const act = {
   dropholding: b => { const i = S.db.holdings.findIndex(h => h.symbol === b.dataset.v), h = S.db.holdings[i]; if (i < 0) return; S.db.holdings.splice(i, 1); S.save(); location.hash = '#/portfolio'; toast(h.trades.some(t => t.money) ? `Removed ${short(h.symbol)}. Its trades no longer change your balances` : `Removed ${short(h.symbol)}`, () => { S.db.holdings.splice(i, 0, h); commit(); }); },
   moreheads: () => { ui.heads = ui.symbol; const n = $('#own-news').querySelectorAll('.story').length; drawNews(ui.symbol).then(() => $('#own-news').querySelectorAll('.story .t')[n]?.focus({ preventScroll: true })); },
   retry: () => { news.clear(); refresh(); keep(); }, retryprice: () => { const b = $('#price'); b.className = 'tall'; b.innerHTML = ghost.chart(priceHeight()); drawPrice(ui.symbol); }, retrynews: () => { $('#own-news').innerHTML = ghost.lines(4); drawNews(ui.symbol); },
+  backup: () => { backup(); keep(); toast('Backup downloaded'); }, backuplater: () => { S.db.settings.backupAsk = S.today(); S.save(); keep(); },
   reload: () => { news.clear(); render(); }, refresh: () => { news.clear(); refresh(); }
 };
 /* redraw in place, keeping the scroll and the focused control. A month arrow's value changes, so it is found by its name */
@@ -627,14 +638,16 @@ const keep = () => {
   render(); scrollTo(0, y); if (!sel) return;
   let next = $(sel); if (next?.disabled) next = next.parentNode.querySelector('[data-act]:not(:disabled)'); next?.focus({ preventScroll: true });
 };
-const ctx = { ui, main, slide, monthPicker, txDialog, accountDialog, commit, remove, banner, toast, keep, api, listed, short, link }, news = makeNews(ctx), activity = makeActivity(ctx), plan = makePlan(ctx), start = makeStart(ctx);
+const ctx = { before: () => figures(main), after: old => { roll(main, old); title(main); }, shift: d => shift(main, d), ui, main, slide, monthPicker, txDialog, accountDialog, commit, remove, banner, toast, keep, api, listed, short, link }, news = makeNews(ctx), activity = makeActivity(ctx), plan = makePlan(ctx), start = makeStart(ctx);
 Object.assign(act, news.act, activity.act, plan.act, start.act);
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(b); return; } });
 document.addEventListener('change', e => {
   const c = e.target.dataset;
   if (c.txcat || c.txnote) activity.change(e);
 });
-document.addEventListener('keydown', e => { if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !$('dialog') && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); txDialog(); } });
+/* / goes to the search on this page, or to the one in Activity */
+document.addEventListener('keydown', e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || $('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; e.preventDefault(); const find = () => [...main.querySelectorAll('input[type=search]')].find(i => i.offsetParent); if (find()) return find().focus(); location.hash = '#/activity'; setTimeout(() => find()?.focus({ preventScroll: true }), 80); });
+document.addEventListener('keydown', e => { if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !$('dialog[open]') && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); txDialog(); } });
 
 /* ---------- frame ---------- */
 function theme() { const t = S.db.settings.theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
@@ -646,7 +659,9 @@ function render(fresh = false) {
   if (query != null) { const q = new URLSearchParams(query); ui.q = ''; ui.acct = ''; ui.way = ''; ui.sel = null; ui.stripEnd = null; ui.cat = q.get('cat') || ''; period(ui, q.get('when') || ''); history.replaceState(null, '', '#/' + path); }
   document.querySelectorAll('[data-nav]').forEach(a => { if (a.dataset.nav === (name === 'portfolio' ? 'invest' : name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.title = `${VIEWS[name][0]} | ${APP} by Ryan Giang`;
-  banner(); VIEWS[name][1](...rest); slide(); if (fresh) navAt = performance.now(); reveal(main, fresh);
+  const dir = fresh ? heading() : 0, old = fresh ? null : figures(main);
+  if (fresh) flowing = null;
+  banner(); VIEWS[name][1](...rest); slide(); if (fresh) navAt = performance.now(); reveal(main, fresh, dir); roll(main, old); title(main); if (dir) draw($('#nav [aria-current]'));
 }
 addEventListener('hashchange', () => { main.style.minHeight = ''; scrollTo(0, 0); render(true); main.focus({ preventScroll: true }); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!S.db.settings.theme) render(); });

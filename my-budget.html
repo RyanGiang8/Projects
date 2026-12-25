@@ -23,9 +23,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap"></noscript>
+<link rel="manifest" href="/assets/ledger/manifest.json">
 <link rel="stylesheet" href="/assets/ledger/ledger.css">
 <link rel="stylesheet" href="/assets/ledger/screens.css">
 <link rel="stylesheet" href="/assets/ledger/news.css">
+<link rel="stylesheet" href="/assets/ledger/move.css">
+<link rel="modulepreload" href="/assets/ledger/app.js">
+<link rel="modulepreload" href="/assets/ledger/store.js">
+<link rel="modulepreload" href="/assets/ledger/ui.js">
+<link rel="modulepreload" href="/assets/ledger/charts.js">
+<link rel="modulepreload" href="/assets/ledger/board.js">
+<link rel="modulepreload" href="/assets/ledger/glass.js">
+<link rel="modulepreload" href="/assets/ledger/reveal.js">
+<link rel="modulepreload" href="/assets/ledger/move.js">
+<link rel="modulepreload" href="/assets/ledger/activity.js">
+<link rel="modulepreload" href="/assets/ledger/plan.js">
+<link rel="modulepreload" href="/assets/ledger/news.js">
+<link rel="modulepreload" href="/assets/ledger/start.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -36,7 +50,7 @@
     <button type="button" class="board-hold" aria-label="Pause the board" aria-pressed="false"><i></i></button>
   </section>
   <header class="bar glass" id="bar">
-    <a class="brand" href="#/overview"><svg viewBox="4 4 24 24" aria-hidden="true"><path class="l1" d="M4 28V16A12 12 0 0 1 16 4v12a12 12 0 0 1-12 12z"/><path class="l2" d="M28 28V16A12 12 0 0 0 16 4v12a12 12 0 0 0 12 12z"/></svg><span data-app>My Budget</span></a>
+    <a class="brand" href="#/overview"><svg viewBox="4 4 24 24" aria-hidden="true"><path class="l1" d="M4 28V16A12 12 0 0 1 16 4v12a12 12 0 0 1-12 12z"/><path class="l2" d="M28 28V16A12 12 0 0 0 16 4v12a12 12 0 0 0 12 12z"/></svg><span class="tw"><span data-app>My Budget</span><span class="now" aria-hidden="true"></span></span></a>
     <nav class="mainnav" aria-label="Main" id="nav">
       <a href="#/overview" data-nav="overview"><span data-icon="overview"></span>Home</a>
       <a href="#/activity" data-nav="activity"><span data-icon="activity"></span>Activity</a>

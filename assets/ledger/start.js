@@ -113,7 +113,7 @@ export default function (ctx) {
         const mark = () => { const n = at(); pips.forEach((p, i) => p.classList.toggle('on', i <= n)); d.classList.toggle('last', n === pips.length - 1); };
         row.addEventListener('scroll', mark, { passive: true });
         $('.in-next', f).onclick = () => { const n = at() + 1; row.scrollTo({ left: n * row.clientWidth, behavior: calm ? 'auto' : 'smooth' }); if (n >= pips.length - 1) setTimeout(() => $('.in-go', f)?.focus({ preventScroll: true }), calm ? 0 : 420); };
-        flow($('#in-flow', f), { animate: true, sources: PICTURE.sources.map(([name, amount]) => ({ name, amount })), dests: PICTURE.dests.map(([name, amount, group]) => ({ id: name, name, amount, group, color: css('--g-' + group), href: '#/overview' })) });
+        flow($('#in-flow', f), { run: { pour: true }, sources: PICTURE.sources.map(([name, amount]) => ({ name, amount })), dests: PICTURE.dests.map(([name, amount, group]) => ({ id: name, name, amount, group, color: css('--g-' + group), href: '#/overview' })) });
         /* the strip is the real board's own first prices, or a plain line until they are in */
         const strip = () => { const q = [...document.querySelectorAll('#board .set:first-child .q')].slice(0, 4); if (q.length) $('.in-board', f).replaceChildren(...q.map(x => x.cloneNode(true))); return q.length; };
         if (!strip()) { const seen = new MutationObserver(() => { if (!d.isConnected || strip()) seen.disconnect(); }); seen.observe($('#board'), { childList: true, subtree: true }); }
@@ -125,7 +125,7 @@ export default function (ctx) {
   function greet() {
     const home = () => /^(#\/?(overview)?)?$/.test(location.hash) && !/[?&]story=/.test(location.href); let seen = true; try { seen = !!localStorage.getItem('mb_intro'); } catch { /* it cannot be remembered, so it is not shown by itself */ }
     if (seen || !S.db.sample || !home()) return;
-    setTimeout(() => { if (!home() || $('dialog') || !S.db.sample) return; try { localStorage.setItem('mb_intro', '1'); } catch { /* shown again next time */ } intro(); }, 700);
+    setTimeout(() => { if (!home() || $('dialog[open]') || !S.db.sample) return; try { localStorage.setItem('mb_intro', '1'); } catch { /* shown again next time */ } intro(); }, 700);
   }
   return { view, greet, act: { setup, intro, hidestart: () => { S.db.settings.hideStart = true; ctx.commit('Setup hidden. Find it under the question mark.'); }, addtry: () => ctx.txDialog(S.parseEntry($('#try').value), true) } };
 }

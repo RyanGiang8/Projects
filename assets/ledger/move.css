@@ -1,0 +1,55 @@
+/* My Budget: motion and the menus. Loaded last. */
+main{overflow-x:clip}
+.roll{white-space:nowrap}.roll>span{display:inline-block}
+
+/* title bar: the name steps aside for the page's main figure */
+.brand .tw{display:grid;overflow:clip;padding:.35em 3px;margin:-.35em -3px}.tw>span{grid-area:1/1;align-self:center;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .24s}
+.now{font-size:1.25rem;font-variant-numeric:tabular-nums;transform:translateY(170%);opacity:0}.now b{font-weight:var(--w3)}.now span{font-size:var(--f4);letter-spacing:0;color:var(--ink2);font-weight:var(--w1);padding:0}
+.bar.past .now{transform:none;opacity:1}.bar.past [data-app]{transform:translateY(-170%);opacity:0}
+@media (max-width:374px){.now span{display:none}}
+
+/* the flow picture shows each name as its threads reach it */
+.flow.drawing :is(.flow-dest,.flow-src){animation:none;transition:none}.flow-dest i{transform-origin:50% 50%}
+
+/* pop-ups and messages leave as well as arrive */
+dialog[data-bye]{display:block;position:fixed;inset:0;z-index:50;pointer-events:none;animation:none}.bye-dim{position:fixed;inset:0;z-index:49;background:rgba(14,22,17,.42);pointer-events:none}
+.toast{animation:toast .36s cubic-bezier(.22,1,.36,1)}@keyframes toast{from{opacity:0;transform:translate(-50%,18px)}}
+.toast.away{opacity:0;transform:translate(-50%,10px);transition:opacity .18s,transform .18s ease-in;pointer-events:none}
+
+/* things that fold open and shut */
+:root{interpolate-size:allow-keywords}
+details::details-content{block-size:0;overflow-y:clip;transition:block-size .3s cubic-bezier(.22,1,.36,1),content-visibility .3s allow-discrete}details[open]::details-content{block-size:auto}
+
+/* every control answers the finger */
+.tab-add,.pick-one,.solid.add,.icon,.pills button,.tabs a{transition:transform .16s ease-out,background-color .15s,color .15s}.tab-add:active{transform:scale(.9)}.tab-add .i{transition:transform .3s cubic-bezier(.22,1,.36,1)}:is(.tab-add,.solid.add):hover .i{transform:rotate(90deg)}
+nav.mainnav a:active [data-icon]{transform:scale(.86)}nav.mainnav [data-icon]{transition:transform .16s ease-out}.pills button:active{transform:scale(.95)}
+@media (hover:none){:is(.tab-add,.solid.add):hover .i{transform:none}.tab-add:active .i{transform:rotate(90deg)}}
+
+/* Activity: search, filter and upload stay with you down the list */
+.a-ask{position:sticky;top:109px;z-index:4;background:var(--panel);padding-block:10px 8px;margin-block:-10px -8px}.a-ask::after{content:"";position:absolute;inset:auto 0 0;border-bottom:1px solid var(--rule);opacity:0;transition:opacity .2s}.down .a-ask::after{opacity:1}
+
+/* News: the sage band opens to the full width as it comes up the screen */
+@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){.n-band{animation:band linear both;animation-timeline:view();animation-range:entry 0% entry 55%}@keyframes band{from{clip-path:inset(0 4.5% round 32px)}to{clip-path:inset(0 0 round 0)}}}}
+
+/* settings: one list, each line says what it does */
+.s-list{display:grid;border-radius:20px;background:var(--well);overflow:clip}
+.s-list>*{display:grid;grid-template-columns:24px minmax(0,1fr) 16px;gap:14px;align-items:center;min-height:60px;padding:10px 16px;text-align:left;cursor:pointer;position:relative;transition:background-color .15s}
+.s-list>*+*::before{content:"";position:absolute;top:0;left:54px;right:0;border-top:1px solid var(--rule)}.s-list>*:hover{background:var(--tint)}.s-list>*:active{background:var(--tint)}
+.s-list b{display:block;font-weight:var(--w3);color:var(--ink)}.s-list .danger b,.s-list .danger .i:first-child{color:var(--down)}.s-list .i{color:var(--ink2)}.s-list span~.i{width:16px;height:16px}.s-list label:focus-within{outline:2px solid var(--action);outline-offset:-2px;border-radius:20px}
+.s-list input[type=file]{position:absolute;opacity:0;pointer-events:none}.s-src summary{cursor:pointer;font-weight:var(--w3);min-height:44px;display:flex;align-items:center;justify-content:space-between}.s-src p{padding-bottom:6px}
+
+@media (max-width:760px){
+  .a-ask{padding-top:6px;margin-top:-6px;top:96px;transition:top .34s cubic-bezier(.22,1,.36,1)}:root:has(.chrome.tuck) .a-ask{top:34px}
+  .now{font-size:1.2rem}
+}
+
+@media (max-width:760px){
+  /* Plan: the categories without a limit stay on one line, and slide if they need more room */
+  .b-off{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}.b-off::-webkit-scrollbar{display:none}.b-off>*{flex:none}
+  /* the note under Bills and investing runs beneath the amount instead of breaking into three lines */
+  html:not(.big) .b-set summary{align-items:flex-start}html:not(.big) .b-set summary small{white-space:nowrap}html:not(.big) .b-set summary b small{white-space:normal}
+}
+@media (min-width:761px){
+  /* Get started: both columns begin on the same line */
+  .startgrid .ahead>h2{min-height:44px;display:flex;align-items:center}.startgrid .how{padding-top:12px;margin-top:0}
+}

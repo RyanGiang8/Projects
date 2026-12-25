@@ -1,4 +1,5 @@
 /* My Budget: small page helpers. html`` escapes everything unless wrapped in raw(). */
+import { leave, stay } from './move.js';
 /* The app's name lives here and in the page's header. */
 export const APP = 'My Budget';
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -32,7 +33,7 @@ export function toast(text, undo, stay, more) {
   if (undo) button('Undo', undo);
   if (stay === true) button('Dismiss');
   const bar = $('#unsaved'); if (bar) t.style.marginBottom = bar.offsetHeight + 8 + 'px';
-  document.body.append(t); if (stay !== true) setTimeout(() => t.remove(), stay || (undo || more ? 7000 : 3200));
+  document.body.append(t); if (stay !== true) setTimeout(() => { t.classList.add('away'); setTimeout(() => t.remove(), 200); }, stay || (undo || more ? 7000 : 3200));
 }
 /* Back (a button, a key or a swipe on a phone) closes the pop-up and leaves the page behind it alone.
    An open pop-up holds one step in the browser's history, and one more for each question inside it. Closing it any other way takes those steps out again. */
@@ -62,13 +63,13 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
     <div class="dlg-body">${body}</div><p class="error" role="alert" hidden></p>
     ${action ? html`<footer>${danger ? html`<button type="button" class="quiet danger" data-danger>${danger.label}</button>` : ''}<button type="button" class="quiet" data-close>Cancel</button><button class="solid">${action}</button></footer>` : foot ? html`<footer>${foot}</footer>` : ''}</form>`;
   const form = $('form', d), id = ++popups, me = { id, away: () => away() };
-  const open = over => { popup = me; document.body.append(d); d.showModal(); if (over) history.replaceState({ popup: { id, step: 0 } }, ''); else if (!leaving) hold(0); };
+  const open = over => { popup = me; stay(d); document.body.append(d); d.showModal(); if (over) history.replaceState({ popup: { id, step: 0 } }, ''); else if (!leaving) hold(0); };
   const close = () => {
-    if (popup !== me) return; popup = null; d.close(); d.remove(); setTimeout(refocus);
+    if (popup !== me) return; popup = null; const top = d.scrollTop; d.close(); leave(d, top); setTimeout(refocus);
     const s = held(); if (s?.id === id) { leaving = true; history.go(-s.step - 1); }
   };
   // closed without saving or pressing Cancel: whatever was typed can be brought back as it was
-  const away = () => { close(); if (dirty) toast('Closed without saving.', null, 12000, ['Reopen', () => { $('dialog') || (open(), me.show?.(0)); }]); };
+  const away = () => { close(); if (dirty) toast('Closed without saving.', null, 12000, ['Reopen', () => { $('dialog[open]') || (open(), me.show?.(0)); }]); };
   const fail = (m, name) => {
     const e = $('.error', d); e.textContent = m; e.hidden = !m; e.style.bottom = ($('footer', form)?.offsetHeight || 0) + 'px'; // stays in sight, just above the buttons
     form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
@@ -92,7 +93,7 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
   head.addEventListener('pointermove', e => { if (y0 != null) d.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; });
   const letGo = e => { if (y0 == null) return; const dy = e.clientY - y0, gone = e.type === 'pointerup' && (dy > 110 || dy > 30 && e.timeStamp - t0 < 260); y0 = null; const from = d.style.transform; d.style.transform = '';
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !from) { if (gone) away(); return; }
-    const a = d.animate([{ transform: from }, { transform: gone ? 'translateY(100%)' : 'none' }], { duration: gone ? 180 : 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }); a.onfinish = () => { if (gone) away(); a.cancel(); }; };
+    const a = d.animate([{ transform: from }, { transform: gone ? 'translateY(100%)' : 'none' }], { duration: gone ? 180 : 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }); a.onfinish = () => { if (gone) { d.dataset.pulled = ''; away(); } a.cancel(); }; };
   head.addEventListener('pointerup', letGo); head.addEventListener('pointercancel', letGo);
   const lift = () => { if (!d.isConnected) return vv.removeEventListener('resize', lift); const under = phone.matches && vv.scale === 1 ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; d.style.marginBottom = under > 60 ? under + 'px' : ''; d.style.maxHeight = under > 60 ? vv.height - 12 + 'px' : ''; };
   vv?.addEventListener('resize', lift);
@@ -103,7 +104,7 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
 const P = {
   close: 'M5 5l10 10M15 5L5 15', plus: 'M10 4v12M4 10h12', back: 'M12.5 4.5L7 10l5.5 5.5', next: 'M7.5 4.5L13 10l-5.5 5.5', edit: 'M4 16h3.2L16 7.2 12.8 4 4 12.8V16z',
   gear: 'M8.7 2.500h2.600l.4 2.100 1.200.500 1.800-1.200 1.800 1.800-1.200 1.800.5 1.200 2.100.400v2.600l-2.100.400-.5 1.200 1.200 1.800-1.800 1.800-1.800-1.200-1.200.5-.4 2.100H8.700l-.4-2.100-1.200-.5-1.800 1.200-1.800-1.800 1.200-1.800-.5-1.200-2.1-.4V9.100l2.1-.4.5-1.200-1.200-1.800 1.800-1.800 1.800 1.200 1.200-.5zM10 7.700a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400z', save: 'M6 3.5h8v13l-4-3.2-4 3.2v-13z', refresh: 'M15.5 8A6 6 0 1 0 16 11.5M16 4v4h-4',
-  upload: 'M10 12.500V3.500M6.500 7L10 3.500 13.500 7M4 13.500V16h12v-2.500', scan: 'M3.5 7V4.500a1 1 0 0 1 1-1H7M13 3.500h2.500a1 1 0 0 1 1 1V7M16.500 13v2.500a1 1 0 0 1-1 1H13M7 16.500H4.500a1 1 0 0 1-1-1V13M6.500 8h7M6.500 11.500h4.500',
+  download: 'M10 3v9.5M6 8.8l4 4 4-4M4 16.5h12', upload: 'M10 12.500V3.500M6.500 7L10 3.500 13.500 7M4 13.500V16h12v-2.500', scan: 'M3.5 7V4.500a1 1 0 0 1 1-1H7M13 3.500h2.500a1 1 0 0 1 1 1V7M16.500 13v2.500a1 1 0 0 1-1 1H13M7 16.500H4.500a1 1 0 0 1-1-1V13M6.500 8h7M6.500 11.500h4.500',
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 2M10 14.8h.01M10 2.500a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15z', check: 'M4.500 10.500l3.700 3.700L15.500 6.500', trash: 'M4.500 6h11M8 6V4h4v2M6 6l.7 10h6.600L14 6', again: 'M4 9a5 5 0 0 1 5-4h6M13 2.800L15.300 5 13 7.200M16 11a5 5 0 0 1-5 4H5M7 12.800L4.700 15 7 17.200', search: 'M9 3.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM13 13l4 4', file: 'M10 3v9M6.500 8.500L10 12l3.500-3.500M4 13.500V16h12v-2.500',
   'Housing': 'M3.500 9.500L10 4l6.500 5.500M5.500 8.200V16h9V8.200', 'Utilities': 'M11 3L5 11.300h4.500L9 17l6-8.300h-4.500z', 'Insurance': 'M10 3l6 2.200v4.600c0 3.400-2.600 5.900-6 7.200-3.400-1.300-6-3.800-6-7.200V5.200z', 'Subscriptions': 'M4 9a5 5 0 0 1 5-4h6M13 2.800L15.300 5 13 7.200M16 11a5 5 0 0 1-5 4H5M7 12.800L4.700 15 7 17.200',
   'Groceries': 'M3 8.200h14L15.500 16h-11zM6.800 8L9 3.800M13.200 8L11 3.800', 'Transportation': 'M4 13.500v-3L5.600 6h8.800l1.600 4.500v3zM4 10.500h12M6 13.500v2M14 13.500v2', 'Health': 'M10 16.200S3.500 12.500 3.500 8.100A3.400 3.400 0 0 1 10 6.700a3.400 3.400 0 0 1 6.500 1.400c0 4.400-6.500 8.100-6.500 8.100z', 'Education': 'M10 5.500C8 4.200 5.500 4 3.500 4.500V15c2-.5 4.500-.3 6.500 1 2-1.300 4.500-1.500 6.500-1V4.500c-2-.5-4.500-.3-6.500 1zM10 5.500V16',

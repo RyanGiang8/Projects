@@ -54,9 +54,10 @@ function allot(items, count) { // whole lines per item, largest remainder, never
   while (left < 0) { const o = a.reduce((m, p) => p.n > m.n ? p : m); if (o.n < 2) break; o.n--; left++; }
   return a.map(o => o.n);
 }
-export function flow(node, { sources, dests, animate, onHover, onUnit }) {
+/* run: how far along its opening the picture is. It is kept by the caller, so a redraw in the middle carries on instead of starting over. pour: the threads stream in; otherwise only the wave runs through them */
+export function flow(node, { sources, dests, run, onHover, onUnit }) {
   const total = Math.max(1, dests.reduce((s, d) => s + d.amount, 0));
-  let hot = null, raf = 0, first = animate && !calm();
+  let hot = null, raf = 0;
   live(node, width => {
     cancelAnimationFrame(raf); node.classList.remove('drawing');
     const large = grown > 1.05 && width < 560 * grown, wide = Math.max(1, Math.min(grown, width / 560)); let need = null;
@@ -77,12 +78,14 @@ export function flow(node, { sources, dests, animate, onHover, onUnit }) {
     const lines = slots.flatMap((o, i) => Array.from({ length: right[i] }, (_, k) => ({ c: o.d.color, id: o.d.id, href: o.d.href, yr: o.mid + (k - (right[i] - 1) / 2) * gap })));
     const n = lines.length, x0 = padL, W = width - padR - x0, waist = small ? .8 : .5, cy = H / 2, amp = Math.min(small ? 16 : 34, H * .09), STEPS = Math.max(50, Math.round(W / 7));
     const ease = t => t * t * t * (t * (t * 6 - 15) + 10), clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
+    /* each thread is a resting course plus a wave. The wave is kept as two halves (a sine and a cosine), so it can travel along the thread and come to rest without working the whole shape out again */
     lines.forEach((l, i) => {
-      const yw = cy + (i - n / 2) * waist, a = i / n * Math.PI * 2, from = yl[i] ?? yl[yl.length - 1]; l.y = [];
+      const yw = cy + (i - n / 2) * waist, a = i / n * Math.PI * 2, from = yl[i] ?? yl[yl.length - 1]; l.base = new Float64Array(STEPS + 1); l.sin = new Float64Array(STEPS + 1); l.cos = new Float64Array(STEPS + 1); l.y = new Float64Array(STEPS + 1);
       for (let s = 0; s <= STEPS; s++) {
-        const t = s / STEPS, base = t < .42 ? from + (yw - from) * ease(t / .42) : yw + (l.yr - yw) * ease(clamp((t - .42) / .58)), env = Math.sin(Math.PI * clamp((t - .04) / .8)) ** 2;
-        l.y.push(base + amp * env * Math.sin(t * Math.PI * 5 + a * 3) * (.55 + .45 * Math.cos(a * 2 + t * 6)));
+        const t = s / STEPS, k = amp * Math.sin(Math.PI * clamp((t - .04) / .8)) ** 2 * (.55 + .45 * Math.cos(a * 2 + t * 6)), at = t * Math.PI * 5 + a * 3;
+        l.base[s] = t < .42 ? from + (yw - from) * ease(t / .42) : yw + (l.yr - yw) * ease(clamp((t - .42) / .58)); l.sin[s] = k * Math.sin(at); l.cos[s] = k * Math.cos(at); l.y[s] = l.base[s] + l.sin[s];
       }
+      l.late = 380 * i / n + 420 * ((i * .618034) % 1); // no two neighbours set off together
     });
     const drawing = html`<canvas aria-hidden="true"></canvas>
       ${large ? '' : src.map((o, i) => html`<div class="flow-src" style="top:${!small ? o.mid : i && i === src.length - 1 ? o.top + o.h + 5 : o.top - 45}px"><b>${cash(o.s.amount)}</b><span>${o.s.name}</span></div>`)}
@@ -92,18 +95,31 @@ export function flow(node, { sources, dests, animate, onHover, onUnit }) {
     node.style.height = large ? '' : H + 'px';
     const cv = $('canvas', node), dpr = Math.min(3, Math.max(2, devicePixelRatio || 1)), g = cv.getContext('2d'); // never under two dots a point, or the threads run together
     cv.width = Math.round(width * dpr); cv.height = Math.round(H * dpr); cv.style.width = width + 'px'; cv.style.height = H + 'px';
-    const draw = p => {
+    const paint = e => { // e: how long it has been flowing, in ms; without it, the picture at rest
+      const moving = e != null, q = moving ? 1 - clamp(e / whole) : 0, turn = -8 * q * q, swell = 1 + (pour ? .9 : .5) * q * q, cs = Math.cos(turn) * swell, sn = Math.sin(turn) * swell;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, width, H); g.lineWidth = .9; g.lineJoin = 'round';
-      const upto = Math.max(1, Math.round(p * STEPS));
-      for (const l of lines) { g.globalAlpha = hot && hot !== l.id ? .1 : .82; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x0, l.y[0]); for (let s = 1; s <= upto; s++) g.lineTo(x0 + s / STEPS * W, l.y[s]); g.stroke(); }
+      for (const l of lines) {
+        const t = moving && pour ? clamp((e - l.late) / 1500) : 1; if (t <= 0) continue;
+        const head = (1 - (1 - t) ** 2.4) * STEPS, upto = Math.floor(head), Y = s => moving ? l.base[s] + l.sin[s] * cs + l.cos[s] * sn : l.y[s];
+        g.globalAlpha = hot && hot !== l.id ? .1 : .82; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x0, Y(0)); for (let s = 1; s <= upto; s++) g.lineTo(x0 + s / STEPS * W, Y(s));
+        if (upto < STEPS) { const a = Y(upto), b = Y(upto + 1), r = head - upto; g.lineTo(x0 + head / STEPS * W, a + (b - a) * r); }
+        g.stroke();
+      }
     };
-    if (first) {
-      first = false; node.classList.add('drawing'); const t0 = performance.now();
-      const done = () => { if (node.classList.contains('drawing')) { cancelAnimationFrame(raf); node.classList.remove('drawing'); draw(1); } };
-      const step = now => { if (!node.isConnected) return; const t = clamp((now - t0) / 1300); draw(1 - (1 - t) ** 3); if (t < 1) raf = requestAnimationFrame(step); else done(); };
-      draw(0); raf = requestAnimationFrame(step); setTimeout(done, 1700);
-    } else draw(1);
-    const set = id => { if (hot === id) return; hot = id; node.classList.toggle('hot', !!id); node.querySelectorAll('.flow-dest').forEach(a => a.classList.toggle('on', a.dataset.id === id)); if (!node.classList.contains('drawing')) draw(1); onHover?.(id); };
+    const pour = !!run?.pour, whole = pour ? 2700 : 1300, tags = [...node.querySelectorAll('.flow-dest')], ends = [...node.querySelectorAll('.flow-src')];
+    const land = slots.map(o => 950 + Math.min(...lines.filter(l => l.id === o.d.id).map(l => l.late)));
+    const show = e => { tags.forEach((a, i) => { const t = clamp((e - land[i]) / 420); a.style.opacity = t; a.firstElementChild.style.transform = `scaleY(${1 - (1 - t) ** 3})`; }); ends.forEach(a => { a.style.opacity = clamp(e / 350); }); };
+    const rest = () => { if (run) run.over = true; node.classList.remove('drawing'); [...tags, ...ends, ...tags.map(a => a.firstElementChild)].forEach(a => { a.style.opacity = a.style.transform = ''; }); paint(); };
+    if (run && !run.over && !calm()) {
+      let was = 0; run.e ||= 0; if (pour) { node.classList.add('drawing'); show(run.e); } paint(run.e);
+      const step = now => {
+        if (!node.isConnected) return; const over = document.querySelector('dialog[open]');
+        if (was && !(over && !over.contains(node))) run.e += Math.min(now - was, 50); was = now; // it waits while a pop-up covers it, and a page left in the background picks up where it was
+        if (run.e >= whole) return rest(); if (pour) show(run.e); paint(run.e); raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    } else rest();
+    const set = id => { if (hot === id) return; hot = id; node.classList.toggle('hot', !!id); node.querySelectorAll('.flow-dest').forEach(a => a.classList.toggle('on', a.dataset.id === id)); if (!run || run.over || calm()) paint(); onHover?.(id); };
     const near = e => { const s = Math.round(clamp((e.offsetX - x0) / W) * STEPS); if (e.offsetX < x0 - 4) return null; let best = null, d = 7; for (const l of lines) { const q = Math.abs(l.y[s] - e.offsetY); if (q < d) { d = q; best = l; } } return best; };
     cv.onpointermove = e => { if (e.pointerType !== 'mouse') return; const l = near(e); cv.style.cursor = l ? 'pointer' : ''; set(l ? l.id : null); };
     cv.onpointerleave = () => set(null); cv.onclick = e => { const l = near(e); if (l) location.hash = l.href; };

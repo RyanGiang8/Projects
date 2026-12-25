@@ -326,7 +326,7 @@ export default function makeNews(ctx) {
   }
   function putAway() {
     if (!sheet) return; const { d, from, now, go } = sheet; sheet = null; document.title = titled; history.scrollRestoration = 'auto'; d.classList.add('gone'); d.style.transform = '';
-    const end = () => { d.close(); d.remove(); const a = headline(now) || headline(from); if (!go && !$('dialog') && a) { a.focus({ preventScroll: true }); if (now !== from) a.scrollIntoView({ block: 'nearest' }); } if (go) location.hash = go; else if (location.hash === '#/news/saved') ctx.keep(); };
+    const end = () => { d.close(); d.remove(); const a = headline(now) || headline(from); if (!go && !$('dialog[open]') && a) { a.focus({ preventScroll: true }); if (now !== from) a.scrollIntoView({ block: 'nearest' }); } if (go) location.hash = go; else if (location.hash === '#/news/saved') ctx.keep(); };
     if (go || matchMedia('(prefers-reduced-motion: reduce)').matches) end(); else setTimeout(end, 200);
   }
   function show(i) {

@@ -353,7 +353,7 @@ export function replaceAll(next) {
 if (typeof addEventListener === 'function') {
   addEventListener('storage', e => { if (e.key === KEY && e.newValue !== base) listeners.forEach(f => f()); });
   // moving to another page is a safe moment to catch up, unless a window is open over this one
-  addEventListener('hashchange', () => { if (!document.querySelector('dialog')) sync(); });
+  addEventListener('hashchange', () => { if (!document.querySelector('dialog[open]')) sync(); });
 }
 
 const OLD_CATS = { 'Investments (transfers)': 'Investing', Investments: 'Investment income', Other: 'Other' };
