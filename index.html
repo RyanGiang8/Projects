@@ -29,7 +29,7 @@
   "@type": "Person",
   "name": "Ryan Giang",
   "url": "https://ryangiang.com/",
-  "jobTitle": ["Tax Analyst", "Accountant"],
+  "jobTitle": "Tax Analyst",
   "description": "Ottawa-based Tax Analyst at Deloitte and fourth-year BCom Accounting (Honours) student at Carleton University, pursuing the CPA designation.",
   "worksFor": { "@type": "Organization", "name": "Deloitte" },
   "alumniOf": { "@type": "CollegeOrUniversity", "name": "Sprott School of Business, Carleton University" },
@@ -83,7 +83,7 @@ nav a:hover{background:var(--mint);color:#15304f}
 
 main{position:relative;pointer-events:none;overflow-x:clip}
 main a,main button,main .on-cloud{pointer-events:auto}
-.hero{height:270vh;height:270svh}
+.hero{height:230vh;height:230svh}
 .stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
 /* the ship's sign carries these words in the scene. Here they stay for screen readers and search, and show if the scene can't run */
 #nameCloud{position:absolute;left:0;right:0;top:25vh;text-align:center}
@@ -120,7 +120,7 @@ canvas.pd{opacity:var(--pd)}canvas.pn{opacity:var(--pn)}
 .about{width:min(760px,100%);margin:0 auto}
 .about h2{margin-bottom:28px}
 
-#gate{height:120vh}
+#gate{height:95vh}
 .piece{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);align-items:center;gap:44px;margin:max(15vh,124px) auto 0;padding:44px 48px;isolation:isolate;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
 .piece>.puff{z-index:-1}.piece>.tell{position:static}
 /* the whole cloud is the link; the pause button sits above it */
@@ -184,7 +184,7 @@ header:focus{outline:none}
 .end .pad{max-width:calc(100% - 44px)}.end p{max-width:31em;margin:18px auto 30px;font-weight:600}
 .btns{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
 .btn{background:#e3f3ea;border-radius:32px;padding:14px 30px;font-weight:600;text-decoration:none;transition:background .2s,color .2s}
-.resume{margin-top:24px;padding:8px 0}
+.resume{margin:24px 28px 0 0;padding:8px 0}
 .btn:hover{background:var(--mint)}.btn.main{background:#2b7f86;color:#fff}.btn.main:hover{background:#1f6a71}
 /* after noon a thin veil the shape of the words sits behind type on the open sky, pale until sunset and deep blue after */
 .wrap>h2,footer{position:relative;isolation:isolate}.wrap>h2{width:fit-content;margin-left:auto;margin-right:auto}
@@ -224,7 +224,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
   body{font-size:1rem;line-height:1.7}
   .wrap{width:calc(100% - 44px)}
   /* a snug pill in the middle rather than a bar from edge to edge; the part you are reading is marked */
-  nav{top:calc(12px + env(safe-area-inset-top,0px));gap:0;padding:4px}nav a{padding:10px min(14px,3.1vw);font-size:min(.9rem,3.7vw);line-height:1.45;transition:background .35s,color .35s}
+  nav{top:calc(12px + env(safe-area-inset-top,0px));gap:0;padding:4px}nav a{padding:10px min(10px,2.25vw);font-size:min(.88rem,3.5vw);line-height:1.45;transition:background .35s,color .35s}
   nav a[aria-current]{background:var(--mint);color:#15304f}
   #nameCloud{top:140px;height:150px}
   .more{bottom:128px}
@@ -249,7 +249,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
 </style>
 </head>
 <body>
-<script src="/assets/pond/ride/ride.js?v=2035d9ec"></script>
+<script src="/assets/pond/ride/ride.js?v=1538248f"></script>
 <script>window.pondLoad=n=>window.__ride?.progress(n)</script>
 <a class="skip" href="#about">Skip to content</a>
 <canvas id="scene" aria-hidden="true"></canvas>
@@ -258,6 +258,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
   <a href="#about">About</a>
   <a href="#projects">Projects</a>
   <a href="/photography">Photography</a>
+  <a href="/profile">Resume</a>
   <a href="#contact">Contact</a>
 </nav>
 
@@ -297,11 +298,12 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
       <div class="on-cloud pad about">
         <h2>A little about myself</h2>
         <div>
-          <p>Hello! I'm Ryan a fourth-year Bachelor of Commerce (Honours) student specializing in Accounting at the Sprott School of Business, Carleton University, currently working as a Tax Analyst on Deloitte's Global Employer Services team — delivering tax compliance and advisory for high-net-worth clients.</p>
-          <p>Upon graduating, I plan to pursue my CPA designation to deepen my technical expertise. Before Deloitte I interned as an accountant in the architectural industry, managing seven figures in revenue and expenses and assisted in running internal business processes.</p>
+          <p>Hello! I'm Ryan, a fourth-year Bachelor of Commerce (Honours) student specializing in Accounting at the Sprott School of Business, Carleton University, currently working as a Tax Analyst on Deloitte's Global Employer Services team — delivering tax compliance and advisory for high-net-worth clients.</p>
+          <p>Upon graduating, I plan to pursue my CPA designation to deepen my technical expertise. Before Deloitte I interned as an accountant in the architectural industry, where I managed seven figures in revenue and expenses and helped run internal business processes.</p>
           <p>In my free time I enjoy researching financial markets, building personal software projects, and taking part in student-led initiatives. On a more personal level, I love hiking, travel, skiing, and going to the gym.</p>
         </div>
         <a class="go resume" href="/assets/ryan-giang-resume.pdf" download="Ryan-Giang-Resume.pdf">Download resume</a>
+        <a class="go resume" href="/profile">See my full experience</a>
       </div>
     </div>
   </section>
@@ -312,15 +314,15 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
     <div class="wrap">
       <h2>Projects</h2>
       <article class="piece on-cloud">
-        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/whisperly-phone.webp?v=c930cbd5"><img src="/Media/Projects/showcase/whisperly.webp?v=d3b438e2" alt="An email being dictated: a key is held, the words are spoken, and they appear in the message." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/whisperly-phone.mp4?v=73dca4a0" data-wide="/Media/Projects/showcase/whisperly.mp4?v=c63a03cf"></video><button class="hold" type="button" aria-label="Play the Whisperly preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/whisperly-phone.webp?v=84787eb6"><img src="/Media/Projects/showcase/whisperly.webp?v=e0d0c6aa" alt="An email being dictated: a key is held, the words are spoken, and they appear in the message." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/whisperly-phone.mp4?v=d3140323" data-wide="/Media/Projects/showcase/whisperly.mp4?v=d6eeb204"></video><button class="hold" type="button" aria-label="Play the Whisperly preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
         <div class="tell"><img class="mark" src="/Media/Projects/whisperly-icon.png" alt="" loading="lazy" width="112" height="112"><h3>Whisperly</h3><p>An open source voice dictation agent for macOS. Hold a key, speak, and your words are typed wherever your cursor is. Helps cut down time spent typing.</p><a class="go" href="/whisperly">See how it works</a></div>
       </article>
       <article class="piece on-cloud">
-        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/my-budget-phone.webp?v=a08e9d73"><img src="/Media/Projects/showcase/my-budget.webp?v=3354c824" alt="My Budget showing where a month of money went, a coffee being typed in, and a portfolio chart, all with sample numbers." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/my-budget-phone.mp4?v=b60eb8fa" data-wide="/Media/Projects/showcase/my-budget.mp4?v=aebf2ef3"></video><button class="hold" type="button" aria-label="Play the My Budget preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/my-budget-phone.webp?v=01fc43c9"><img src="/Media/Projects/showcase/my-budget.webp?v=6ff3a773" alt="My Budget drawing where a month of money went, a coffee being added, a stock switching between a simple and an advanced chart, and the news, all with sample numbers." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/my-budget-phone.mp4?v=eb1da345" data-phone-small="/Media/Projects/showcase/my-budget-phone-hevc.mp4?v=7e4574f5" data-wide="/Media/Projects/showcase/my-budget.mp4?v=e661632c"></video><button class="hold" type="button" aria-label="Play the My Budget preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
         <div class="tell"><img class="mark" src="/Media/Projects/my-budget-icon.svg" alt="" loading="lazy" width="112" height="112"><h3>My Budget</h3><p>A personal budgeting and investing app. Track spending, bills, budgets and goals, with live prices and news for what you own. Your numbers stay in your browser.</p><a class="go" href="/my-budget">Open the app</a></div>
       </article>
       <article class="piece on-cloud">
-        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/galleria-phone.webp?v=2fcca090"><img src="/Media/Projects/showcase/galleria.webp?v=94351eb4" alt="The train pulling in, the ride past the lake, and a walk through the white hall to a photo of the Toronto skyline." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/galleria-phone.mp4?v=fd15dd9b" data-wide="/Media/Projects/showcase/galleria.mp4?v=b06a4da0"></video><button class="hold" type="button" aria-label="Play the Galleria of Photography preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/galleria-phone.webp?v=2fcca090"><img src="/Media/Projects/showcase/galleria.webp?v=94351eb4" alt="The train pulling in, the ride past the lake, and a walk through the white hall to a photo of the Toronto skyline." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/galleria-phone.mp4?v=fd15dd9b" data-phone-small="/Media/Projects/showcase/galleria-phone-hevc.mp4?v=18bf4e6a" data-wide="/Media/Projects/showcase/galleria.mp4?v=b06a4da0"></video><button class="hold" type="button" aria-label="Play the Galleria of Photography preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
         <div class="tell"><img class="mark" src="/Media/Projects/photography-gallery-icon.webp" alt="" loading="lazy" width="112" height="112"><h3>The Galleria of Photography</h3><p>A 3D gallery you can walk through, with my own photos on the walls: automotive, landscape, portrait, street, astrophotography and corporate.</p><a class="go" href="/photography">Take the train</a></div>
       </article>
     </div>
@@ -357,7 +359,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
   <section id="contact" class="end">
     <div class="on-cloud pad">
     <h2>Let's connect</h2>
-    <p>Always happy to talk over coffee about shared hobbies and work! Open to opportunities in tech, accounting, and finance.</p>
+    <p>Always happy to talk over coffee about shared hobbies and work! Open to full-time roles from 2028 in finance, accounting, consulting, tech and business.</p>
     <div class="btns">
       <a class="btn main" href="mailto:ryangiang288@gmail.com">Email me</a>
       <a class="btn" href="https://www.linkedin.com/in/ryangiang/" target="_blank" rel="noopener">LinkedIn</a>
@@ -378,7 +380,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
   for(const link of document.querySelectorAll('.more, #rise, nav a[href^="#"]')){ const to=document.querySelector(link.hash), sign=link.matches('.more'), up=link.id==='rise';
     link.addEventListener('click',e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey)return; e.preventDefault(); to.tabIndex=-1; if(!sign&&!up&&location.hash!==link.hash)history.pushState(null,'',link.hash);
       const end=()=>to.focus({preventScroll:true}); if(still.matches){scrollTo({top:restAt(to),behavior:'instant'});end();return}
-      const id=run=Math.random(), y0=scrollY, T=sign?5200:up?Math.min(4200,1500+Math.abs(restAt(to)-y0)/innerHeight*350):Math.min(6000,1700+Math.abs(restAt(to)-y0)/innerHeight*620); let t0=0;
+      const id=run=Math.random(), y0=scrollY, T=sign?3400:Math.min(2600,900+Math.abs(restAt(to)-y0)/innerHeight*240); let t0=0;
       const step=t=>{ if(run!==id)return; t0=t0||t; const u=Math.min(1,(t-t0)/T), k=sign?(u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2):.5-.5*Math.cos(Math.PI*u); scrollTo({top:y0+(restAt(to)-y0)*k,behavior:'instant'}); u<1?requestAnimationFrame(step):end() }; requestAnimationFrame(step) }) }
   /* the sign that takes you back up: out once the first screen is behind you. Watchers, not scroll sums, so it costs nothing */
   const rise=document.getElementById('rise'), watch=(el,name,flip,o)=>new IntersectionObserver(e=>rise.classList.toggle(name,e[e.length-1].isIntersecting!==flip),o).observe(el), first=document.createElement('i');
@@ -398,7 +400,7 @@ footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgb
 })();
 /* project previews: each plays while it is the one in view and the page is at rest (a playing clip halves the scrolling's frame rate), and waits as a still picture otherwise, or when less motion or data is asked for */
 (()=>{ const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.connection?.saveData||/2g|3g/.test(navigator.connection?.effectiveType)||window.__lite?.on==='slow', all=[...document.querySelectorAll('.clip')].map(box=>({box,v:box.querySelector('video'),b:box.querySelector('.hold'),want:!quiet,seen:false}));
-  /* the cut that fits: upright below 700 px, wide above, swapped when the window changes */ const slim=matchMedia('(max-width:699px)'), pick=()=>{ for(const c of all){ c.box.classList.remove('on'); c.v.src=slim.matches?c.v.dataset.phone:c.v.dataset.wide } };
+  /* the cut that fits: upright below 700 px, wide above, swapped when the window changes */ const slim=matchMedia('(max-width:699px)'), small=all[0]?.v.canPlayType('video/mp4; codecs="hvc1.1.6.L123.B0"')==='probably' /* phones that read the newer format get a smaller file, and fall back to the usual one if it won't play */, pick=()=>{ for(const c of all){ const d=c.v.dataset; c.box.classList.remove('on'); c.v.onerror=()=>{ if(d.phoneSmall&&c.v.src.endsWith(d.phoneSmall)){ d.phoneSmall=''; c.v.src=d.phone; set(c) } }; c.v.src=slim.matches?(small&&d.phoneSmall)||d.phone:d.wide } };
   let moving=0; const set=c=>{ c.want&&c.seen&&!moving?c.v.play().catch(()=>{}):c.v.pause(); window.__clip=all.some(c=>c.want&&c.seen) /* the scene must not judge its own speed by a moment shared with a clip */ }, io=new IntersectionObserver(es=>{ for(const e of es){ const c=all.find(c=>c.box===e.target); c.seen=e.intersectionRatio>=.5; set(c) } },{threshold:[0,.5]});
   for(const c of all){ const say=()=>c.b.setAttribute('aria-label',c.b.getAttribute('aria-label').replace(/^\w+/,c.want?'Pause':'Play')); c.v.addEventListener('playing',()=>c.box.classList.add('on')); c.b.addEventListener('click',()=>{ c.want=!c.want; c.seen=true; c.box.classList.toggle('off',!c.want); say(); set(c) }); c.box.classList.toggle('off',!c.want); say(); io.observe(c.box) }
   pick(); slim.addEventListener('change',()=>{ pick(); all.forEach(set) });
