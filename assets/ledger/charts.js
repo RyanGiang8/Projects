@@ -135,7 +135,7 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
   const xs = series[0]?.points.map(p => p[0]) || [];
   if (xs.length < 2) { node.innerHTML = '<p class="empty">Not enough history to draw yet.</p>'; return []; }
   /* a chart from zero makes room for its marks. Any other is scaled to its own line, and a mark is drawn only if it lands on that scale, so it never flattens the line; the ones left out are returned */
-  const own = series.flatMap(s => s.points.map(p => p[1])).filter(v => v != null), low = Math.min(...own), high = Math.max(...own), scale = niceTicks(low, high, height < 200 ? 3 : 4);
+  const own = [...series.flatMap(s => s.points.map(p => p[1])), ...marks_.filter(r => r.keep).map(r => r.y)].filter(v => v != null), low = Math.min(...own), high = Math.max(...own), scale = niceTicks(low, high, height < 200 ? 3 : 4);
   const refs = zero ? marks_ : marks_.filter(r => r.y >= scale[0] && r.y <= scale[scale.length - 1]), off = marks_.filter(r => !refs.includes(r)).map(r => ({ ...r, way: r.y < low ? 'below' : 'above' }));
   live(node, width => {
     const all = [...series.flatMap(s => s.points.map(p => p[1])), ...refs.map(r => r.y), ...(band ? [...band.lo, ...band.hi] : [])].filter(v => v != null);

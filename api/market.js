@@ -72,40 +72,60 @@ async function quotes(symbols) {
   })));
   return parts.flat();
 }
-const RANGES = { '1d': '5m', '5d': '30m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
-function chart(symbol, range) {
-  return cached(`c:${symbol}:${range}`, range === '1d' ? 2 * MIN : 20 * MIN, async () => {
-    const d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}&events=div`);
-    const r = d.chart?.result?.[0];
-    if (!r) throw new Error('No prices for ' + symbol);
-    const close = r.indicators?.quote?.[0]?.close || [];
-    return {
-      ...describe(r.meta), symbol,
-      points: (r.timestamp || []).map((t, i) => [t * 1000, close[i]]).filter(p => p[1] != null).map(p => [p[0], +p[1].toPrecision(7)]),
-      dividends: Object.values(r.events?.dividends || {}).map(v => [v.date * 1000, v.amount]).sort((a, b) => a[0] - b[0])
-    };
+/* ---------- one ruler for every move over time ----------
+   A month, six months, a year or five years are measured from the last close on or before the same date that long ago in Toronto, five days
+   from the close before the last five sessions. Both chart styles, comparing, the key numbers and the map all read it here, so they agree */
+const RANGES = { '1d': '5m', '5d': '30m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' }, MONTHS = { '1mo': 1, '6mo': 6, '1y': 12, '5y': 60 };
+const monthsBack = n => { const [y, m, d] = toronto(Date.now()).split('-').map(Number), last = new Date(Date.UTC(y, m - n, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 - n, Math.min(d, last))).toISOString().slice(0, 10); };
+/* the day a bar belongs to where it trades. A currency's daily bar is stamped at midnight in London, which in summer is the evening before in UTC */
+const tradingDay = (meta, t) => new Date((t + (/=X$/.test(meta.symbol) ? 7200 : meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
+const lastBy = (days, target) => { let at = -1; for (let i = 0; i < days.length && days[i] <= target; i++) at = i; return at; };
+const barsOf = r => { const q = r.indicators?.quote?.[0] || {}, n = v => +v.toPrecision(7); return (r.timestamp || []).map((t, i) => { const c = q.close?.[i], or = v => v > 0 ? n(v) : n(c); return c > 0 ? [t * 1000, or(q.open?.[i]), or(q.high?.[i]), or(q.low?.[i]), n(c), q.volume?.[i] || 0] : null; }).filter(Boolean); };
+/* two years of days, asked for once and shared by everything that needs them */
+function daysOf(symbol) {
+  return cached('d:' + symbol, 10 * MIN, async () => {
+    const d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=2y&interval=1d&events=div`), r = d.chart?.result?.[0]; if (!r?.meta) throw new Error('No prices for ' + symbol);
+    const bars = barsOf(r), on = bars.map(b => tradingDay(r.meta, b[0] / 1000)), now = r.meta.regularMarketTime, today = now && tradingDay(r.meta, now);
+    // the sessions, with the latest one added while its own bar is still to come
+    const sessions = bars.map((b, i) => [on[i], b[4]]); if (today && sessions.length && today > sessions[sessions.length - 1][0]) sessions.push([today, r.meta.regularMarketPrice]);
+    return { meta: r.meta, bars, on, sessions, dividends: Object.values(r.events?.dividends || {}).map(v => [v.date * 1000, v.amount]).sort((a, b) => a[0] - b[0]) };
   });
 }
-/* every bar with its open, high, low and volume, reaching further back than is shown so an average has its full run-up from the first bar */
-const REACH = { '1d': ['5d', '5m'], '5d': ['1mo', '30m'], '1mo': ['1y', '1d'], '6mo': ['2y', '1d'], '1y': ['2y', '1d'], '5y': ['10y', '1wk'] };
+/* every bar with its open, high, low and volume, reaching further back than is shown so an average has its full run-up from the first bar.
+   base: the price the move is measured from. whole: false when it has not traded for that long, so the move is since its first day */
+const REACH = { '1d': ['5d', '5m'], '5d': ['1mo', '30m'], '5y': ['10y', '1wk'] };
 function bars(symbol, range) {
-  return cached(`b:${symbol}:${range}`, range === '1d' ? 2 * MIN : 20 * MIN, async () => {
-    const [reach, step] = REACH[range], d = await yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${reach}&interval=${step}`);
-    const r = d.chart?.result?.[0], q = r?.indicators?.quote?.[0]; if (!q) throw new Error('No prices for ' + symbol);
-    const n = v => +v.toPrecision(7), all = (r.timestamp || []).map((t, i) => [t * 1000, q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i], q.volume?.[i] || 0]).filter(b => b.slice(1, 5).every(v => v > 0)).map(b => [b[0], n(b[1]), n(b[2]), n(b[3]), n(b[4]), b[5]]);
-    const last = all[all.length - 1]?.[0] || 0, day = t => Math.floor((t / 1000 + (r.meta.gmtoffset || 0)) / 86400), days = [...new Set(all.map(b => day(b[0])))], back = m => { const x = new Date(last); x.setUTCMonth(x.getUTCMonth() - m); return +x; };
-    const from = range === '1d' ? all.findIndex(b => day(b[0]) === days[days.length - 1]) : range === '5d' ? all.findIndex(b => day(b[0]) >= days[Math.max(0, days.length - 5)]) : all.findIndex(b => b[0] >= back({ '1mo': 1, '6mo': 6, '1y': 12, '5y': 60 }[range]));
-    return { ...describe(r.meta), symbol, bars: all, from: Math.max(0, from) };
+  return cached(`b:${symbol}:${range}`, range === '1d' ? 2 * MIN : 10 * MIN, async () => {
+    if (!REACH[range]) {
+      const d = await daysOf(symbol), at = lastBy(d.on, monthsBack(MONTHS[range])), keep = range === '1mo' ? Math.max(0, d.bars.length - 252) : 0, from = Math.max(0, at); if (!d.bars.length) throw new Error('No prices for ' + symbol);
+      return { ...describe(d.meta), symbol, bars: d.bars.slice(keep), from: Math.max(0, from - keep), base: d.bars[from][4], whole: at >= 0 };
+    }
+    const [reach, step] = REACH[range], [d, days] = await Promise.all([yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${reach}&interval=${step}`), range === '5d' ? daysOf(symbol) : null]);
+    const r = d.chart?.result?.[0], all = r ? barsOf(r) : []; if (!all.length) throw new Error('No prices for ' + symbol);
+    const out = { ...describe(r.meta), symbol, bars: all };
+    if (range === '5y') { // a week's bar carries its Monday, and closes on its Friday, or its Sunday for a coin
+      const ends = all.map(b => tradingDay(r.meta, b[0] / 1000 + (r.meta.instrumentType === 'CRYPTOCURRENCY' ? 6 : 4) * 86400)), at = lastBy(ends, monthsBack(60)), from = Math.max(0, at); return { ...out, from, base: all[from][4], whole: at >= 0 };
+    }
+    const on = all.map(b => tradingDay(r.meta, b[0] / 1000)), each = [...new Set(on)];
+    if (range === '1d') return { ...out, from: on.indexOf(each[each.length - 1]) };
+    const l = days.sessions, was = l[l.length - 6], from = Math.max(0, was ? on.findIndex(x => x > was[0]) : 0); return { ...out, from, base: was ? was[1] : all[from][1], whole: !!was };
   });
 }
+/* the same bars as a line of closes, so the two chart styles can never disagree */
+async function chart(symbol, range) {
+  const { bars: all, from, ...rest } = await bars(symbol, range), points = all.slice(from).map(b => [b[0], b[4]]);
+  if (range === '5d' && rest.whole) points.unshift([all[from - 1]?.[0] ?? points[0][0] - 18e5, rest.base]);
+  return { ...rest, points };
+}
+async function history(symbol) { const d = await daysOf(symbol), c = await chart(symbol, '1y'); return { symbol, points: c.points, dividends: d.dividends.filter(x => x[0] >= c.points[0][0]) }; }
 
 /* what stands behind one price: the day so far, how busy it is, dividends, and for a company its shares and its yearly profit.
    Size and P/E are worked out from these in the app, with the price it is showing */
 function about(symbol) {
   return cached('about:' + symbol, 10 * MIN, async () => {
-    const at = encodeURIComponent(symbol), now = Math.floor(Date.now() / 1000), d = await yahoo(`/v8/finance/chart/${at}?range=1y&interval=1d&events=div`), r = d.chart?.result?.[0], q = r?.indicators?.quote?.[0] || {}; if (!r?.meta) throw new Error('Nothing known about ' + symbol);
-    const m = r.meta, vol = (q.volume || []).slice(0, -1).filter(v => v > 0).slice(-63), first = (q.close || []).find(v => v > 0), old = r.timestamp?.length && now - r.timestamp[0] > 350 * 86400;
-    const out = { symbol, low: num(m.regularMarketDayLow), high: num(m.regularMarketDayHigh), volume: m.regularMarketVolume || null, usual: vol.length > 20 ? Math.round(vol.reduce((a, b) => a + b, 0) / vol.length) : null, yearAgo: old ? num(first) : null, dividend: num(Object.values(r.events?.dividends || {}).reduce((s, x) => s + (x.amount || 0), 0)) || null };
+    const at = encodeURIComponent(symbol), now = Math.floor(Date.now() / 1000), d = await daysOf(symbol), year = lastBy(d.on, monthsBack(12)), paid = d.dividends.filter(x => x[0] > (now - 365 * 86400) * 1000);
+    const m = d.meta, vol = d.bars.slice(0, -1).map(b => b[5]).filter(v => v > 0).slice(-63);
+    const out = { symbol, low: num(m.regularMarketDayLow), high: num(m.regularMarketDayHigh), volume: m.regularMarketVolume || null, usual: vol.length > 20 ? Math.round(vol.reduce((a, b) => a + b, 0) / vol.length) : null, yearAgo: year >= 0 ? d.bars[year][4] : null, dividend: num(paid.reduce((s, x) => s + (x[1] || 0), 0)) || null };
     if (m.instrumentType !== 'EQUITY') return out;
     try {
       const t = await yahoo(`/ws/fundamentals-timeseries/v1/finance/timeseries/${at}?symbol=${at}&type=quarterlyOrdinarySharesNumber,trailingNetIncome&period1=${now - 5e7}&period2=${now}`), last = k => (t.timeseries?.result || []).find(x => x[k])?.[k]?.filter(Boolean).pop();
@@ -116,7 +136,9 @@ function about(symbol) {
       const fits = known ? known / cap < 1.35 && cap / known < 1.35 : !isUs || !OVERSEAS.has(symbol), shares = n > 0 && fits ? n : live ? live * 1e6 / unit : null;
       if (shares) Object.assign(out, { shares, profit: p?.reportedValue?.raw ?? null, profitCur: p?.currencyCode || null, profitTo: p?.asOfDate || null });
     } catch { /* the rest still stands */ }
-    try { const q = isAmerican(symbol) ? (await american()).get(symbol) : /\.(TO|V)$/.test(symbol) ? (await canada()).find(x => x.symbol === symbol) : null; if (q) Object.assign(out, { size: num(q.marketCap), pe: q.trailingPE > 0 ? num(q.trailingPE) : null, ahead: q.forwardPE > 0 ? num(q.forwardPE) : null, eps: num(q.epsTrailingTwelveMonths) }); } catch { thin.add(out); /* worked out from the reports instead */ }
+    try { const q = isAmerican(symbol) ? (await american()).get(symbol) : /\.(TO|V)$/.test(symbol) ? (await canada()).find(x => x.symbol === symbol) : null; if (q) Object.assign(out, { size: num(q.marketCap), pe: q.trailingPE > 0 ? num(q.trailingPE) : null, ahead: q.forwardPE > 0 ? num(q.forwardPE) : null, eps: num(q.epsTrailingTwelveMonths) });
+      else if (isAmerican(symbol)) { const x = (await screen()).rows[symbol]; if (x?.[3]) Object.assign(out, { size: x[3], pe: x[6] > 0 ? x[6] : null, ahead: x[7] > 0 ? x[7] : null }); } // a smaller company: the same figures Research shows for it
+    } catch { thin.add(out); /* worked out from the reports instead */ }
     return out;
   });
 }
@@ -232,12 +254,22 @@ function daily(x) {
   if (last && x.meta.regularMarketTime && dayOf(x.meta.regularMarketTime) > dayOf(last)) out.push(x.meta.regularMarketPrice);
   return out;
 }
+/* where each company stood a month and a year ago, for many at once. These only change with the date */
+async function longAgo(symbols) {
+  const m = monthsBack(1), y = monthsBack(12), out = new Map(), chunks = []; for (let i = 0; i < symbols.length; i += 15) chunks.push(symbols.slice(i, i + 15));
+  const got = await Promise.allSettled(chunks.map(c => cached(`ago:${y}:${c.join()}`, 3 * HOUR, async () => {
+    const d = await yahoo(`/v7/finance/spark?symbols=${encodeURIComponent(c.join(','))}&range=13mo&interval=1d`);
+    return (d.spark?.result || []).filter(r => r.response?.[0]?.meta).map(r => { const x = r.response[0], close = x.indicators?.quote?.[0]?.close || [], l = (x.timestamp || []).map((t, i) => [tradingDay(x.meta, t), close[i]]).filter(p => p[1] > 0), days = l.map(p => p[0]), at = d => l[lastBy(days, d)]?.[1] ?? null; return [r.symbol, { month: at(m), year: at(y) }]; });
+  })));
+  got.forEach(g => (g.value || []).forEach(([s, v]) => out.set(s, v))); out.whole = got.every(g => g.status === 'fulfilled'); return out;
+}
 function map(where) {
   return cached('map:' + where, 60e3, async () => {
-    const list = SAVED[where], [z, q, far] = await Promise.all([sizes(), quotes(list.map(x => x[0])), (where === 'us' ? american() : canada().then(l => new Map(l.map(x => [x.symbol, x])))).catch(() => null)]), by = new Map(q.map(x => [x.symbol, x]));
-    const items = list.map(([s, name, group, cap, ny]) => { const x = by.get(s), c = x?.spark || []; if (!x || x.changePct == null) return null; const was = k => c.length > k ? num((x.price / c[c.length - 1 - k] - 1) * 100) : null; return [s, name, group, Math.round(z.of(ny) || cap), num(x.price), num(x.changePct), was(5), c.length > 14 ? num((x.price / c[0] - 1) * 100) : null, num(far?.get(s)?.fiftyTwoWeekChangePercent)]; }).filter(Boolean);
+    const list = SAVED[where], [z, q, ago] = await Promise.all([sizes(), quotes(list.map(x => x[0])), longAgo(list.map(x => x[0]))]), by = new Map(q.map(x => [x.symbol, x]));
+    const newest = Math.max(...q.map(x => x.time)); // a price the source stopped updating is left off, or an old move would pass for the latest one
+    const items = list.map(([s, name, group, cap, ny]) => { const x = by.get(s), c = x?.spark || []; if (!x || x.changePct == null || newest - x.time > 5 * 24 * HOUR) return null; const since = v => v > 0 ? num((x.price / v - 1) * 100) : null, a = ago.get(s); return [s, name, group, Math.round(z.of(ny) || cap), num(x.price), num(x.changePct), since(c[c.length - 6]), since(a?.month), since(a?.year)]; }).filter(Boolean);
     if (items.length < list.length / 2) throw new Error('Too few prices');
-    const out = { items, sizes: z.at, time: Math.max(...q.map(x => x.time)) }; if (!far) thin.add(out); return out;
+    const out = { items, sizes: z.at, time: Math.max(...q.map(x => x.time)) }; if (!ago.whole) thin.add(out); return out;
   });
 }
 /* the Canadian dollar close of a currency on given past days, from the same feed. A day with nothing within the six
@@ -646,8 +678,8 @@ module.exports = async function handler(req, res) {
   try {
     if (p.op === 'quotes') return send(200, { quotes: await quotes(symbolList(p.symbols, 90)) }, 25, 20); // a price is never handed out long after it was fetched
     if (p.op === 'history') {
-      const got = await Promise.allSettled(symbolList(p.symbols, 30).map(s => chart(s, '1y')));
-      return send(200, { history: got.filter(r => r.status === 'fulfilled').map(r => ({ symbol: r.value.symbol, points: r.value.points, dividends: r.value.dividends })) }, 1200);
+      const got = await Promise.allSettled(symbolList(p.symbols, 30).map(history));
+      return send(200, { history: got.filter(r => r.status === 'fulfilled').map(r => r.value) }, 1200);
     }
     if (p.op === 'chart') {
       const [symbol] = symbolList(p.symbol, 1);
@@ -656,7 +688,7 @@ module.exports = async function handler(req, res) {
     }
     if (p.op === 'bars') {
       const [symbol] = symbolList(p.symbol, 1);
-      if (!symbol || !Object.hasOwn(REACH, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
+      if (!symbol || !Object.hasOwn(RANGES, p.range || '')) return send(400, { error: 'Unknown symbol or range' });
       return send(200, await bars(symbol, p.range), 120);
     }
     if (p.op === 'about') { const [symbol] = symbolList(p.symbol, 1); return symbol ? sendAll(await about(symbol), 300) : send(400, { error: 'Unknown symbol' }); }

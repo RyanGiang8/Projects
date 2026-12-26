@@ -130,7 +130,7 @@ export async function match(rows, feed) {
   await ask(rows.filter(r => !r.fixed && !r.option).flatMap(forms));
   await Promise.all(rows.map(async r => {
     if (r.option) return;
-    if (r.fixed) { r.custom = true; if (r.currency && r.currency !== 'CAD') { r.on = false; r.flags.push('Things not on an exchange are kept in Canadian dollars, so this one is left out'); } return; }
+    if (r.fixed) { r.custom = true; if (r.currency === 'GBX') r.currency = 'GBp'; return; }
     let q = best(r, forms(r)), guessed = false;
     if (!q || r.price && far(r, q) > 1) {
       const words = r.name.replace(/\b(INC|CORP|CORPORATION|LTD|CO|PLC|COM|CL(ASS)? [A-C]|SUB(ORDINATE)? ?V(TG|OTING)?|SHARES?|SHS|UNITS?|ORD|NEW|ADR)\b\.?/gi, ' ').replace(/[^\p{L}\p{N}&. ]/gu, ' ').replace(/\s+/g, ' ').trim(); let hits = [];

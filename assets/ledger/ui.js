@@ -18,7 +18,9 @@ export const round = n => sign(Math.round(n)) + '$' + zero.format(Math.abs(n) ||
 export const signed = (n, f = cash) => (n > 0 ? '+\u2060' : '') + f(n);
 export const pct = (n, plus = true) => n == null ? '' : plus && Math.abs(n) < 0.005 ? '0.00%' : (n > 0 && plus ? '+\u2060' : sign(+n.toFixed(plus ? 2 : 1))) + (plus ? two : one).format(Math.abs(n)) + '%';
 /* a price in the money it trades in: $345.67, £12.40, 127.05p, ¥3,552 */
-const SIGNS = { EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', INR: '₹', KRW: '₩' };
+const SIGNS = { EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', INR: '₹', KRW: '₩', CHF: 'Fr\u00a0' };
+/* what can be picked wherever money can be in another currency */
+export const MONEY = { CAD: 'Canadian dollars', USD: 'US dollars', EUR: 'Euros', GBP: 'British pounds', JPY: 'Japanese yen', CHF: 'Swiss francs', AUD: 'Australian dollars', HKD: 'Hong Kong dollars' };
 export const price = (n, cur) => cur === 'PTS' ? two.format(n || 0) : cur === 'GBp' ? two.format(n || 0) + 'p' : cur === 'JPY' || cur === 'KRW' ? SIGNS[cur] + Math.round(n || 0).toLocaleString('en-CA') : SIGNS[cur] ? SIGNS[cur] + two.format(n || 0) : Math.abs(n) > 0 && Math.abs(n) < 1 ? '$' + (+n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : cash(n);
 export const units = n => upTo4.format(n);
 export const axis = n => { const a = Math.abs(n); return sign(n) + '$' + (a >= 1e6 ? +(a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? +(a / 1e3).toFixed(1) + 'K' : zero.format(a)); };

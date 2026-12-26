@@ -163,3 +163,7 @@ dialog.peek{width:min(1080px,100vw - 32px);max-height:min(92dvh,940px)}.peek hea
 @media (max-width:760px){.p-sec{padding:28px 0 30px}.h-news{padding-top:28px}.v-sheet{margin-top:22px}.flow-note:empty{display:none}}
 .peek .p-sec{padding:24px 0}.peek .v-sheet{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
 @media (min-width:861px){#a-cats .c-list,#a-cats .c-list>li:first-child{border-top:0;margin-top:0}}
+/* the total in another currency */
+.p-total{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
+.p-cur select{width:auto;min-height:44px;border-radius:22px;padding-left:16px;font-size:var(--f3);font-weight:var(--w3)}
+.p-rate{color:var(--ink2);font-size:var(--f3);margin-top:2px}

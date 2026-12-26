@@ -30,7 +30,7 @@ export default function (ctx) {
   }
   function coming() {
     const l = S.ahead(), paid = l.filter(x => x.kind === 'dividend' && x.amount), sum = paid.reduce((s, x) => s + x.amount, 0), most = ui.aheadAll ? l.length : matchMedia('(max-width:760px)').matches ? 3 : 5; if (!l.length) return '';
-    return html`<section class="p-sec i-ahead"><h2>Coming up</h2>${sum > 0 ? html`<p>About <b>${cash(sum)}</b> in dividends on the way.</p>` : ''}<ul class="h-bills">${l.slice(0, most).map(x => html`<li><a href="${link(x.symbol)}"><span class="gut"><b>${+x.date.slice(8)}</b><small>${date(x.date, 'ms')}</small></span><span>${x.kind === 'results' ? `${short(x.symbol)} reports earnings` : `${short(x.symbol)} pays a dividend`}<small>${[when(x.date), x.kind === 'results' ? x.about ? 'Expected date' : x.when ? 'Confirmed, ' + x.when : 'Confirmed date' : x.by ? `If you hold it on ${date(x.by)}` : 'You’ve qualified for it'].filter(Boolean).join('. ')}</small></span><b>${x.kind === 'results' ? '' : x.amount == null ? `${price(x.each, x.currency)} a share` : cash(x.amount)}</b>${icon('next')}</a></li>`)}</ul>${l.length > most ? html`<button type="button" class="link v-more" data-act="aheadall">${l.length - most} more</button>` : ''}</section>`;
+    return html`<section class="p-sec i-ahead"><h2>Coming up</h2>${sum > 0 ? html`<p>About <b>${ctx.shown().cash(sum)}</b> in dividends on the way.</p>` : ''}<ul class="h-bills">${l.slice(0, most).map(x => html`<li><a href="${link(x.symbol)}"><span class="gut"><b>${+x.date.slice(8)}</b><small>${date(x.date, 'ms')}</small></span><span>${x.kind === 'results' ? `${short(x.symbol)} reports earnings` : `${short(x.symbol)} pays a dividend`}<small>${[when(x.date), x.kind === 'results' ? x.about ? 'Expected date' : x.when ? 'Confirmed, ' + x.when : 'Confirmed date' : x.by ? `If you hold it on ${date(x.by)}` : 'You’ve qualified for it'].filter(Boolean).join('. ')}</small></span><b>${x.kind === 'results' ? '' : x.amount == null ? `${price(x.each, x.currency)} a share` : ctx.shown().cash(x.amount)}</b>${icon('next')}</a></li>`)}</ul>${l.length > most ? html`<button type="button" class="link v-more" data-act="aheadall">${l.length - most} more</button>` : ''}</section>`;
   }
   /* the next dates for one stock, as rows of its key numbers */
   function nextFor(symbol, row) {
@@ -77,10 +77,11 @@ export default function (ctx) {
   function pair(a, b, range) {
     const end = (s, pts) => { const q = S.quote(s), l = pts[pts.length - 1]; return q?.price && Math.abs(q.price / l[1] - 1) < .05 ? [...pts.slice(0, -1), [l[0], q.price]] : pts; };
     if (!a?.points?.length || !b?.points?.length) return null; const A = end(a.symbol, a.points), B = end(b.symbol, b.points), from = Math.max(A[0][0], B[0][0]), until = A[A.length - 1][0]; if (B.filter(p => p[0] <= until && p[0] >= from).length < 2 || A.filter(p => p[0] >= from).length < 2) return null;
-    let i = 0; const xs = A.filter(p => p[0] >= from), at = x => { while (i < B.length - 1 && B[i + 1][0] <= x) i++; return B[i][1]; }, other = xs.map((p, n) => n === xs.length - 1 ? B[B.length - 1][1] : at(p[0]));
+    let i = 0; const last = A.filter(p => p[0] <= from).pop(), xs = [[from, last[1]], ...A.filter(p => p[0] > from)], at = x => { while (i < B.length - 1 && B[i + 1][0] <= x) i++; return B[i][1]; }, day = p => S.iso(new Date(p[0][0])), other = xs.map((p, n) => n === xs.length - 1 ? B[B.length - 1][1] : at(p[0]));
     // a single day is measured from the last close, the same as "Today" everywhere else
-    const close = s => { const q = S.quote(s); return range === '1d' && q?.price && q.changePct != null ? q.price / (1 + q.changePct / 100) : null; }, ca = close(a.symbol), cb = close(b.symbol), both = ca && cb, za = both ? ca : xs[0][1], zb = both ? cb : other[0];
-    return { from, close: !!both, a: xs.map(p => [p[0], (p[1] / za - 1) * 100]), b: xs.map((p, n) => [p[0], (other[n] / zb - 1) * 100]) };
+    const close = s => { const q = S.quote(s); return range === '1d' && q?.price && q.changePct != null ? q.price / (1 + q.changePct / 100) : null; }, ca = close(a.symbol), cb = close(b.symbol), both = ca && cb; if (range !== '1d' && a.whole && b.whole && (range !== '5d' || day(A) === day(B))) { xs[0] = [from, a.base]; other[0] = b.base; } // the same start as on each one's own page
+    const za = both ? ca : xs[0][1], zb = both ? cb : other[0];
+    return { from, whole: range === '1d' || a.whole && b.whole && (range !== '5d' || day(A) === day(B)), close: !!both, a: xs.map(p => [p[0], (p[1] / za - 1) * 100]), b: xs.map((p, n) => [p[0], (other[n] / zb - 1) * 100]) };
   }
   let want = '';
   function compare(a, b) {
@@ -108,7 +109,7 @@ export default function (ctx) {
   function paint(a, b) {
     const range = ui.chart, box = $('#cmp'), A = got.get(a + '|' + range), B = got.get(b + '|' + range); if (!box || !A || !B) return; const p = pair(A, B, range), over = OVER[range];
     if (!p) { box.className = ''; box.innerHTML = html`<p class="empty">These two don’t trade at the same hours. Pick a longer time to compare them.</p>`; $('#c-note').textContent = ''; $('#c-says').textContent = `${label(a)} and ${label(b)}`; return; }
-    const x = p.a[p.a.length - 1][1], y = p.b[p.b.length - 1][1], full = Date.now() - p.from > { '1d': 0, '5d': 3, '1mo': 25, '6mo': 160, '1y': 340, '5y': 1700 }[range] * 864e5, span = full ? over : `since ${date(p.from, 'mdy')}`, d = Math.abs(x - y);
+    const x = p.a[p.a.length - 1][1], y = p.b[p.b.length - 1][1], full = p.whole, span = full ? over : `since ${date(p.from, 'mdy')}`, d = Math.abs(x - y);
     $('#c-says').textContent = d < .05 ? `${label(a)} and ${label(b)} moved the same ${span}.` : `${label(x > y ? a : b)} did better ${span}.`; const node = document.createElement('div'); box.replaceChildren(node); box.className = 'tall';
     main.querySelectorAll('.c-one').forEach((e, i) => { let v = $('em', e); if (!v) { v = document.createElement('em'); e.append(v); } const n = i ? y : x; v.textContent = pct(n); v.className = tone(n); });
     const near = range === '1d' || range === '5d';

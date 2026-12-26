@@ -222,7 +222,7 @@ export async function openUpload(ctx, given) {
     for (const h of list) {
       const s = keyOf(h), own = S.db.holdings.find(x => x.symbol === s), as = t => ({ id: S.uid(), fee: 0, ...t });
       const start = h.trades ? h.trades.map(as) : own ? (d => d ? [as({ date: today, type: d > 0 ? 'buy' : 'sell', shares: Math.abs(+d.toFixed(6)), price: h.price || h.avg || 0 })] : [])(h.shares - S.position(own).shares) : [as({ date: '2000-01-01', type: 'buy', shares: h.shares, price: h.avg || 0, opening: true })];
-      if (own) own.trades.push(...start); else S.db.holdings.push({ id: S.uid(), symbol: s, name: h.name || s, sector: '', type: '', currency: h.custom ? 'CAD' : h.currency || 'CAD', account: '', manual: h.custom ? h.price || h.avg || 0 : null, custom: !!h.custom, trades: start });
+      if (own) own.trades.push(...start); else S.db.holdings.push({ id: S.uid(), symbol: s, name: h.name || s, sector: '', type: '', currency: h.currency || 'CAD', account: '', manual: h.custom ? h.price || h.avg || 0 : null, custom: !!h.custom, trades: start });
       S.db.watch = S.db.watch.filter(x => x !== s);
     }
     return () => { S.db.holdings = before; S.db.watch = watch; };

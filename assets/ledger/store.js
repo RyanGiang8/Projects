@@ -242,13 +242,13 @@ function clean(d) {
   const holdings = rows(d.holdings, h => {
     if (!str(h.symbol) || !Array.isArray(h.trades)) return false;
     text(h, 'id', 'h-' + h.symbol); text(h, 'name', h.symbol); text(h, 'sector'); text(h, 'account'); text(h, 'currency', 'CAD');
-    if (h.manual != null && !num(h.manual)) { h.manual = null; bad++; } if (h.cash) { h.cash = h.custom = true; h.manual = 1; h.currency = h.currency === 'USD' ? 'USD' : 'CAD'; }
+    if (h.manual != null && !num(h.manual)) { h.manual = null; bad++; } if (h.cash) { h.cash = h.custom = true; h.manual = 1; if (!/^[A-Z]{3}$/.test(h.currency)) h.currency = 'CAD'; }
     const had = h.trades.length;
     h.trades = rows(h.trades, t => {
       if (!str(t.id) || !isDate(t.date) || !['buy', 'sell'].includes(t.type) || !num(t.shares) || !num(t.price)) return false;
       t.shares = +t.shares; t.price = +t.price;
       optional(t, 'fee', num); if (t.fee !== undefined) t.fee = +t.fee;
-      optional(t, 'money', str); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
+      optional(t, 'money', str); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'typed', x => obj(x) && /^[A-Za-z]{3}$/.test(x.cur) && num(x.price)); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
     });
     if (had && !h.trades.length) h.gone = true;
   });
@@ -274,7 +274,7 @@ function clean(d) {
     a.price = +a.price; if (!isDate(a.made)) a.made = today(); optional(a, 'hit', x => obj(x) && num(x.price) && isDate(x.on));
   });
   d.screens = rows(d.screens, x => { if (!str(x.id) || !str(x.scr) || !['us', 'ca'].includes(x.where)) return false; text(x, 'name', 'Saved search'); x.f = obj(x.f) ? x.f : {}; text(x, 'sort'); });
-  if (!obj(d.settings)) { if (d.settings != null) bad++; d.settings = {}; }
+  if (!obj(d.settings)) { if (d.settings != null) bad++; d.settings = {}; } optional(d.settings, 'valueIn', v => /^[A-Z]{3}$/.test(v));
   for (const k of ['growth', 'fire']) if (d.settings[k] != null) d.settings[k] = table(d.settings[k], num);
   d.sample = !!d.sample;
   return bad;
@@ -555,8 +555,11 @@ export function tradeRate(t, cur) {
 export function ratesWanted() {
   const out = {}, now = today();
   for (const h of db.holdings) {
-    const cur = currencyOf(h), s = rateSymbol(cur); if (!s) continue;
-    for (const t of h.trades) if (!t.opening && t.date < now && !settled(t, cur)) (out[s] ||= new Set()).add(t.date);
+    const cur = currencyOf(h), s = rateSymbol(cur);
+    for (const t of h.trades) {
+      if (t.opening || t.date >= now) continue; if (s && !settled(t, cur)) (out[s] ||= new Set()).add(t.date);
+      const p = t.typed && t.typed.cur !== cur && rateSymbol(t.typed.cur); if (p && (!t.typed.fx || t.typed.about)) (out[p] ||= new Set()).add(t.date);
+    }
   }
   return out;
 }
@@ -564,11 +567,28 @@ export function ratesWanted() {
 export function keepRates(got) {
   let changed = false;
   for (const h of db.holdings) {
-    const cur = currencyOf(h), rates = got[rateSymbol(cur)]; if (!rates) continue;
+    const cur = currencyOf(h), rates = got[rateSymbol(cur)];
     for (const t of h.trades) {
-      if (t.opening || settled(t, cur) || !(rates[t.date] > 0)) continue;
+      const own = t.typed && got[rateSymbol(t.typed.cur)]?.[t.date]; if (own > 0 && !t.opening && (!t.typed.fx || t.typed.about)) { t.typed.fx = own * (t.typed.cur === 'GBp' ? 0.01 : 1); delete t.typed.about; changed = true; }
+      if (t.opening || settled(t, cur) || !(rates?.[t.date] > 0)) continue;
       t.fx = rates[t.date] * (cur === 'GBp' ? 0.01 : 1); t.fxOn = t.date; t.fxFor = cur; delete t.fxAbout; changed = true;
     }
+  }
+  if (changed) settleTyped(true);
+  return changed;
+}
+/* A price can be typed in another currency than the one it trades in. What was typed is kept as it was, in t.typed, and the trade's
+   own price is worked out from it at that day's rate */
+export function typedPrice(typed, cur, rate) {
+  if (typed.cur === cur) return { price: +typed.price, fee: +typed.fee || 0 };
+  const from = typed.cur === 'CAD' ? 1 : typed.fx || fx(typed.cur), to = cur === 'CAD' ? 1 : rate || fx(cur); if (!from || !to) return null;
+  const k = from / to, n = v => +(v * k).toPrecision(12); return { price: n(+typed.price), fee: n(+typed.fee || 0) };
+}
+export function settleTyped(all) {
+  let changed = false;
+  for (const h of db.holdings) for (const t of h.trades) {
+    if (!t.typed || t.typed.done && !all) continue; const cur = currencyOf(h), got = typedPrice(t.typed, cur, keptRate(t) && t.fxFor === cur ? t.fx : null);
+    if (got) { Object.assign(t, got); t.typed.done = true; changed = true; }
   }
   return changed;
 }
@@ -724,7 +744,7 @@ export function applySplits(got) {
       const at = +day(t.date), near = closes.reduce((a, c) => c[0] <= at ? c : a, closes[0])[1]; let best = 1, off = Math.abs(Math.log(t.price / near)), k = 1;
       for (let i = later.length - 1; i >= 0; i--) { k *= later[i].to / later[i].from; const o = Math.abs(Math.log(t.price / (near * k))); if (o < off) { off = o; best = k; } }
       if (best === 1) { t.nosplit = later[later.length - 1].date; continue; }
-      const was = { shares: t.shares, price: t.price }; touched.push([t, was]); t.shares = +(t.shares * best).toPrecision(12); t.price = +(t.price / best).toPrecision(12);
+      const was = { shares: t.shares, price: t.price, ...(t.typed ? { typed: { ...t.typed } } : {}) }; if (t.typed) t.typed.price = +(t.typed.price / best).toPrecision(12); touched.push([t, was]); t.shares = +(t.shares * best).toPrecision(12); t.price = +(t.price / best).toPrecision(12);
       const x = later[later.length - 1]; t.split = { on: x.date, to: +(best >= 1 ? best : 1).toPrecision(6), from: +(best >= 1 ? 1 : 1 / best).toPrecision(6) };
     }
     for (const a of db.alerts) if (a.symbol === symbol && !a.hit) for (const x of list) if (x.date > a.made) { a.price = +(a.price * x.from / x.to).toPrecision(6); a.made = x.date; }
