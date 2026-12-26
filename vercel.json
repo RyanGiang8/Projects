@@ -110,6 +110,16 @@
   ],
   "redirects": [
     {
+      "source": "/profile",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/profile/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
       "source": "/vantage",
       "destination": "/vantage/",
       "permanent": false

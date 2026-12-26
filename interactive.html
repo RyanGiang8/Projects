@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://ryangiang.com/interactive">
+<link rel="icon" href="/favicon.ico?v=koi" sizes="32x32">
+<link rel="icon" href="/favicon.svg?v=koi" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Ryan Giang | Interactive 3D portfolio</title>
+<meta name="description" content="Ryan Giang’s portfolio as a painted 3D world, from noon to night: a koi pond, an airship, and a train to the photography gallery.">
+<meta name="theme-color" content="#bfe6f2">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="Ryan Giang | Interactive 3D portfolio">
+<meta property="og:description" content="Ryan Giang’s portfolio as a painted 3D world, from noon to night: a koi pond, an airship, and a train to the photography gallery.">
+<meta property="og:url" content="https://ryangiang.com/interactive">
+<meta property="og:image" content="https://ryangiang.com/og/og-home.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A koi leaping from a pond at sunset beneath a small flying house">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ryan Giang | Interactive 3D portfolio">
+<meta name="twitter:description" content="Ryan Giang’s portfolio as a painted 3D world, from noon to night: a koi pond, an airship, and a train to the photography gallery.">
+<meta name="twitter:image" content="https://ryangiang.com/og/og-home.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "name": "Ryan Giang",
+  "url": "https://ryangiang.com/",
+  "jobTitle": "Tax Analyst",
+  "description": "Ottawa-based Tax Analyst at Deloitte and fourth-year BCom Accounting (Honours) student at Carleton University, pursuing the CPA designation.",
+  "worksFor": { "@type": "Organization", "name": "Deloitte" },
+  "alumniOf": { "@type": "CollegeOrUniversity", "name": "Sprott School of Business, Carleton University" },
+  "knowsAbout": ["Accounting", "Tax Compliance", "Cross-border Tax", "Payroll", "Financial Reporting", "Photography", "Software Development"],
+  "address": {
+    "@type": "PostalAddress",
+    "addressLocality": "Ottawa",
+    "addressRegion": "ON",
+    "addressCountry": "CA"
+  },
+  "sameAs": [
+    "https://www.linkedin.com/in/ryangiang/",
+    "https://www.instagram.com/capitalcarz/"
+  ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>/* mid-ride the last picture of the train stays up and melts into this page's own */@view-transition{navigation:auto}::view-transition-group(root){animation:none}::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-old(root){animation:melt .5s ease-in-out both;mix-blend-mode:normal;z-index:1}::view-transition-image-pair(root){isolation:auto}@keyframes melt{0%,45%{opacity:1}to{opacity:0}}</style>
+<script>/* which version this visitor gets, decided before anything big is fetched: the 3D page, or the picture version (assets/pond/still.js) on a very slow connection or a computer without a graphics chip */
+(()=>{const d=document,c=navigator.connection,add=(t,o)=>d.head.append(Object.assign(d.createElement(t),o)),L=window.__lite=w=>{if(L.on)return;L.on=w||'soft';d.documentElement.classList.add('no-gl');add('script',{src:'/assets/pond/still.js?v=d63b12e6'})};
+let w=c&&(c.saveData||/2g|3g/.test(c.effectiveType))?'slow':'';if(!w)try{const g=d.createElement('canvas').getContext('webgl2',{failIfMajorPerformanceCaveat:true});if(g){const n=g.getExtension('WEBGL_debug_renderer_info'),x=g.getExtension('WEBGL_lose_context');if(/swiftshader|llvmpipe|basic render|software/i.test(g.getParameter(n?n.UNMASKED_RENDERER_WEBGL:g.RENDERER)))w='soft';x&&x.loseContext()}else w='soft'}catch(e){}
+if(w)return L(w);add('link',{rel:'modulepreload',href:'/assets/pond/v2/pond.min.js?v=16e47d0d'});add('link',{rel:'modulepreload',href:'/assets/pond/v2/shared.min.js?v=2eade01c'});
+addEventListener('DOMContentLoaded',()=>L.on||add('script',{type:'module',src:'/assets/pond/v2/pond.min.js?v=16e47d0d'}));setTimeout(()=>window.__began||L('slow'),9000)})()</script>
+<script>/* the inside of the train is the first thing you see: fetch its pictures first */
+(()=>{if(__lite.on)return;let h=.51;try{const v=parseFloat(localStorage.getItem('pond-hour'));if(!isNaN(v))h=v;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid||performance.getEntriesByType('navigation')[0]?.activationStart)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
+h=h<.15?'day':h<.38?'gold':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700||(navigator.connection||{}).downlink<3?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
+<script>/* a helper on another processor core starts on the clouds, mountains and leaves while the page is still arriving: assets/pond/v2/parts/ahead.js */
+(()=>{try{if(__lite.on||document.prerendering)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js?v=19bbd370');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'home',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
+<link id="fonts" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet"></noscript>
+<style>
+:root{
+  --ink:#1d4b57; --soft:#40697a; --leaf:color-mix(in srgb,#2f7f6d,#1d5a63 calc(var(--n)*110%)); --mint:#d4efcb; --sky:#bfe6f2; --koi:#e8745a;
+  --n:0; --pd:0; --pn:0; --paper:rgba(255,255,255,.96); --on-sky:var(--ink); --glow:255,255,255;
+  --display:'Shippori Mincho',Georgia,serif; --body:'Hanken Grotesk',system-ui,sans-serif;
+}
+.dark{--ink:#15304f; --leaf:#1d5a63; --mint:#dfeafc; --paper:rgba(22,42,92,.94); --on-sky:#eef4ff; --glow:14,28,74}
+*{box-sizing:border-box;margin:0;padding:0}
+html{overflow-x:clip;scroll-behavior:smooth;background:linear-gradient(#8fcdea,#d9f1f3 45%,#a8dcd3) fixed;-webkit-text-size-adjust:100%}
+body{font-family:var(--body);font-weight:400;color:var(--ink);font-size:1.0625rem;line-height:1.7;overflow-x:hidden}
+#scene{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;display:block;touch-action:pan-y}
+.no-gl #scene{display:none}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--leaf);outline-offset:4px;border-radius:8px}
+.skip{position:fixed;left:16px;top:-60px;z-index:20;background:#fff;padding:10px 18px;border-radius:20px}.skip:focus{top:12px}
+
+nav{position:fixed;z-index:10;top:18px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:30px;background:var(--paper);color:var(--on-sky);transition:background .45s,color .45s}
+nav a{display:flex;align-items:center;min-height:40px;padding:7px 16px;border-radius:24px;text-decoration:none;font-weight:600;font-size:.95rem;line-height:1.5;white-space:nowrap;transition:background .2s}
+nav a:hover{background:var(--mint);color:#15304f}
+
+main{position:relative;pointer-events:none;overflow-x:clip}
+main a,main button,main .on-cloud{pointer-events:auto}
+.hero{height:230vh;height:230svh}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+/* the ship's sign carries these words in the scene. Here they stay for screen readers and search, and show if the scene can't run */
+#nameCloud{position:absolute;left:0;right:0;top:25vh;text-align:center}
+.flown:not(.no-gl) #nameCloud{clip-path:inset(50%)}
+h1{font-family:var(--display);font-weight:500;font-size:clamp(2.4rem,6vw,4rem);line-height:1.1;letter-spacing:-.01em;color:#2b7f86}
+.hello,.sub{font-weight:600;line-height:1.5}
+/* the sign's words at full sharpness, pinned to the ship's board by the scene */
+.letters{position:fixed;left:0;top:0;transform-origin:0 0;pointer-events:none;visibility:hidden;will-change:transform}.no-gl .letters{display:none}
+/* the way in: it takes you to the next part at walking pace */
+.more{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:11px 24px 11px 28px;border-radius:30px;background:var(--paper);color:var(--on-sky);font-weight:600;line-height:1.5;text-decoration:none;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s,background .25s,color .25s}
+.ready .more{opacity:1;visibility:visible;transition:opacity .5s,visibility 0s,background .25s,color .25s}
+.away .more{opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+.more:hover{background:var(--mint);color:#15304f}
+/* with the scene running, the words are painted on the ship's board and this link lies over them */
+.flown:not(.no-gl) .more{position:fixed;left:0;top:0;bottom:auto;width:var(--w,0);height:var(--h,0);padding:0;border-radius:6px;transform:translate(var(--x,0),var(--y,0));background:none;color:transparent;overflow:hidden;transition:none;opacity:1;visibility:hidden}
+.flown.open:not(.no-gl) .more{visibility:visible}.flown:not(.no-gl) .more svg{display:none}
+.flown:not(.no-gl) .more:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 3px #1d4b57}
+.more svg{width:14px;height:14px;animation:nod 2.6s ease-in-out infinite}
+@keyframes nod{0%,60%,100%{transform:none}30%{transform:translateY(4px)}}
+
+.wrap{width:min(1120px,100% - 220px);margin:0 auto}
+section{padding:14vh 0}section:focus{outline:none}
+h2{font-family:var(--display);font-weight:500;font-size:clamp(2.1rem,4.4vw,3.6rem);line-height:1.2;letter-spacing:-.01em;text-wrap:balance}
+h3{font-family:var(--display);font-weight:500;font-size:1.6rem;line-height:1.25}
+.on-cloud{position:relative}.on-cloud>*{position:relative}
+.puff{position:absolute!important;z-index:0;pointer-events:none;max-width:none}
+/* each cloud also carries a dusk and a moonlit painting of itself, faded in with the hour */
+canvas.pd{opacity:var(--pd)}canvas.pn{opacity:var(--pn)}
+.pad{padding:52px 60px}
+.pad p+p{margin-top:1em}
+.wrap>h2{color:var(--on-sky);text-shadow:0 0 14px rgba(var(--glow),.95),0 0 34px rgba(var(--glow),.9),0 0 60px rgba(var(--glow),.7);transition:color .45s,text-shadow .45s}
+#projects{padding-top:max(14vh,84px)}#projects h2{text-align:center}
+
+.about{width:min(760px,100%);margin:0 auto}
+.about h2{margin-bottom:28px}
+
+#gate{height:95vh}
+.piece{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);align-items:center;gap:44px;margin:max(15vh,124px) auto 0;padding:44px 48px;isolation:isolate;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.piece>.puff{z-index:-1}.piece>.tell{position:static}
+/* the whole cloud is the link; the pause button sits above it */
+.piece .go::after{content:'';position:absolute;inset:0}
+.piece:hover,.piece:has(.go:focus-visible){transform:translateY(-8px)}
+.piece:first-of-type{margin-top:9vh}
+.clip{aspect-ratio:8/5;width:min(100%,(100svh - 120px)*1.6);min-width:min(100%,240px);margin-inline:auto;border-radius:18px;box-shadow:0 0 0 1px rgba(21,48,79,.12),0 5px 14px rgba(21,48,79,.16)}
+.clip img,.clip video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:18px}
+.clip video{opacity:0;transition:opacity .35s}.clip.on video{opacity:1}.clip.on img{visibility:hidden;transition:visibility 0s .4s}
+.hold{position:absolute;z-index:2;right:4px;bottom:4px;width:48px;height:48px;padding:7px;border:0;background:none;cursor:pointer;opacity:0;transition:opacity .25s}
+.hold svg{display:block;width:34px;height:34px;padding:10px;border-radius:50%;background:rgba(255,255,255,.94);fill:#15304f}
+.piece:hover .hold,.hold:focus-visible,.off .hold{opacity:1}.hold .play{display:none}.off .hold .play{display:block}.off .hold .stop{display:none}
+@media (hover:none){.hold{opacity:1}}
+.mark{display:block;width:56px;height:56px;border-radius:24%;margin-bottom:16px}
+.no-gl .on-cloud{background:#fff;border-radius:40px}
+.piece h3{margin-bottom:6px}
+.go{display:inline-block;margin-top:10px;font-weight:600;color:var(--leaf);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px;text-decoration-color:var(--koi)}
+
+/* two garlands of paper lanterns, one for each group. Everything is laid out on a plan 440 wide; --u is the size of one unit of it.
+   Painted by skills.js: without it the names still stand on their tags */
+#skills{padding:max(84px,7vh) 0 34px}
+#skills .wrap{width:100%}
+#skills h2{text-align:center}
+.flocks{--u:clamp(1px,.076vw,1.4px);display:flex;justify-content:center;gap:calc(var(--u)*40);margin-top:38px}
+.flock{position:relative;flex:none;width:calc(var(--u)*440);height:calc(var(--u)*262);margin-bottom:calc(var(--u)*-26)}
+.flock ul{list-style:none}
+.flock canvas{position:absolute;pointer-events:none}
+.rope{position:absolute;left:0;top:0;width:100%;height:calc(var(--u)*60)}
+.flock h3{position:absolute;z-index:2;left:50%;top:calc(var(--u)*22);height:calc(var(--u)*40);padding:calc(var(--u)*7) calc(var(--u)*20) 0;transform:translateX(-50%);display:flex;align-items:center;white-space:nowrap;font-size:max(1.02rem,calc(var(--u)*19));line-height:1;color:#3b1e14}
+.flock h3 span{position:relative}
+/* x: where along the rope, y: how high the rope is there, c: how long the cord. The second and fourth hang low, between the others' tags */
+.lamp{--x:50;--y:24;--c:26;position:absolute;z-index:1;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:0;display:flex;justify-content:center;pointer-events:auto;transform-origin:0 0}
+.lamp:nth-child(2){--x:144;--y:37;--c:85}.lamp:nth-child(3){--x:220;--y:42;--c:30}.lamp:nth-child(4){--x:296;--y:37;--c:85}.lamp:nth-child(5){--x:390}
+.sway{flex:none;display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;animation:sway 4s ease-in-out infinite alternate paused}
+.on .sway{animation-play-state:running}
+@keyframes sway{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+.sway::before{content:'';width:2px;height:calc(var(--u)*(var(--c) + 2));background:#6b3f28}
+.body{position:relative;width:calc(var(--u)*66);height:calc(var(--u)*66)}
+/* the glow is a still picture; only how strongly it shows changes, with the hour or a touch */
+.body::before,.body::after{content:'';position:absolute;border-radius:50%;pointer-events:none}
+.body::before{inset:-34%;background:radial-gradient(closest-side,rgba(255,182,80,.9),rgba(255,190,112,.42) 60%,rgba(255,200,140,0));opacity:calc(.55 + var(--n)*.35)}
+.body::after{inset:4% 2%;background:radial-gradient(closest-side,rgba(255,246,190,.9),rgba(255,220,130,.4) 60%,rgba(255,210,120,0));mix-blend-mode:soft-light;opacity:calc(var(--n)*.6);transition:opacity .5s}
+.lit .body::after{opacity:1}
+/* the name, on a slip of the same papered wood as the signs */
+.tag{position:relative;width:max-content;min-width:min-content;max-width:calc(var(--u)*98);margin-top:calc(var(--u)*6);padding:3px calc(var(--u)*7) 4px;border:1.5px solid #8a5536;border-top:3px solid #c8472f;border-radius:3px;background:linear-gradient(#fdeac4,#fbdda6);color:#3b1e14;font-family:var(--display);font-weight:600;font-size:max(13px,calc(var(--u)*15));line-height:1.2;text-align:center;text-wrap:balance}
+.tag::before{content:'';position:absolute;left:50%;top:calc(var(--u)*-6 - 4px);width:2px;height:calc(var(--u)*6 + 2px);margin-left:-1px;background:#6b3f28}
+.lamp:nth-child(even) .tag{max-width:calc(var(--u)*126)}
+.nw{white-space:nowrap}
+.strung .lamp{opacity:0;translate:0 -16px;transition:opacity .6s,translate .9s cubic-bezier(.2,1.5,.4,1);transition-delay:calc(var(--i,0)*90ms)}
+.strung .in .lamp{opacity:1;translate:none}
+
+/* back to the top: a small sign of its own with an arrow brushed on it. It waits until you are a screen down, and rises clear of the last line of the page */
+#rise{position:fixed;z-index:9;right:16px;bottom:18px;width:44px;height:46px;opacity:0;visibility:hidden;transition:opacity .45s,transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s .45s}
+#rise.show{opacity:1;visibility:visible;transition:opacity .45s,transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s}
+#rise svg{display:block;width:100%;height:100%;overflow:visible;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#rise:hover svg{transform:translateY(-4px)}#rise:active svg{transform:translateY(-1px)}
+#rise:focus-visible{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 3px #1d4b57;border-radius:6px}
+header:focus{outline:none}
+
+.end{min-height:120vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.end .pad{max-width:calc(100% - 44px)}.end p{max-width:31em;margin:18px auto 30px;font-weight:600}
+.btns{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.btn{background:#e3f3ea;border-radius:32px;padding:14px 30px;font-weight:600;text-decoration:none;transition:background .2s,color .2s}
+.resume{margin:24px 28px 0 0;padding:8px 0}
+.btn:hover{background:var(--mint)}.btn.main{background:#2b7f86;color:#fff}.btn.main:hover{background:#1f6a71}
+/* after noon a thin veil the shape of the words sits behind type on the open sky, pale until sunset and deep blue after */
+.wrap>h2,footer{position:relative;isolation:isolate}.wrap>h2{width:fit-content;margin-left:auto;margin-right:auto}
+.wrap>h2::before,.wrap>h2::after,footer::before,footer::after{content:'';position:absolute;z-index:-1;inset:.12em -.25em;border-radius:1em;pointer-events:none;opacity:0;transition:opacity .45s;background:rgba(255,244,234,.62);filter:blur(20px)}
+footer::before,footer::after{inset:-8px auto auto 50%;width:250px;height:40px;margin-left:-125px;filter:blur(14px)}
+.wrap>h2::after,footer::after{background:rgba(18,36,92,.62)}
+.wrap>h2::before,footer::before{opacity:min(1,var(--n)*5)}
+.dark .wrap>h2::before,.dark footer::before{opacity:0}.dark .wrap>h2::after,.dark footer::after{opacity:1}
+.dark .wrap>h2,.dark footer{text-shadow:0 0 2px rgba(18,36,92,.8),0 0 5px rgba(18,36,92,.9),0 0 9px rgba(18,36,92,.9),0 0 18px rgba(18,36,92,.8),0 0 30px rgba(18,36,92,.6)}
+footer{color:var(--on-sky);text-shadow:0 0 6px rgba(var(--glow),.9),0 0 16px rgba(var(--glow),.8),0 0 28px rgba(var(--glow),.7);transition:color .45s;position:relative;text-align:center;padding:0 20px 30px;text-wrap:balance;font-size:.94rem;font-weight:600}
+
+/* the hour: a small strip of painted sky, noon at one end and night at the other. A real range input lies over it */
+#hour{position:fixed;z-index:9;right:16px;top:50%;width:44px;height:176px;margin-top:-88px;opacity:0;visibility:hidden;transition:opacity 1s ease .5s,visibility 0s .5s;touch-action:none}
+.ready:not(.no-gl) #hour{opacity:1;visibility:visible}
+#hour svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(18,48,80,.28))}
+#hour .flat,#hour .open{display:none}
+#hour .orb{position:absolute;left:0;top:0;width:25px;height:25px;margin:-12.5px;pointer-events:none;transform:translate(calc(27.9px - var(--bow,0)*11.8px),calc(20px + var(--at,0)*136px))}
+#hour input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:grab;writing-mode:vertical-lr;direction:ltr;-webkit-appearance:none;appearance:none;background:none}
+#hour input:active{cursor:grabbing}
+#hour input::-webkit-slider-runnable-track{height:100%;width:100%}
+#hour input::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:40px}
+#hour input::-moz-range-thumb{width:44px;height:40px;border:0;opacity:0}
+#hour:has(:focus-visible)::after{content:'';position:absolute;inset:-5px -3px;border-radius:32px;border:3px solid #fff;box-shadow:0 0 0 2px #1d4b57,inset 0 0 0 2px #1d4b57;pointer-events:none}
+.orb i{position:absolute;inset:0;border-radius:50%}
+.orb .day{background:radial-gradient(circle at 38% 34%,#fffbe0,#ffe28a 52%,#ffbf55);box-shadow:0 0 0 2.5px #fff,0 0 14px 3px rgba(255,214,110,.75);opacity:calc(1 - (var(--at,0) - .30)*3)}
+.orb .dusk{background:radial-gradient(circle at 42% 34%,#ffe9a8,#ff9f5f 55%,#ea6a55);box-shadow:0 0 0 2.5px #fff,0 0 16px 4px rgba(255,140,90,.7);opacity:calc((var(--at,0) - .14)*4)}
+.orb .moon{background:radial-gradient(circle at 34% 62%,#cbdcf2 0 13%,transparent 15%),radial-gradient(circle at 60% 34%,#d3e1f5 0 17%,transparent 19%),radial-gradient(circle at 66% 70%,#d6e3f6 0 9%,transparent 11%),radial-gradient(circle at 38% 34%,#ffffff,#eef3fb 60%,#d5e1f3);box-shadow:0 0 0 2.5px #fff,0 0 18px 5px rgba(170,205,255,.75);opacity:calc((var(--at,0) - .58)*5)}
+
+/* a small copy of the ship's sign, pointing at the strip until it has been used: it swings down on its beam, and folds back up as you leave */
+#hourTip{position:absolute;right:48px;top:-9px;width:236px;height:58px;padding:13.5px 24px 0 11px;text-align:center;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 236 58'%3E%3Cpath d='M210 23L229 32.5L210 42Z' fill='%238a5536' stroke='%235a3226' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M10 11.5L214 10.5L214.6 53L9.4 53.6Z' fill='%238a5536' stroke='%235a3226' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M14.5 14H210V49.2H14.5Z' fill='%23fbdda6'/%3E%3Cpath d='M14.5 31.5H210V49.2H14.5Z' fill='%23f8d596'/%3E%3Cpath d='M14.5 31.2H210' stroke='%2396603a' stroke-opacity='.38'/%3E%3Cpath d='M14.5 32.3H210' stroke='%23fff6dc' stroke-opacity='.8'/%3E%3Cg fill='%23dcae74' fill-opacity='.45'%3E%3Cpath d='M22 20q18-1.6 44 .4q-22 1.5-44-.4z'/%3E%3Cpath d='M98 23q24-1.6 60 .4q-30 1.5-60-.4z'/%3E%3Cpath d='M150 18q14-1.6 36 .4q-18 1.5-36-.4z'/%3E%3Cpath d='M34 29q21-1.6 52 .4q-26 1.5-52-.4z'/%3E%3Cpath d='M120 37q19-1.6 48 .4q-24 1.5-48-.4z'/%3E%3Cpath d='M26 43q16-1.6 40 .4q-20 1.5-40-.4z'/%3E%3Cpath d='M84 46q25-1.6 62 .4q-31 1.5-62-.4z'/%3E%3C/g%3E%3Cpath d='M2 3.4Q9 8 22 8.2H202Q215 8 222 3.4L223 9.6Q215 14 202 14.2H22Q9 14 1 9.6Z' fill='%23c8472f' stroke='%237c2a20' stroke-width='1.2' stroke-linejoin='round'/%3E%3Cpath d='M1.4 2.2Q9 6.6 22 6.8H202Q215 6.6 222.6 2.2' fill='none' stroke='%234a2a2a' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M1.6 3v6.4M222.4 3v6.4' stroke='%23d79a57' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;color:#1c3640;font-weight:600;font-size:1rem;line-height:36px;white-space:nowrap;pointer-events:none;filter:brightness(calc(1.02 - var(--n)*.14)) drop-shadow(0 3px 5px rgba(40,24,40,.28));transform-origin:50% 8px;transform:perspective(420px) rotateX(-92deg);visibility:hidden;transition:transform .45s cubic-bezier(.5,0,.8,.4),visibility 0s .45s}
+.tip:not(.away) #hourTip{visibility:visible;transform:perspective(420px);transition:transform .95s cubic-bezier(.3,1.7,.5,1),visibility 0s}
+
+@media (max-width:1000px){.piece{grid-template-columns:minmax(0,1fr);gap:28px}.wrap{width:min(720px,100% - 200px)}.flocks{--u:min(1px,(100vw - 20px)/440);flex-direction:column;align-items:center;gap:36px}}
+@media (max-width:699px){
+  .piece{gap:22px;padding:24px 24px 28px;text-align:center}.clip{aspect-ratio:4/5;width:min(100%,330px,(100svh - 100px)*.8)}.mark{width:48px;height:48px;margin:0 auto 10px}.piece{margin-top:96px}.hold{right:-4px;bottom:-68px}.hold svg{background:rgba(21,48,79,.08)}
+  .btns{flex-direction:column;width:240px;max-width:100%;margin:0 auto}
+  body{font-size:1rem;line-height:1.7}
+  .wrap{width:calc(100% - 44px)}
+  /* a snug pill in the middle rather than a bar from edge to edge; the part you are reading is marked */
+  nav{top:calc(12px + env(safe-area-inset-top,0px));gap:0;padding:4px}nav a{padding:10px min(10px,2.25vw);font-size:min(.88rem,3.5vw);line-height:1.45;transition:background .35s,color .35s}
+  nav a[aria-current]{background:var(--mint);color:#15304f}
+  #nameCloud{top:140px;height:150px}
+  .more{bottom:128px}
+  .pad{padding:26px 24px}
+  #skills{padding:70px 0 12px}.flocks{margin-top:32px;gap:30px}
+  /* bottom left, across from the hour; it steps aside while the lanterns pass, and climbs above the footer at the end */
+  #rise{right:auto;left:1px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}#rise svg{width:38px;height:40px;margin:3px}#rise.aside{opacity:0;visibility:hidden}#rise.up{transform:translateY(-74px)}
+  /* on phones the strip lies flat in the corner, so sideways drags set the hour and vertical ones still scroll */
+  #hour{right:10px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:148px;height:48px;margin:0;touch-action:pan-y}
+  #hour .tall{display:none}#hour .flat{display:block;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transform-origin:124px 50%}
+  #hour .orb{transform:translate(calc(20px + var(--at,0)*108px),calc(31px - var(--bow,0)*11px));transition:margin .01s}
+  #hour input{writing-mode:horizontal-tb;touch-action:pan-y}
+  #hour input::-webkit-slider-thumb{width:40px;height:48px}#hour input::-moz-range-thumb{width:40px;height:48px}
+  #hour .open{display:none;position:absolute;right:0;top:0;width:48px;height:48px;border:0;border-radius:50%;background:none}
+  #hour.mini{pointer-events:none}#hour.mini .open{display:block;pointer-events:auto}
+  #hour.mini .orb,#hour.mini .open{transition:margin .01s,opacity .35s,visibility 0s}#hour.mini.aside .orb,#hour.mini.aside .open{opacity:0;visibility:hidden;transition:margin .01s,opacity .35s,visibility 0s .35s}
+  #hour.mini .flat{opacity:0;transform:scale(.3)}#hour.mini .orb{transform:translate(124px,24px)}
+  #hourTip{right:0;top:-58px;width:216px;height:66px;padding:13.5px 23px 0 11px;font-size:.94rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 216 66'%3E%3Cpath d='M134 51L143 64L152 51Z' fill='%238a5536' stroke='%235a3226' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M10 11.5L194 10.5L194.6 53L9.4 53.6Z' fill='%238a5536' stroke='%235a3226' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M14.5 14H190V49.2H14.5Z' fill='%23fbdda6'/%3E%3Cpath d='M14.5 31.5H190V49.2H14.5Z' fill='%23f8d596'/%3E%3Cpath d='M14.5 31.2H190' stroke='%2396603a' stroke-opacity='.38'/%3E%3Cpath d='M14.5 32.3H190' stroke='%23fff6dc' stroke-opacity='.8'/%3E%3Cg fill='%23dcae74' fill-opacity='.45'%3E%3Cpath d='M22 20q18-1.6 44 .4q-22 1.5-44-.4z'/%3E%3Cpath d='M98 23q24-1.6 60 .4q-30 1.5-60-.4z'/%3E%3Cpath d='M34 29q21-1.6 52 .4q-26 1.5-52-.4z'/%3E%3Cpath d='M120 37q19-1.6 48 .4q-24 1.5-48-.4z'/%3E%3Cpath d='M26 43q16-1.6 40 .4q-20 1.5-40-.4z'/%3E%3Cpath d='M84 46q25-1.6 62 .4q-31 1.5-62-.4z'/%3E%3C/g%3E%3Cpath d='M2 3.4Q9 8 22 8.2H182Q195 8 202 3.4L203 9.6Q195 14 182 14.2H22Q9 14 1 9.6Z' fill='%23c8472f' stroke='%237c2a20' stroke-width='1.2' stroke-linejoin='round'/%3E%3Cpath d='M1.4 2.2Q9 6.6 22 6.8H182Q195 6.6 202.6 2.2' fill='none' stroke='%234a2a2a' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M1.6 3v6.4M202.4 3v6.4' stroke='%23d79a57' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E")}
+}
+@media (max-width:374px){.lamp:nth-child(even) .tag{max-width:116px}.flocks{gap:46px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<script src="/assets/pond/ride/ride.js?v=df0b60b0"></script>
+<script>window.pondLoad=n=>window.__ride?.progress(n)</script>
+<a class="skip" href="#about">Skip to content</a>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<nav aria-label="Main">
+  <a href="#about">About</a>
+  <a href="#projects">Projects</a>
+  <a href="/photography">Photography</a>
+  <a href="/">Resume</a>
+  <a href="#contact">Contact</a>
+</nav>
+
+<div id="hour">
+  <svg class="tall" viewBox="0 0 52 212" aria-hidden="true">
+    <defs>
+      <linearGradient id="hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0f4"/><stop offset=".26" stop-color="#cfe9ee"/><stop offset=".40" stop-color="#ffdf9e"/><stop offset=".53" stop-color="#f7a07e"/><stop offset=".66" stop-color="#a679b8"/><stop offset=".80" stop-color="#34509f"/><stop offset="1" stop-color="#142560"/></linearGradient>
+    </defs>
+    <path d="M33 24Q5 106 33 188" fill="none" stroke="url(#hs)" stroke-width="29" stroke-linecap="round"/>
+    <g fill="#fff"><path opacity=".85" d="M14 62q1-6 7-5 3-6 8-1 5 0 5 5 0 2-3 2H17q-3 0-3-1z"/><circle cx="17" cy="146" r="1.2"/><circle cx="26" cy="158" r="1.5"/><circle cx="21" cy="170" r=".9"/><circle cx="34" cy="172" r="1.1"/><circle cx="40" cy="190" r="1.3"/><circle cx="29" cy="193" r=".9"/><circle cx="30" cy="142" r=".8"/></g>
+  </svg>
+  <svg class="flat" viewBox="0 0 148 48" aria-hidden="true">
+    <defs><linearGradient id="hf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8fd0f4"/><stop offset=".26" stop-color="#cfe9ee"/><stop offset=".40" stop-color="#ffdf9e"/><stop offset=".53" stop-color="#f7a07e"/><stop offset=".66" stop-color="#a679b8"/><stop offset=".80" stop-color="#34509f"/><stop offset="1" stop-color="#142560"/></linearGradient></defs>
+    <path d="M20 31Q74 9 128 31" fill="none" stroke="url(#hf)" stroke-width="23" stroke-linecap="round"/>
+    <g fill="#fff"><path opacity=".85" d="M38 27q1-4 5-3 2-4 5-1 4 0 4 3 0 1-2 1H40q-2 0-2 0z"/><circle cx="100" cy="17" r="1"/><circle cx="108" cy="27" r="1.2"/><circle cx="116" cy="21" r=".8"/><circle cx="122" cy="33" r="1"/><circle cx="131" cy="27" r="1.1"/><circle cx="97" cy="26" r=".7"/></g>
+  </svg>
+  <span class="orb" aria-hidden="true"><i class="day"></i><i class="dusk"></i><i class="moon"></i></span>
+  <input type="range" min="0" max="100" step="1" value="51" aria-label="Time of day" aria-valuetext="Sunset">
+  <span id="hourTip" aria-hidden="true">Try changing the scene</span>
+  <button class="open" type="button" tabindex="-1" aria-hidden="true"></button>
+</div>
+
+<main>
+  <header class="hero" id="top">
+    <div class="stage">
+      <div id="nameCloud">
+        <h1>Ryan Giang</h1>
+        <p class="hello">Welcome to my portfolio!</p>
+        <p class="sub">I am an Accounting Student with a passion for Tech</p>
+      </div>
+      <a class="more" href="#about">Scroll to learn more <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></a>
+    </div>
+  </header>
+
+  <section id="about">
+    <div class="wrap">
+      <div class="on-cloud pad about">
+        <h2>A little about myself</h2>
+        <div>
+          <p>Hello! I'm Ryan, a fourth-year Bachelor of Commerce (Honours) student specializing in Accounting at the Sprott School of Business, Carleton University, currently working as a Tax Analyst on Deloitte's Global Employer Services team — delivering tax compliance and advisory for high-net-worth clients.</p>
+          <p>Upon graduating, I plan to pursue my CPA designation to deepen my technical expertise. Before Deloitte I interned as an accountant in the architectural industry, where I managed seven figures in revenue and expenses and helped run internal business processes.</p>
+          <p>In my free time I enjoy researching financial markets, building personal software projects, and taking part in student-led initiatives. On a more personal level, I love hiking, travel, skiing, and going to the gym.</p>
+        </div>
+        <a class="go resume" href="/assets/ryan-giang-resume.pdf" download="Ryan-Giang-Resume.pdf">Download resume</a>
+        <a class="go resume" href="/">See my full experience</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="gate" aria-hidden="true"></div>
+
+  <section id="projects">
+    <div class="wrap">
+      <h2>Projects</h2>
+      <article class="piece on-cloud">
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/whisperly-phone.webp?v=84787eb6"><img src="/Media/Projects/showcase/whisperly.webp?v=e0d0c6aa" alt="An email being dictated: a key is held, the words are spoken, and they appear in the message." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/whisperly-phone.mp4?v=d3140323" data-wide="/Media/Projects/showcase/whisperly.mp4?v=d6eeb204"></video><button class="hold" type="button" aria-label="Play the Whisperly preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="tell"><img class="mark" src="/Media/Projects/whisperly-icon.png" alt="" loading="lazy" width="112" height="112"><h3>Whisperly</h3><p>An open source voice dictation agent for macOS. Hold a key, speak, and your words are typed wherever your cursor is. Helps cut down time spent typing.</p><a class="go" href="/whisperly">See how it works</a></div>
+      </article>
+      <article class="piece on-cloud">
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/my-budget-phone.webp?v=01fc43c9"><img src="/Media/Projects/showcase/my-budget.webp?v=6ff3a773" alt="My Budget drawing where a month of money went, a coffee being added, a stock switching between a simple and an advanced chart, and the news, all with sample numbers." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/my-budget-phone.mp4?v=eb1da345" data-phone-small="/Media/Projects/showcase/my-budget-phone-hevc.mp4?v=7e4574f5" data-wide="/Media/Projects/showcase/my-budget.mp4?v=e661632c"></video><button class="hold" type="button" aria-label="Play the My Budget preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="tell"><img class="mark" src="/Media/Projects/my-budget-icon.svg" alt="" loading="lazy" width="112" height="112"><h3>My Budget</h3><p>A personal budgeting and investing app. Track spending, bills, budgets and goals, with live prices and news for what you own. Your numbers stay in your browser.</p><a class="go" href="/my-budget">Open the app</a></div>
+      </article>
+      <article class="piece on-cloud">
+        <div class="clip"><picture><source media="(max-width:699px)" srcset="/Media/Projects/showcase/galleria-phone.webp?v=2fcca090"><img src="/Media/Projects/showcase/galleria.webp?v=94351eb4" alt="The train pulling in, the ride past the lake, and a walk through the white hall to a photo of the Toronto skyline." loading="lazy" width="1600" height="1000"></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-phone="/Media/Projects/showcase/galleria-phone.mp4?v=fd15dd9b" data-phone-small="/Media/Projects/showcase/galleria-phone-hevc.mp4?v=18bf4e6a" data-wide="/Media/Projects/showcase/galleria.mp4?v=b06a4da0"></video><button class="hold" type="button" aria-label="Play the Galleria of Photography preview"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="stop" d="M2.500 1h3v12h-3zM8.500 1h3v12h-3z"/><path class="play" d="M3 1l10 6-10 6z"/></svg></button></div>
+        <div class="tell"><img class="mark" src="/Media/Projects/photography-gallery-icon.webp" alt="" loading="lazy" width="112" height="112"><h3>The Galleria of Photography</h3><p>A 3D gallery you can walk through, with my own photos on the walls: automotive, landscape, portrait, street, astrophotography and corporate.</p><a class="go" href="/photography">Take the train</a></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="skills">
+    <div class="wrap">
+      <h2>What I work with</h2>
+      <div class="flocks">
+        <div class="flock money">
+          <h3><span>Finance and accounting</span></h3>
+          <ul>
+            <li class="lamp" data-tint="ivory" data-emblem="leaf"><span>Tax compliance</span></li>
+            <li class="lamp" data-tint="gold" data-emblem="scroll"><span>Tax research and advisory</span></li>
+            <li class="lamp" data-tint="peach" data-emblem="globe"><span>IFRS</span></li>
+            <li class="lamp" data-tint="vermilion" data-emblem="ledger"><span>U.S. GAAP</span></li>
+            <li class="lamp" data-tint="ivory" data-emblem="moon"><span><span class="nw">Month-end</span> close</span></li>
+          </ul>
+        </div>
+        <div class="flock tech">
+          <h3><span>Tech</span></h3>
+          <ul>
+            <li class="lamp" data-tint="peach" data-emblem="grid"><span>Excel</span></li>
+            <li class="lamp" data-tint="ivory" data-emblem="pie"><span>Power BI</span></li>
+            <li class="lamp" data-tint="vermilion" data-emblem="snake"><span>Python</span></li>
+            <li class="lamp" data-tint="gold" data-emblem="drums"><span>SQL</span></li>
+            <li class="lamp" data-tint="peach" data-emblem="nodes"><span>Agentic workflow design</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact" class="end">
+    <div class="on-cloud pad">
+    <h2>Let's connect</h2>
+    <p>Always happy to talk over coffee about shared hobbies and work! Open to full-time roles from 2028 in finance, accounting, consulting, tech and business.</p>
+    <div class="btns">
+      <a class="btn main" href="mailto:ryangiang288@gmail.com">Email me</a>
+      <a class="btn" href="https://www.linkedin.com/in/ryangiang/" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="btn" href="/assets/ryan-giang-resume.pdf" download="Ryan-Giang-Resume.pdf">Download resume</a>
+    </div>
+    </div>
+  </section>
+</main>
+<a id="rise" href="#top" aria-label="Back to top"><svg viewBox="0 0 44 46" aria-hidden="true"><path d="M5 9H39L39.6 43.6L4.400 44Z" fill="#8a5536" stroke="#5a3226" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 11H35V40H9Z" fill="#fbdda6"/><path d="M9 27H35V40H9Z" fill="#f8d596"/><path d="M12 20q9-1.600 17 .3q-9 1.500-17-.3zM15 35q8-1.600 16 .3q-9 1.500-16-.3z" fill="#dcae74" fill-opacity=".5"/><path d="M22 35.500V20.500M15.500 26.500Q19.500 23.500 22 19.200Q24.500 23.500 28.500 26.500" fill="none" stroke="#3b1e14" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 3.400Q6 7.600 13 7.800H31Q38 7.600 43 3.400L43.600 9Q38 13.200 31 13.400H13Q6 13.200 .4 9Z" fill="#c8472f" stroke="#7c2a20" stroke-width="1.200" stroke-linejoin="round"/><path d="M.8 2.400Q6 6.400 13 6.600H31Q38 6.400 43.200 2.400" fill="none" stroke="#4a2a2a" stroke-width="2.400" stroke-linecap="round"/><path d="M1 3v6M43 3v6" stroke="#d79a57" stroke-width="2.400" stroke-linecap="round"/></svg></a>
+<footer>© 2026 Ryan Giang, Ontario, Canada; Maryland, United States</footer>
+<script defer src="/assets/pond/skills.js"></script>
+<script>
+/* Every jump down the page is an unhurried glide, so the scenery is seen going by: the board's own link takes its time, the menu's links take
+   longer the further they go. Any touch, wheel or key takes over at once */
+(()=>{ const still=matchMedia('(prefers-reduced-motion: reduce)'); let run=0;
+  const stop=()=>{run=0}; for(const e of['wheel','touchstart','pointerdown','keydown'])addEventListener(e,stop,{passive:true});
+  const restAt=to=>{ const s=to.getBoundingClientRect(), c=to.id==='about'?to.querySelector('.on-cloud').getBoundingClientRect():s; return Math.min(document.documentElement.scrollHeight-innerHeight, scrollY+(to.id==='about'?c.top-Math.max(innerWidth<700?84:96,(innerHeight-c.height)/2):s.top)) };
+  for(const link of document.querySelectorAll('.more, #rise, nav a[href^="#"]')){ const to=document.querySelector(link.hash), sign=link.matches('.more'), up=link.id==='rise';
+    link.addEventListener('click',e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey)return; e.preventDefault(); to.tabIndex=-1; if(!sign&&!up&&location.hash!==link.hash)history.pushState(null,'',link.hash);
+      const end=()=>to.focus({preventScroll:true}); if(still.matches){scrollTo({top:restAt(to),behavior:'instant'});end();return}
+      const id=run=Math.random(), y0=scrollY, T=sign?3400:Math.min(2600,900+Math.abs(restAt(to)-y0)/innerHeight*240); let t0=0;
+      const step=t=>{ if(run!==id)return; t0=t0||t; const u=Math.min(1,(t-t0)/T), k=sign?(u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2):.5-.5*Math.cos(Math.PI*u); scrollTo({top:y0+(restAt(to)-y0)*k,behavior:'instant'}); u<1?requestAnimationFrame(step):end() }; requestAnimationFrame(step) }) }
+  /* the sign that takes you back up: out once the first screen is behind you. Watchers, not scroll sums, so it costs nothing */
+  const rise=document.getElementById('rise'), watch=(el,name,flip,o)=>new IntersectionObserver(e=>rise.classList.toggle(name,e[e.length-1].isIntersecting!==flip),o).observe(el), first=document.createElement('i');
+  first.style.cssText='position:absolute;top:0;left:0;width:1px;height:100vh;height:100svh'; document.querySelector('main').prepend(first);
+  watch(first,'show',true); watch(document.querySelector('.flocks'),'aside',false,{rootMargin:'-86% 0px 0px'}); new IntersectionObserver(e=>document.getElementById('hour').classList.toggle('aside',e[e.length-1].isIntersecting),{rootMargin:'-86% 0px 0px'}).observe(document.querySelector('.flocks')); watch(document.querySelector('footer'),'up',false);
+  /* mark the part being read in the menu (shown on phones) */
+  const links=[...document.querySelectorAll('nav a[href^="#"]')].map(a=>[a,document.querySelector(a.hash)]); let now=null, due=0;
+  const mark=()=>{ due=0; const y=innerHeight*.45; let on=null; for(const[a,s]of links)if(s.getBoundingClientRect().top<y)on=a; if(on===now)return; now?.removeAttribute('aria-current'); on?.setAttribute('aria-current','true'); now=on };
+  /* words and lanterns fade out under the menu instead of showing round its edges */
+  const bar=document.querySelector('nav'), words=[...document.querySelectorAll('main section :is(h2,h3,p,.go,.btn,.clip,.mark,.flock)')].filter(e=>!e.parentElement.closest('.flock')), cut=new Set();
+  const fade=()=>{ const y=bar.getBoundingClientRect().bottom+2; for(const e of[...words,...document.querySelectorAll('.rope, .rope *, .flock>canvas')]){ const r=e.getBoundingClientRect(), on=r.top<y+18&&r.bottom>-60; if(e.tagName==='H2'){ e.style.opacity=on?Math.min(1,Math.max(0,(r.bottom-y-4)/(r.height*.8))).toFixed(2):'' } else if(on){ const m=`linear-gradient(#0000 ${(y-r.top+160).toFixed(1)}px,#000 ${(y-r.top+178).toFixed(1)}px) 0 -160px/100% calc(100% + 400px) repeat-x no-clip`; e.style.webkitMask=m; e.style.mask=m; cut.add(e) } else if(cut.delete(e)){ e.style.webkitMask='';e.style.mask='' } } };
+  addEventListener('scroll',()=>{due=due||requestAnimationFrame(()=>{mark();fade()})},{passive:true}); mark(); fade();
+  /* the tag by the slider: comes in a moment after the scene, goes for good once the slider is used, on this visit and every later one */
+  const root=document.documentElement; let used=false; try{used=localStorage.getItem('pond-hour')!==null}catch(e){}
+  for(const ev of['input','keydown'])document.querySelector('#hour input').addEventListener(ev,e=>{ if(ev==='keydown'&&!/^(Arrow|Page|Home|End)/.test(e.key))return; used=true;root.classList.remove('tip') });
+  new MutationObserver((m,o)=>{ if(root.classList.contains('ready')){o.disconnect();setTimeout(()=>{if(!used)root.classList.add('tip')},6200)} }).observe(root,{attributes:true,attributeFilter:['class']});
+})();
+/* project previews: each plays while it is the one in view and the page is at rest (a playing clip halves the scrolling's frame rate), and waits as a still picture otherwise, or when less motion or data is asked for */
+(()=>{ const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.connection?.saveData||/2g|3g/.test(navigator.connection?.effectiveType)||window.__lite?.on==='slow', all=[...document.querySelectorAll('.clip')].map(box=>({box,v:box.querySelector('video'),b:box.querySelector('.hold'),want:!quiet,seen:false}));
+  /* the cut that fits: upright below 700 px, wide above, swapped when the window changes */ const slim=matchMedia('(max-width:699px)'), small=all[0]?.v.canPlayType('video/mp4; codecs="hvc1.1.6.L123.B0"')==='probably' /* phones that read the newer format get a smaller file, and fall back to the usual one if it won't play */, pick=()=>{ for(const c of all){ const d=c.v.dataset; c.box.classList.remove('on'); c.v.onerror=()=>{ if(d.phoneSmall&&c.v.src.endsWith(d.phoneSmall)){ d.phoneSmall=''; c.v.src=d.phone; set(c) } }; c.v.src=slim.matches?(small&&d.phoneSmall)||d.phone:d.wide } };
+  let moving=0; const set=c=>{ c.want&&c.seen&&!moving?c.v.play().catch(()=>{}):c.v.pause(); window.__clip=all.some(c=>c.want&&c.seen) /* the scene must not judge its own speed by a moment shared with a clip */ }, io=new IntersectionObserver(es=>{ for(const e of es){ const c=all.find(c=>c.box===e.target); c.seen=e.intersectionRatio>=.5; set(c) } },{threshold:[0,.5]});
+  for(const c of all){ const say=()=>c.b.setAttribute('aria-label',c.b.getAttribute('aria-label').replace(/^\w+/,c.want?'Pause':'Play')); c.v.addEventListener('playing',()=>c.box.classList.add('on')); c.b.addEventListener('click',()=>{ c.want=!c.want; c.seen=true; c.box.classList.toggle('off',!c.want); say(); set(c) }); c.box.classList.toggle('off',!c.want); say(); io.observe(c.box) }
+  pick(); slim.addEventListener('change',()=>{ pick(); all.forEach(set) });
+  addEventListener('scroll',()=>{ if(!moving)for(const c of all)c.v.pause(); clearTimeout(moving); moving=setTimeout(()=>{moving=0;all.forEach(set)},180) },{passive:true});
+  /* nothing plays behind the train ride */
+  addEventListener('click',e=>{ if(e.target.closest('a[href="/photography"]')&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey)for(const c of all){c.seen=false;c.v.pause()} });
+})();
+</script>
+</body>
+</html>

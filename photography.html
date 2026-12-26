@@ -26,11 +26,11 @@
 <script>/* which version this visitor gets, decided before anything big is fetched: the 3D page, or the picture version (assets/pond/still.js) on a very slow connection or a computer without a graphics chip */
 (()=>{const d=document,c=navigator.connection,add=(t,o)=>d.head.append(Object.assign(d.createElement(t),o)),L=window.__lite=w=>{if(L.on)return;L.on=w||'soft';d.documentElement.classList.add('no-gl');add('script',{src:'/assets/pond/still.js?v=d63b12e6'})};
 let w=c&&(c.saveData||/2g|3g/.test(c.effectiveType))?'slow':'';if(!w)try{const g=d.createElement('canvas').getContext('webgl2',{failIfMajorPerformanceCaveat:true});if(g){const n=g.getExtension('WEBGL_debug_renderer_info'),x=g.getExtension('WEBGL_lose_context');if(/swiftshader|llvmpipe|basic render|software/i.test(g.getParameter(n?n.UNMASKED_RENDERER_WEBGL:g.RENDERER)))w='soft';x&&x.loseContext()}else w='soft'}catch(e){}
-if(w)return L(w);add('link',{rel:'modulepreload',href:'/assets/pond/v2/gallery.min.js?v=a15cd094'});add('link',{rel:'modulepreload',href:'/assets/pond/v2/shared.min.js?v=2eade01c'});
-addEventListener('DOMContentLoaded',()=>L.on||add('script',{type:'module',src:'/assets/pond/v2/gallery.min.js?v=a15cd094'}));setTimeout(()=>window.__began||L('slow'),9000)})()</script>
-<script>/* the inside of the train is the first thing you see: fetch its pictures first */
+if(w)return L(w);add('link',{rel:'modulepreload',href:'/assets/pond/v2/gallery.min.js?v=4451df74'});add('link',{rel:'modulepreload',href:'/assets/pond/v2/shared.min.js?v=2eade01c'});
+addEventListener('DOMContentLoaded',()=>L.on||add('script',{type:'module',src:'/assets/pond/v2/gallery.min.js?v=4451df74'}));setTimeout(()=>window.__began||L('slow'),9000)})()</script>
+<script>/* arriving by train, its inside is the first thing you see: fetch its pictures first */
 (()=>{if(__lite.on)return;let h=.51;try{const v=parseFloat(localStorage.getItem('pond-hour'));if(!isNaN(v))h=v;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid||performance.getEntriesByType('navigation')[0]?.activationStart)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(mid&&sessionStorage.getItem('ride-pics'))return}catch(e){}
+const mid=Date.now()-(+sessionStorage.getItem('ride')||0)<20000;addEventListener('pagereveal',e=>{const v=e.viewTransition;if(!v)return;for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{});if(!mid||performance.getEntriesByType('navigation')[0]?.activationStart)v.skipTransition()});addEventListener('pageswap',e=>{const v=e.viewTransition;if(v)for(const k of['ready','finished','updateCallbackDone'])v[k].catch(()=>{})});if(!mid||sessionStorage.getItem('ride-pics'))return}catch(e){}
 h=h<.15?'day':h<.38?'gold':h<.66?'dusk':'night';const s=innerWidth/Math.max(Math.min(innerHeight/3.6,innerWidth/2.45),innerWidth/7.1,innerHeight/5.7)<=2.8?'-s':'';for(const n of['cabin-'+h+s,'doors-'+h,'far-'+h+(innerWidth<700||(navigator.connection||{}).downlink<3?'-s':'')]){const l=document.createElement('link');l.rel='preload';l.as='image';l.fetchPriority='high';l.href='/assets/pond/ride/'+n+'.webp';document.head.append(l)}})()</script>
 <script>/* a helper on another processor core starts on the clouds, mountains and leaves while the page is still arriving: assets/pond/v2/parts/ahead.js */
 (()=>{try{if(__lite.on||document.prerendering||matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash)return;const small=innerWidth<700,of=navigator.hardwareConcurrency>3?2:1,A={got:{},want:{},w:[]},off=()=>{A.off=1;for(const k in A.want)A.want[k]()};for(let me=0;me<of;me++){const w=new Worker('/assets/pond/v2/ahead.min.js?v=19bbd370');w.onmessage=e=>{const[k,v]=e.data;A.got[k]=v;A.want[k]&&A.want[k]()};w.onerror=off;w.postMessage({page:'gallery',q:small?.5:1,me,of});A.w.push(w)}window.__ahead=A}catch(e){}})()</script>
@@ -104,14 +104,14 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
 #look header{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:14px;height:calc(64px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) clamp(20px,4vw,56px) 0;border-bottom:1px solid #dfe5e7}#look b{font-weight:600}#look header span{color:#586a71;font-variant-numeric:tabular-nums}
 #look button{display:grid;place-items:center;height:44px;min-width:44px;border-radius:4px;transition:background .2s}#look button:hover{background:#eef3f3}#look svg{width:20px;height:20px}#look header button{margin-left:auto;margin-right:-12px}
 #look img{position:absolute;inset:calc(84px + env(safe-area-inset-top,0px)) 92px 60px;width:calc(100% - 184px);height:calc(100% - 144px - env(safe-area-inset-top,0px));object-fit:contain}#look p{position:absolute;inset:auto 92px 20px;text-align:center;font-size:.95rem;line-height:1.35;color:#586a71;text-wrap:balance}#look .go{position:absolute;top:calc(50% + 10px);left:clamp(8px,2vw,24px)}#look .go+.go{left:auto;right:clamp(8px,2vw,24px)}
-@media(max-width:1000px){.slip{padding-left:12px;padding-right:12px;font-size:.96rem}.low{gap:6px}#listOn{padding:0 13px}html:not(.as-list) #listOn span{display:none!important}.as-list nav{gap:20px}}
+@media(max-width:1000px){.slip{padding-left:12px;padding-right:12px;font-size:.96rem}.low{gap:6px}#listOn{padding:0 13px}html:not(.as-list) #listOn{top:78px}.as-list nav{gap:20px}}
 @media(max-width:699px){
   nav{top:calc(12px + env(safe-area-inset-top,0px));gap:0;padding:4px}nav a{padding:10px min(11px,2.5vw);font-size:min(.88rem,3.45vw);line-height:1.45}#home svg{display:none}
   #halls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0 12px;bottom:calc(14px + var(--low))}#halls .slip{padding:3px 4px 4px;font-size:min(.9rem,3.5vw)}
   #place{bottom:calc(14px + var(--low));padding:0 12px}#place .name{min-width:0;flex:1 1 auto;padding:4px 8px}#back span{display:none}#back{padding:4px 13px 5px}
-  #how{bottom:calc(126px + var(--low));font-size:1rem}
-  #listOn{left:12px;top:auto;bottom:calc(124px + var(--low));width:44px;height:44px;padding:0;justify-content:center}.as-list #halls{display:none}
-  [data-mode=wing] #listOn,[data-mode=photo] #listOn{bottom:calc(72px + var(--low))}
+  #how{bottom:calc(178px + var(--low));font-size:1rem}
+  html:not(.as-list) #listOn{left:12px;top:auto;bottom:calc(124px + var(--low));height:44px;padding:0 15px 0 12px}html:not(.as-list):is([data-mode=wing],[data-mode=photo]) #listOn{width:44px;padding:0;justify-content:center}html:not(.as-list):is([data-mode=wing],[data-mode=photo]) #listOn span{display:none}.as-list #halls{display:none}
+  html:not(.as-list):is([data-mode=wing],[data-mode=photo]) #listOn{bottom:calc(72px + var(--low))}
   [data-mode=photo] #listOn{opacity:0!important;visibility:hidden!important}
   .as-list{--side:16px}html.as-list{scroll-padding-top:120px}.as-list nav{height:calc(54px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) var(--side) 0;gap:0;justify-content:space-between}.as-list nav::before{display:none}.as-list nav a{font-size:min(.92rem,3.7vw);height:54px;line-height:52px}
   .as-list #listOn{left:auto;right:16px;top:auto;bottom:calc(16px + var(--low));width:auto;height:44px;padding:0 16px;box-shadow:0 4px 18px rgba(22,50,58,.22)}
@@ -122,7 +122,7 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
 @media(max-width:350px){#place{gap:4px;padding:0 8px}#place .slip{padding-left:8px;padding-right:8px}#place .name{padding:4px 6px;font-size:.86rem;gap:6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
-<script>try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash||history.state&&history.state.list)document.documentElement.classList.add('as-list')}catch(e){}</script>
+<script>try{if(matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.hash||location.hash==='#list'||history.state&&history.state.list)document.documentElement.classList.add('as-list')}catch(e){}</script>
 <style id="album">/* the list as an album. Same layout, in the homepage's own hand: its serif, its floating menu, the hall's white walls */
 .as-list{--ink:#1d4b57;--soft:#5d757c;--line:#e8e5dc;--on-sky:#1d4b57;--paper:rgba(255,255,255,.96);--mint:#d4efcb}html.as-list{background:#fbfaf6;scroll-padding-top:150px}
 .as-list nav{top:18px;left:50%;right:auto;transform:translateX(-50%);height:auto;gap:4px;padding:5px;border-radius:30px;border:0;background:var(--paper);box-shadow:0 2px 16px rgba(60,84,110,.13);justify-content:center}.as-list nav::before{display:none}
@@ -138,7 +138,7 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
 </head>
 <body>
 <script>try{var h=parseFloat(localStorage.getItem('pond-hour'));if(h>.57)document.documentElement.classList.add('dark')}catch(e){}</script>
-<script src="/assets/pond/ride/ride.js?v=1538248f"></script>
+<script src="/assets/pond/ride/ride.js?v=df0b60b0"></script>
 <canvas id="scene" aria-hidden="true"></canvas>
 <nav aria-label="Main">
   <a href="/" id="home"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="2.500" width="13" height="12.500" rx="3"/><path d="M3.500 9.500H16.500M10 5v4.500M6.500 15l-2 3M13.500 15l2 3M7 12.300h.01M13 12.300h.01"/></svg>Home</a>
@@ -147,7 +147,7 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
   <a href="/photography" aria-current="page">Photography</a>
   <a href="/#contact">Contact</a>
 </nav>
-<button id="listOn" type="button"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="7" height="9" rx="1.5"/><rect x="10" y="1" width="7" height="5" rx="1.5"/><rect x="1" y="12" width="7" height="5" rx="1.5"/><rect x="10" y="8" width="7" height="9" rx="1.5"/></svg><span class="a">All photos</span><span class="b">Back to the hall</span></button>
+<button id="listOn" type="button"><svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="7" height="9" rx="1.5"/><rect x="10" y="1" width="7" height="5" rx="1.5"/><rect x="1" y="12" width="7" height="5" rx="1.5"/><rect x="10" y="8" width="7" height="9" rx="1.5"/></svg><span class="a">Regular gallery</span><span class="b">Back to the hall</span></button>
 <div id="halls" class="low" role="navigation" aria-label="Halls"></div>
 <div id="place" class="low" role="group" aria-label="Photo controls">
   <button class="slip" id="back" type="button" aria-label="Back"><svg viewBox="0 0 18 18" fill="none" stroke="#e8745a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.500L2.500 9L8 14.500M3 9H15.500"/></svg><span>Back</span></button>
@@ -281,7 +281,7 @@ html.dark:not(.as-list){--ink:#eef4ff;--paper:rgba(22,42,92,.94);--on-sky:#eef4f
   window.GALLERY=[...document.querySelectorAll('#list section')].map(s=>{ const name=s.querySelector('h2').textContent, photos=[...s.querySelectorAll('a')].map(a=>{const i=a.firstElementChild;return{src:i.getAttribute('src'),low:i.srcset.split(' ')[0],full:a.getAttribute('href'),w:+i.getAttribute('width'),h:+i.getAttribute('height'),alt:i.alt}});
     const l=document.createElement('a'); l.className='slip'; l.href='#'+s.dataset.id; l.dataset.id=s.dataset.id; l.textContent=name; halls.append(l); return{id:s.dataset.id,name,photos,cover:photos[+s.dataset.cover]} });
   /* the plain page: rows that line up, and a choice of category */
-  const S=[...document.querySelectorAll('#list section')], pick=document.createElement('div'), keep=f=>{try{history.replaceState(f===null?null:{list:1,f},'')}catch(e){}}; pick.id='pick'; pick.setAttribute('role','group'); pick.setAttribute('aria-label','Category');
+  const S=[...document.querySelectorAll('#list section')], pick=document.createElement('div'), keep=f=>{try{history.replaceState(f===null?null:{list:1,f},'',f===null&&location.hash==='#list'?location.pathname:location.href)}catch(e){}}; pick.id='pick'; pick.setAttribute('role','group'); pick.setAttribute('aria-label','Category');
   const ratio=a=>a.firstElementChild.getAttribute('width')/a.firstElementChild.getAttribute('height'); let laid=0; const rows=()=>{ const W=document.getElementById('list').clientWidth; if(!W||!root.classList.contains('as-list'))return; laid=innerWidth; root.classList.add('rows'); const want=innerWidth<700?W*.40:Math.min(340,Math.max(230,W*.20));
     for(const sh of document.querySelectorAll('#list section:not([hidden]) .sheet')){ const w=sh.clientWidth-.5, g=parseFloat(getComputedStyle(sh).columnGap)||0; let row=[], sum=0; const set=h=>{ for(const a of row){ a.style.width=(h*ratio(a)).toFixed(2)+'px'; a.style.height=h.toFixed(2)+'px' } row=[]; sum=0 }, tall=(n,k)=>(w-g*(n-1))/k;
       for(const a of sh.children){ const k=ratio(a), was=row.length?tall(row.length,sum):1e9, now=tall(row.length+1,sum+k); if(now<want&&row.length&&want/now>was/want)set(was); row.push(a); sum+=k; if(tall(row.length,sum)<=want)set(tall(row.length,sum)) } if(row.length)set(Math.min(want*1.12,tall(row.length,sum))) } }; addEventListener('resize',()=>{ if(innerWidth!==laid)rows() });
