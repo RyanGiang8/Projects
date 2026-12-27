@@ -5,6 +5,7 @@ import * as R from './read.js';
 import * as H from './holdings.js';
 import { html, $, dialog, field, options, date, cash, signed, icon } from './ui.js';
 import { chev } from './activity.js';
+import { KINDS, kindFrom } from './region.js';
 
 const here = new URL('.', import.meta.url).href, TYPES = 'image/*,application/pdf,.pdf,.csv,.ofx,.qfx,.qbo,.txt,text/csv,text/plain';
 const style = () => $('link[data-upload]') ? null : new Promise(done => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = here + 'upload.css'; l.dataset.upload = ''; l.onload = l.onerror = done; document.head.append(l); });
@@ -200,15 +201,20 @@ export async function openUpload(ctx, given) {
 
   /* ---------- holdings ---------- */
   const owned = () => files.flatMap(f => f.hold || []), bought = () => owned().filter(h => h.on);
-  const many = v => (+v).toLocaleString('en-CA', { maximumFractionDigits: 4 }), plenty = v => `${many(v)} ${+v === 1 ? 'share' : 'shares'}`, each = h => h.avg == null ? '' : `${cash(h.avg)} ${h.currency && h.currency !== 'CAD' ? h.currency : ''}`.trim();
+  const many = v => (+v).toLocaleString('en-CA', { maximumFractionDigits: 4 }), plenty = v => `${many(v)} ${+v === 1 ? 'share' : 'shares'}`, each = h => h.avg == null ? '' : `${cash(h.avg)} ${h.currency && h.currency !== S.home() ? h.currency : ''}`.trim();
   const keyOf = h => h.custom ? h.name.toUpperCase().slice(0, 40) : h.symbol || null;
+  /* which account a row is about: the one named for the file, else wherever this is already held. Null means it is in several, and they are looked at together */
+  const placed = (own, place) => { if (place) return place; const l = [...new Set(own.trades.map(t => t.place || ''))]; return l.length > 1 ? null : l[0] ?? ''; };
+  const heldIn = (own, at) => at == null ? S.position(own).shares : S.position({ ...own, trades: own.trades.filter(t => (t.place || '') === at) }).shares;
   function known(h) {
-    const own = S.db.holdings.find(x => x.symbol === keyOf(h)); h.own = null; h.why = ''; if (!own) return; const has = S.position(own).shares; h.own = own; h.has = has; h.on = false;
+    const own = S.db.holdings.find(x => x.symbol === keyOf(h)); h.own = null; h.why = ''; if (!own) return; const named = files.find(f => f.hold?.includes(h))?.place || '', at = placed(own, named), has = heldIn(own, at); if (!has && named) return void (h.own = own, h.has = 0); h.own = own; h.has = has; h.on = false;
     h.why = Math.abs(has - h.shares) < 1e-4 ? 'Already in your portfolio' : h.trades ? `Your portfolio already has ${plenty(has)}. Tick to add these trades to it` : `Your portfolio has ${plenty(has)}, this says ${many(h.shares)}. Tick to match it`;
   }
+  /* the portfolio an account in a file belongs in: its kind when that is known, else its own name. Only the end of an account number is kept */
+  const placeFor = (s, known) => { const kind = s && kindFrom(s, S.region()); return kind ? S.folios().find(x => x.kind === kind)?.name || KINDS[kind].name : !s || known ? '' : /\p{L}{3}/u.test(s) ? s.replace(/\d{4,}/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) : 'Account ' + s.replace(/\W/g, '').slice(-4); };
   const holdCard = h => { const id = owned().indexOf(h), says = [h.why, ...h.flags].filter(Boolean); return html`<li class="up-row hold ${h.on ? '' : 'off'}" data-h="${id}"><label class="up-tick"><input type="checkbox" data-q="on" ${h.on ? html`checked` : ''} aria-label="Add ${h.name || h.symbol}"></label><button type="button" class="up-main" data-up="hold" aria-expanded="${String(!!h.open)}"><span class="up-name">${h.name || h.symbol || 'No name'}</span><span class="up-amt">${plenty(h.shares)}</span><span class="up-date">${h.custom ? 'Not listed' : h.symbol || 'No ticker'}</span><span class="up-cat">${h.trades ? `${h.trades.length} ${h.trades.length === 1 ? 'trade' : 'trades'}` : each(h)}</span><span class="chev">${chev}</span>${says.map(t => html`<span class="up-why ${h.why && t === h.why ? 'mute' : ''}">${t}</span>`)}</button>
     ${h.open ? html`<div class="up-edit"><div class="two">${field('Ticker', html`<input data-q="symbol" value="${h.symbol}" maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false">`, h.custom ? 'Not on an exchange, so its price is kept by hand.' : 'Toronto ones end in .TO, such as RY.TO.')}${field('Shares or units', html`<input data-q="shares" type="number" step="any" min="0" inputmode="decimal" value="${h.shares}" ${h.trades ? html`disabled` : ''}>`)}</div>${h.trades ? html`<ul class="hold-tr">${h.trades.map(t => html`<li><span>${date(t.date, 'mdy')}</span><span>${t.type === 'buy' ? 'Bought' : 'Sold'} ${many(t.shares)} at ${cash(t.price)}</span></li>`)}</ul>` : field(`Average cost each${h.currency ? `, in ${h.currency}` : ''}`, html`<input data-q="avg" type="number" step="any" min="0" inputmode="decimal" value="${h.avg == null ? '' : +h.avg.toFixed(4)}">`)}<button type="button" class="quiet" data-up="held">Done</button></div>` : ''}</li>`; };
-  const holdGroup = f => { const must = f.hold.filter(h => h.flags.length || h.why && Math.abs((h.has || 0) - h.shares) > 1e-4), rest = f.hold.filter(h => !must.includes(h)), part = (t, l) => l.length ? html`${t ? html`<h4>${t}</h4>` : ''}<ul>${l.map(holdCard)}</ul>` : ''; return html`<section class="up-doc" data-f="${files.indexOf(f)}"><div><h3>${f.name}</h3><p>${f.hold.length} ${f.hold.length === 1 ? 'holding' : 'holdings'} found</p></div>${f.doc.notes.map(n => html`<p class="up-sum"><span>${n}</span></p>`)}${(f.doc.off || []).map(([sum, says]) => html`<p class="up-sum no"><span>The holdings read here add up to ${cash(sum)}, but the file’s total says ${cash(says)}. One may be missing or misread.</span></p>`)}${f.doc.picture || f.doc.ocr ? html`<p class="up-sum"><span>This was read from a picture, so look over the numbers.</span></p>` : ''}${part(must.length ? 'Check these first' : '', must)}${part(must.length ? 'The rest' : '', rest)}<p class="up-sum"><span>Cash and totals aren’t added.</span></p></section>`; };
+  const holdGroup = f => { const must = f.hold.filter(h => h.flags.length || h.why && Math.abs((h.has || 0) - h.shares) > 1e-4), rest = f.hold.filter(h => !must.includes(h)), part = (t, l) => l.length ? html`${t ? html`<h4>${t}</h4>` : ''}<ul>${l.map(holdCard)}</ul>` : ''; return html`<section class="up-doc" data-f="${files.indexOf(f)}"><div><h3>${f.name}</h3><p>${f.hold.length} ${f.hold.length === 1 ? 'holding' : 'holdings'} found</p></div>${ctx.placeField(f.place || '')}${f.doc.notes.map(n => html`<p class="up-sum"><span>${n}</span></p>`)}${(f.doc.off || []).map(([sum, says]) => html`<p class="up-sum no"><span>The holdings read here add up to ${cash(sum)}, but the file’s total says ${cash(says)}. One may be missing or misread.</span></p>`)}${f.doc.picture || f.doc.ocr ? html`<p class="up-sum"><span>This was read from a picture, so look over the numbers.</span></p>` : ''}${part(must.length ? 'Check these first' : '', must)}${part(must.length ? 'The rest' : '', rest)}<p class="up-sum"><span>Cash and totals aren’t added.</span></p></section>`; };
   const holdDraw = (li, h, focus) => { const t = document.createElement('ul'); t.innerHTML = String(holdCard(h)); const next = t.firstElementChild; li.replaceWith(next); if (focus) $(focus, next)?.focus({ preventScroll: true }); count(); };
   async function holdEdit(li, h, k, v) {
     if (k === 'on') { h.on = v; li.classList.toggle('off', !v); return count(); }
@@ -217,12 +223,12 @@ export async function openUpload(ctx, given) {
     known(h); if (k !== 'symbol' && !h.own && h.shares > 0 && !h.lost) h.on = true; if (li.isConnected) holdDraw(li, h, `[data-q=${k}]`);
   }
   /* what is written: a starting position, the trades themselves, or one trade that makes up the difference */
-  function keepHoldings(list) {
+  function keepHoldings(list, place = '') {
     const before = structuredClone(S.db.holdings), watch = [...S.db.watch], today = S.today();
     for (const h of list) {
-      const s = keyOf(h), own = S.db.holdings.find(x => x.symbol === s), as = t => ({ id: S.uid(), fee: 0, ...t });
-      const start = h.trades ? h.trades.map(as) : own ? (d => d ? [as({ date: today, type: d > 0 ? 'buy' : 'sell', shares: Math.abs(+d.toFixed(6)), price: h.price || h.avg || 0 })] : [])(h.shares - S.position(own).shares) : [as({ date: '2000-01-01', type: 'buy', shares: h.shares, price: h.avg || 0, opening: true })];
-      if (own) own.trades.push(...start); else S.db.holdings.push({ id: S.uid(), symbol: s, name: h.name || s, sector: '', type: '', currency: h.currency || 'CAD', account: '', manual: h.custom ? h.price || h.avg || 0 : null, custom: !!h.custom, trades: start });
+      const s = keyOf(h), own = S.db.holdings.find(x => x.symbol === s), at = own ? placed(own, place) : place, to = at ?? [...new Set(own.trades.map(t => t.place || ''))].sort((x, y) => heldIn(own, y) - heldIn(own, x))[0], as = t => ({ id: S.uid(), fee: 0, place: to, ...t });
+      const start = h.trades ? h.trades.map(as) : own && (at == null || own.trades.some(t => (t.place || '') === at)) ? (d => d ? [as({ date: today, type: d > 0 ? 'buy' : 'sell', shares: Math.abs(+d.toFixed(6)), price: h.price || h.avg || 0 })] : [])(h.shares - heldIn(own, at)) : [as({ date: '2000-01-01', type: 'buy', shares: h.shares, price: h.avg || 0, opening: true })];
+      if (own) own.trades.push(...start); else S.db.holdings.push({ id: S.uid(), symbol: s, name: h.name || s, sector: '', type: '', currency: h.currency || S.home(), account: place, manual: h.custom ? h.price || h.avg || 0 : null, custom: !!h.custom, trades: start });
       S.db.watch = S.db.watch.filter(x => x !== s);
     }
     return () => { S.db.holdings = before; S.db.watch = watch; };
@@ -290,11 +296,11 @@ export async function openUpload(ctx, given) {
     for (const [i, file] of list.entries()) {
       const name = file.name || 'Pasted picture', show = $('.up-file', form); if (show) show.textContent = list.length > 1 ? `${name}, ${i + 1} of ${list.length}` : name;
       const say = (t, v) => { const p = $('.up-say', form), b = $('.up-read progress', form); if (p && p.textContent !== t) p.textContent = t; if (b) b.value = (i + v) / list.length; };
-      try { const doc = await readFile(file, mine, say, look); if (doc.kind === 'holdings') { say('Finding each one on its exchange', .97); doc.rows = await H.match(doc.rows, ctx.feed); mine.check(); } found.push({ name, doc }); }
+      try { const doc = await readFile(file, mine, say, look); if (doc.kind === 'holdings') { say('Finding each one on its exchange', .97); doc.rows.forEach(r => { r.account = placeFor(r.account); }); doc.rows = await H.match(doc.rows, ctx.feed); mine.check(); const parts = [...new Set(doc.rows.map(r => r.account))]; if (parts.length > 1) { parts.forEach((p, k) => found.push({ name: p ? `${p}, from ${name}` : name, place: p, doc: { ...doc, rows: doc.rows.filter(r => r.account === p), notes: k ? [] : doc.notes, off: k ? [] : doc.off } })); continue; } found.push({ name, place: parts[0] || '', doc }); } else found.push({ name, doc }); }
       catch (e) { if (off || e === STOPPED) break; if (!(e instanceof Plain)) console.warn(e); files.wrong.push({ name, text: e instanceof Plain ? e.message : e.message === 'offline' ? 'Prices couldn’t be reached, so the tickers can’t be checked. Try again when you’re connected.' : 'Something went wrong while reading this file. Try again, or use a CSV from your bank.' }); }
     }
     look.stop(); if (job !== mine) return; job = null; if (!form.isConnected) return;
-    if (!off) for (const f of found) { files.push(f); if (f.doc.kind === 'holdings') { f.rows = []; f.hold = f.doc.rows; f.hold.forEach(known); } else { f.account = suggest(f.doc); take(f); } }
+    if (!off) for (const f of found) { files.push(f); if (f.doc.kind === 'holdings') { f.rows = []; f.hold = f.doc.rows; f.place ||= placeFor(f.name.replace(/[_-]+/g, ' '), true); f.hold.forEach(known); } else { f.account = suggest(f.doc); take(f); } }
     if (found.length && !off) form.dispatchEvent(new Event('input')); // from here there is something to lose
     if (found.length && !off) { if (step === 1) draw(1); else go(1); } else draw(files.length ? step : 0);
   }
@@ -346,6 +352,10 @@ export async function openUpload(ctx, given) {
     if (x.type === 'file') { const l = [...x.files]; x.value = ''; return run(l); }
     if ('fAccount' in x.dataset) { f.account = x.value; settle(f); check(); return $(`[data-f="${sec.dataset.f}"] [data-f-account]`, form).focus({ preventScroll: true }); }
     if ('fTaken' in x.dataset) { if (!x.value) return; const again = f.doc.again; f.doc = { ...f.doc, ...again(x.value), again, taken: x.value }; take(f); return check(); }
+    if (x.name === 'place' || x.name === 'newplace') {
+      const doc = x.closest('.up-doc'), f = files[doc.dataset.f], own = $('[name=newplace]', doc), pick = $('[name=place]', doc); own.closest('label').hidden = pick.value !== '+new'; if (x === pick && !own.closest('label').hidden) own.focus();
+      f.place = ctx.placeIn({ place: pick.value, newplace: own.value }); for (const h of f.hold) { const was = h.why; known(h); if (was && !h.why && !h.lost && !h.flags.length) h.on = true; const li = $(`[data-h="${owned().indexOf(h)}"]`, doc); if (li) holdDraw(li, h); } return;
+    }
     const hl = x.closest('[data-h]'); if (hl && x.dataset.q) return void holdEdit(hl, owned()[hl.dataset.h], x.dataset.q, x.type === 'checkbox' ? x.checked : x.value);
     const at = rowOf(e), k = x.dataset.k; if (!at || !k) return; const { li, r } = at; r.touched = true;
     if (k === 'on') { r.on = x.checked; li.classList.toggle('off', !r.on); return count(); }
@@ -374,7 +384,7 @@ export async function openUpload(ctx, given) {
       return t;
     });
     done.forEach((t, i) => { S.db.tx.push(t); if (list[i].picked && t.type !== 'transfer') S.learn(t); });
-    const back = hs.length ? keepHoldings(hs) : null, held = `${hs.length} ${hs.length === 1 ? 'holding' : 'holdings'}`;
+    const backs = files.filter(f => f.hold).map(f => [f, hs.filter(h => f.hold.includes(h))]).filter(x => x[1].length).map(([f, l]) => keepHoldings(l, f.place)).reverse(), back = backs.length ? () => backs.forEach(b => b()) : null, held = `${hs.length} ${hs.length === 1 ? 'holding' : 'holdings'}`;
     if (!done.length) { ctx.commit(`Added ${held} to Portfolio`, () => { back(); ctx.commit(); }, false, location.hash.startsWith('#/portfolio') ? undefined : ['See it', () => { location.hash = '#/portfolio'; }]); return void ctx.refresh(); }
     const ids = new Set(done.map(t => t.id)), fresh = new Set([...made.values()].map(a => a.id)), went = ctx.landed(done);
     ctx.commit(`Added ${done.length} to Activity${went.where}${back ? `, and ${held} to Portfolio` : ''}`, () => { back?.(); S.db.tx = S.db.tx.filter(t => !ids.has(t.id)); if (fresh.size) S.db.accounts = S.db.accounts.filter(a => !fresh.has(a.id) || S.db.tx.some(t => t.account === a.id || t.to === a.id)); ctx.commit(); }, false, went.show); if (back) ctx.refresh();

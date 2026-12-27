@@ -31,7 +31,8 @@ export default function (ctx) {
   function money() {
     const now = S.monthOf(S.today()), m = ui.planMonth && ui.planMonth <= now ? ui.planMonth : now, live = m === now, rows = S.budgets(m), flex = S.leftToSpend(m), set = rows.filter(r => r.limit), pool = flex.limit ? flex : { limit: S.total(set.map(r => ({ amount: r.limit }))), spent: S.total(set.map(r => ({ amount: r.spent }))), days: 0, perDay: 0 };
     const outside = rows.filter(r => !r.limit && !(flex.limit && SET.includes(r.cat))).reduce((s, r) => s + r.spent, 0);
-    return { now, m, live, rows, set, outside, limit: pool.limit, spent: pool.spent, left: pool.limit - pool.spent, days: flex.days, perDay: flex.limit ? flex.perDay : 0, passed: live ? +S.today().slice(8) / S.daysIn(m) : 1 };
+    const cats = flex.limit ? flex.cats : [], only = cats.length && cats.length < 3 ? cats.join(' and ') : '';
+    return { now, m, live, rows, set, outside, cats, only, limit: pool.limit, spent: pool.spent, left: pool.limit - pool.spent, days: flex.days, perDay: flex.limit ? flex.perDay : 0, passed: live ? +S.today().slice(8) / S.daysIn(m) : 1 };
   }
   /* past a limit the bar is everything spent, broken where the limit was, so the red part is as long as the overspend is large */
   const gauge = (spent, limit, state, mark = '') => state === 'over' ? html`<span class="m-in" style="width:${Math.max(1.5, limit / spent * 100).toFixed(1)}%"></span><i class="over"></i>` : html`<i class="${state}" style="width:${limit ? Math.min(100, spent / limit * 100).toFixed(1) : 0}%"></i>${mark}`;
@@ -40,7 +41,7 @@ export default function (ctx) {
     if (!b.set.length && !b.live) return html`<p class="p-figure">${cash(b.outside)}</p><p class="p-say">spent in ${date(`${b.m}-01`, 'm')}, before you had limits.</p>`;
     const over = b.left < -.005, end = date(`${b.m}-${S.daysIn(b.m)}`);
     return html`<p class="p-figure ${over ? 'down' : ''}">${cash(Math.abs(b.left))}</p>
-      <p class="p-say">${over ? `over your ${b.live ? 'everyday limits' : 'limits that month'}` : b.live ? 'left to spend' : 'was left over from your limits'}${b.live && !over && b.perDay ? html`, about <b>${round(b.perDay)} a day</b> until ${end}` : ''}.</p>
+      <p class="p-say">${over ? `over your ${b.live ? b.only ? b.only + (b.cats.length > 1 ? ' limits' : ' limit') : 'everyday limits' : 'limits that month'}` : b.live ? `left ${b.only ? 'for ' + b.only : 'to spend'}` : 'was left over from your limits'}${b.live && !over && b.perDay ? html`, about <b>${round(b.perDay)} a day</b> until ${end}` : ''}.</p>
       <div class="p-meter ${b.live && !over ? '' : 'p-bare'}">${b.live && !over ? html`<span class="p-today" style="left:clamp(18px,${(b.passed * 100).toFixed(1)}%,calc(100% - 18px))" aria-hidden="true">Today</span>` : ''}<div class="meter ${over ? 'm-over' : ''}" role="img" aria-label="${cash(b.spent)} spent of ${cash(b.limit)}">${gauge(b.spent, b.limit, over ? 'over' : '', b.live ? html`<em style="left:${(b.passed * 100).toFixed(1)}%"></em>` : '')}</div>
       <p class="p-ends">${over ? html`<span>${round(b.limit)} limit</span><span>${round(b.spent)} spent</span>` : html`<span>${round(b.spent)} spent</span><span>${round(b.limit)} limit</span>`}</p></div>
       ${b.outside > .5 ? html`<p class="p-outside">Not counted here: ${round(b.outside)} spent where there is no limit.</p>` : ''}`;
@@ -79,7 +80,7 @@ export default function (ctx) {
   const gut = d => html`<span class="gut"><b>${+d.slice(8)}</b><small>${date(d, 'ms').replace('.', '')}</small></span>`;
   /* is there enough in the account payday lands in? With no payday yet, all cash counts */
   function cover() {
-    const p = S.untilPayday(); dueNow = p.due; const acct = p.pay && S.db.accounts.find(a => a.id === p.pay.account && a.kind === 'cash'), from = acct ? [acct] : S.db.accounts.filter(a => a.kind === 'cash'), have = from.reduce((s, a) => s + S.balance(a), 0), known = from.some(a => a.opening) || have > 0;
+    const p = S.untilPayday(); dueNow = p.due; const acct = p.pay && S.db.accounts.find(a => a.id === p.pay.account && a.kind === 'cash'), cashes = S.db.accounts.filter(a => a.kind === 'cash'), billed = cashes.filter(a => p.due.some(b => b.account === a.id)), from = acct ? [acct] : billed.length ? billed : cashes, have = from.reduce((s, a) => s + S.balance(a), 0), known = from.some(a => a.opening) || have > 0;
     return { ...p, have, known, name: acct ? acct.name : from.length === 1 ? from[0].name : 'Your cash', id: (acct || from[0])?.id, spare: have - p.owing, by: p.pay ? `before payday on ${date(p.until).replace(' ', '\u00a0')}` : 'in the next two weeks' };
   }
   const setAside = l => !l.length ? '' : l.length === 1 ? ` That includes ${cash(l[0].amount)} for ${l[0].desc}, set for ${date(l[0].next)}.` : ` That includes ${cash(l.reduce((s, b) => s + b.amount, 0))} you set to pay later.`;
@@ -196,7 +197,7 @@ export default function (ctx) {
   function goals() {
     const add = html`<button type="button" class="quiet" data-act="goal">${icon('plus')}Add a goal</button>`;
     if (!S.db.goals.length) { main.innerHTML = html`<div class="wrap page">${back('Goals')}<section class="panel blank"><h2>What are you saving for?</h2><p>Name it, add what it costs, and you’ll see how much to set aside each month.</p><button type="button" class="solid" data-act="goal">Add a goal</button></section></div>`; return; }
-    const p = S.db.goals.map(S.goalPlan), need = p.reduce((s, x) => s + (x.perMonth || 0), 0), saved = p.reduce((s, x) => s + x.saved, 0);
+    const p = S.db.goals.map(S.goalPlan), need = p.reduce((s, x) => s + (x.perMonth || 0), 0), held_ = new Set(), saved = p.reduce((s, x, i) => { const a = S.db.goals[i].account; if (a && held_.has(a)) return s; if (a) held_.add(a); return s + x.saved; }, 0); // two goals can follow one account: its money is there once
     main.innerHTML = html`<div class="wrap page p-narrow">${back('Goals', add)}<p class="p-cover"><b>${round(saved)}</b> saved so far.${need ? html` Setting aside <b>${round(need)} a month</b> keeps ${S.db.goals.length === 1 ? 'it' : 'everything'} on time.` : ''}</p><section class="panel sheet g-sheet"><ul>${S.db.goals.map(goalRow)}</ul></section></div>`;
     wire();
   }

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="index, follow">
+<title>About My Budget: Free, Private Budgeting App | Ryan Giang</title>
+<meta name="description" content="My Budget by Ryan Giang is a free budgeting and investing app for Canada and the US. No sign-up, no bank login, and your numbers stay in your browser. What it does, how it works, and answers on privacy.">
+<link rel="canonical" href="https://ryangiang.com/about-my-budget">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ryan Giang">
+<meta property="og:title" content="About My Budget: Free, Private Budgeting App">
+<meta property="og:description" content="Spending, bills, goals and investments in one place. No sign-up, no bank login, and your numbers stay in your browser.">
+<meta property="og:url" content="https://ryangiang.com/about-my-budget">
+<meta property="og:image" content="https://ryangiang.com/og/og-my-budget.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="About My Budget: Free, Private Budgeting App">
+<meta name="twitter:description" content="Spending, bills, goals and investments in one place. No sign-up, no bank login, and your numbers stay in your browser.">
+<meta name="twitter:image" content="https://ryangiang.com/og/og-my-budget.jpg">
+<!--faq-json-->
+<meta name="theme-color" content="#EFF1EB" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#101512" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="/assets/ledger/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/ledger/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400..600&display=swap">
+<style>
+/*from-the-app*/
+:root{--band:#1F3D2D;--band-ink:#EFF3EA;--band-ink2:#B9C8B4;--band-rule:rgba(239,243,234,.18)}
+@media (prefers-color-scheme:dark){:root{--band:#1D2B22}}
+html{scroll-behavior:smooth;scroll-padding-top:96px}body{display:block;font-size:var(--f6);line-height:1.5;overflow-x:clip}
+.bar{position:sticky;top:12px;z-index:20;width:min(1200px,100% - 48px);height:62px;margin:12px auto 0;border-radius:31px;display:flex;align-items:center;gap:4px;padding:0 9px 0 22px;transition:transform .34s cubic-bezier(.22,1,.36,1)}.bar.away{transform:translateY(-90px)}
+.brand{display:flex;align-items:center;gap:12px;min-height:44px;margin-right:auto;font-size:var(--f11);font-weight:var(--wd);letter-spacing:var(--ls3);line-height:1;text-decoration:none}.brand svg{width:28px;height:28px}.brand .l1{fill:var(--leaf)}.brand .l2{fill:var(--matcha)}
+.bar nav{display:flex;margin-right:10px}.bar nav a{display:flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;font-weight:var(--w3);color:var(--ink2);text-decoration:none}
+.go{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 28px;border-radius:27px;background:var(--action);color:var(--on-action);font-size:var(--f7);font-weight:var(--w3);text-decoration:none;white-space:nowrap;transition:transform .12s ease-out}.go:active{transform:scale(.97)}.bar .go{min-height:44px;padding:0 20px;font-size:var(--f5)}
+h1{font-size:clamp(2.75rem,1.5rem + 5vw,5.25rem);line-height:1;max-width:14ch;font-weight:var(--wd);letter-spacing:var(--ls3);text-wrap:balance}small{display:block;font-size:var(--f3);color:var(--ink2)}h2{font-size:clamp(2.0625rem,1.45rem + 2vw,3.125rem);line-height:1.08;font-weight:var(--wd);letter-spacing:var(--ls3);text-wrap:balance}h3{font-size:var(--f10);font-weight:var(--wd);letter-spacing:var(--ls2);line-height:1.25}
+.say{font-size:var(--f9);line-height:1.42;color:var(--ink2);text-wrap:pretty}
+.top{padding:clamp(44px,7vw,92px) 0 0}.head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px 64px;align-items:end}.top .go{margin-top:24px}
+.threads{margin-top:clamp(36px,5vw,64px)}.threads .flow{min-height:420px}.flow.drawing :is(.flow-dest,.flow-src){animation:none;transition:none}.flow-dest i{transform-origin:50% 50%}.cap{margin-top:14px;font-size:var(--f4);color:var(--ink2)}
+section{padding-top:clamp(84px,10vw,136px)}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 56px;margin-top:40px;border-top:1px solid var(--rule)}.why li{padding-top:22px}.why p,.do p,.steps p{margin-top:8px;color:var(--ink2);text-wrap:pretty}
+.do{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px 72px;align-items:center;margin-top:56px;padding-top:56px;border-top:1px solid var(--rule)}.do.full .txt{display:contents}.do.full p{margin:0}.do.full .pic{grid-column:1/-1}.do.full{align-items:start}.do h3{font-size:var(--f13)}.do p{font-size:var(--f7)}
+.pic{border-radius:26px;overflow:hidden;background:var(--panel);box-shadow:0 0 0 1px var(--panel-line)}.pic img{display:block;width:100%;height:auto}
+.demo{padding:28px}.demo label{font-weight:var(--w3)}.demo input{display:block;width:100%;height:58px;margin-top:10px;padding:0 20px;border:1px solid var(--rule);border-radius:18px;background:var(--ground);font-size:var(--f8)}
+.says{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.says button{min-height:44px;padding:0 16px;border-radius:22px;background:var(--well);font-size:var(--f4);font-weight:var(--w2)}
+#typed-out{display:flex;align-items:center;gap:14px;min-height:64px;margin-top:20px;padding-top:20px;border-top:1px solid var(--rule)}#typed-out>span:not(.badge){flex:1;min-width:0;overflow-wrap:anywhere}#typed-out>b{font-size:var(--f8);white-space:nowrap}#typed-out p{margin:0}
+.steps{counter-reset:s;margin-top:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 56px}.steps li{counter-increment:s;border-top:1px solid var(--rule);padding-top:20px}.steps h3::before{content:counter(s) ". ";color:var(--ink2)}
+.safe{margin-top:clamp(84px,10vw,136px);padding:clamp(64px,8vw,104px) 0;background:var(--band);color:var(--band-ink)}.safe .say{color:var(--band-ink2);max-width:52ch;margin-top:16px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:40px 72px;margin-top:48px}.sides li{padding:13px 0;border-top:1px solid var(--band-rule)}.sides h3{margin-bottom:14px}
+.know{margin-top:48px;padding-top:28px;border-top:1px solid var(--band-rule);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 56px}.know p{color:var(--band-ink2);margin-top:6px;font-size:var(--f5)}.know h3{font-size:var(--f7);font-weight:var(--w3)}
+.faq{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:32px 72px;align-items:start}
+details{border-top:1px solid var(--rule);interpolate-size:allow-keywords}details:last-child{border-bottom:1px solid var(--rule)}summary{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:66px;padding:12px 0;font-size:var(--f8);font-weight:var(--w2);line-height:1.3;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:9px;height:9px;margin:-5px 6px 0 0;border:solid var(--ink2);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .25s}details[open] summary::after{transform:translateY(4px) rotate(225deg)}
+details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:pretty}details::details-content{block-size:0;overflow:clip;transition:block-size .28s cubic-bezier(.22,1,.36,1),content-visibility .28s allow-discrete}details[open]::details-content{block-size:auto}
+.end{padding-bottom:clamp(72px,9vw,112px)}.end .wrap{display:flex;align-items:center;justify-content:space-between;gap:28px 48px;flex-wrap:wrap;padding-top:clamp(56px,7vw,84px);border-top:1px solid var(--rule)}
+.foot{border-top:1px solid var(--rule);padding:18px 0 32px;font-size:var(--f3);color:var(--ink2)}.foot .wrap{display:flex;gap:4px 28px;flex-wrap:wrap;align-items:center}.foot a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-underline-offset:3px}
+.wait{opacity:0;transform:translateY(26px)}.wait.in{opacity:1;transform:none;transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+@media (hover:hover){.bar nav a:hover{color:var(--ink);background:var(--tint)}.go:hover{background:color-mix(in srgb,var(--action) 88%,var(--ink))}.says button:hover{background:var(--tint)}}
+@media (max-width:900px){.head,.do,.do.full,.faq{grid-template-columns:minmax(0,1fr)}.why,.steps,.know{grid-template-columns:minmax(0,1fr)}.why{gap:0}.why li{padding:20px 0}.why li+li{border-top:1px solid var(--rule)}.do{gap:24px;margin-top:40px;padding-top:40px}.do.full .txt{display:block}.do.full p{margin-top:8px}.top .go{margin-top:20px}}
+@media (max-width:760px){.flow-src{width:auto;text-align:left;transform:none;white-space:nowrap;font-size:var(--f3)}.flow-src :is(b,span){display:block}.flow-dest{font-size:var(--f3);gap:8px;letter-spacing:-.005em}.wrap,.bar{width:calc(100% - 28px)}.bar{height:54px;padding:0 5px 0 14px;top:10px;margin-top:10px}.bar nav{display:none}.brand{font-size:var(--f10);gap:10px}.sides{grid-template-columns:minmax(0,1fr)}.demo{padding:20px}.demo input{font-size:var(--f7);padding:0 16px}.pic{border-radius:22px}details p{padding-right:0}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after,*::details-content{transition:none!important;animation:none!important}}
+</style>
+<!--files-->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar glass">
+  <a class="brand" href="#main"><svg viewBox="4 4 24 24" aria-hidden="true"><path class="l1" d="M4 28V16A12 12 0 0 1 16 4v12a12 12 0 0 1-12 12z"/><path class="l2" d="M28 28V16A12 12 0 0 0 16 4v12a12 12 0 0 0 12 12z"/></svg><span>My Budget</span></a>
+  <nav aria-label="On this page"><a href="#does">What it does</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+  <a class="go" href="/my-budget">Open the app</a>
+</header>
+<main id="main" tabindex="-1">
+  <div class="top">
+    <div class="wrap head">
+      <h1>Know where your money goes</h1>
+      <div><p class="say">My Budget is a free app for your spending, bills, goals and investments. There’s no sign-up, and your numbers stay in your browser.</p><a class="go" href="/my-budget">Open My Budget</a></div>
+    </div>
+    <div class="wrap threads"><div class="flow" id="threads"></div><p class="cap">A sample month, from pay to where it went. The more threads, the more money.</p></div>
+  </div>
+
+  <section id="why"><div class="wrap">
+    <h2>Why use it</h2>
+    <ul class="why">
+      <li><h3>It’s all in one place</h3><p>What you spend, what’s due, what you own and the news that affects it. No jumping between a bank app, a spreadsheet and a brokerage.</p></li>
+      <li><h3>You never share a bank password</h3><p>Nothing connects to your bank. You type purchases in, or upload a statement you already have.</p></li>
+      <li><h3>You can try it right now</h3><p>It opens with sample numbers, so you can look around before you enter anything of your own.</p></li>
+    </ul>
+  </div></section>
+
+  <section id="does"><div class="wrap">
+    <h2>What it does</h2>
+    <div class="do rise">
+      <div class="txt"><h3>Adds up your spending</h3><p>Type a purchase the way you’d say it, or upload a bank statement, a receipt photo or a screenshot. It fills in the date and category, and you check every line before it’s added.</p></div>
+      <div class="pic demo"><label for="typed">Try it</label><input id="typed" autocomplete="off" autocapitalize="none" spellcheck="false" value="starbucks 6.25 yesterday"><div class="says"><button type="button" data-say>uber 18.40</button><button type="button" data-say>rent 1725</button><button type="button" data-say>netflix 20.99 monday</button></div><div id="typed-out" aria-live="polite"></div></div>
+    </div>
+    <div class="do rise">
+      <div class="txt"><h3>Shows what’s left to spend</h3><p>Set a limit for each category, and add your bills and goals. You’ll see what’s left for each day of the month, and what’s due before payday.</p></div>
+      <picture class="pic"><!--pic:plan:The Plan page with sample numbers: money left to spend, and a limit for each category--></picture>
+    </div>
+    <div class="do rise">
+      <div class="txt"><h3>Follows your investments</h3><p>Keep a TFSA, RRSP, 401(k), Roth IRA or any other account in its own tab, or see them all together. Holdings can be in Canadian or US dollars, with dividends, price alerts and a comparison with the market.</p></div>
+      <picture class="pic"><!--pic:invest:The Invest page with sample numbers: tabs for each account, the total value, and a one-year chart--></picture>
+    </div>
+    <div class="do full rise">
+      <div class="txt"><h3>Lets you look into any stock</h3><p>Open a map of the market, sort companies by what’s moving, or pull up a chart. Keep it simple, or switch to candles with moving averages, support and resistance.</p></div>
+      <picture class="pic"><!--pic:map:A map of large US companies, sized by value and coloured by the day’s change--></picture>
+    </div>
+    <div class="do full rise">
+      <div class="txt"><h3>Brings the news that matters to you</h3><p>Stories are sorted by what you spend on and what you own: housing, groceries, bills, your stocks, interest rates. Choose Canada, the United States or both. Many stories open with a few key points, and every one links to the newsroom that wrote it.</p></div>
+    </div>
+  </div></section>
+
+  <section id="how"><div class="wrap">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><h3>Look around</h3><p>The app opens with a sample month. Tap anything.</p></li>
+      <li><h3>Answer four questions</h3><p>What you have, when you’re paid, what you pay each month, and what you’d like to spend.</p></li>
+      <li><h3>Add as you go</h3><p>Type purchases as they happen, or upload a statement once a month.</p></li>
+    </ol>
+  </div></section>
+
+  <div class="safe" id="privacy"><div class="wrap">
+    <h2>Your numbers stay with you</h2>
+    <p class="say">There’s no account and no database of users. Everything you enter is saved in your own browser, on your own device.</p>
+    <div class="sides">
+      <div><h3>Stays on your device</h3><ul><li>Balances, transactions, bills and goals</li><li>How many shares you own and what you paid</li><li>Statements, receipts and photos you upload</li></ul></div>
+      <div><h3>Sent out to look things up</h3><ul><li>Ticker symbols and company names, to get prices</li><li>News sections, story links and words you search for</li><li>Dates, to find a past exchange rate</li></ul></div>
+    </div>
+    <div class="know">
+      <div><h3>Keep your device locked</h3><p>The app has no password of its own. Anyone who can use your browser can open it.</p></div>
+      <div><h3>Save a backup</h3><p>Clearing your browser’s data erases your numbers. Settings has a one-file backup you can restore later.</p></div>
+      <div><h3>Store that file somewhere safe</h3><p>The backup isn’t encrypted, so treat it like a bank statement.</p></div>
+    </div>
+  </div></div>
+
+  <section id="questions"><div class="wrap faq">
+    <h2>Questions</h2>
+    <div>
+      <details><summary>What does it cost?</summary><p>Nothing. There’s no account to create, nothing to buy and no ads.</p></details>
+      <details><summary>Does it connect to my bank?</summary><p>No. It never asks for a bank login. You add purchases by typing them or by uploading a file you downloaded yourself.</p></details>
+      <details><summary>What can I upload?</summary><p>PDF and CSV statements, photos of receipts, and screenshots of a banking or brokerage app. Files are read on your device. Blurry photos and unusual layouts can be misread, so you check every line before it’s added.</p></details>
+      <details><summary>Can anyone else see my numbers?</summary><p>Not from the app. It looks up prices and news by ticker, company name, news section or search words, and never sends your balances or amounts. Someone using your unlocked device could open it.</p></details>
+      <details><summary>Are there trackers?</summary><p>No ads and no tracking scripts. Like any website, the hosting company can see that a browser visited, and the typeface loads from Google Fonts.</p></details>
+      <details><summary>Can I use it on my phone and my computer?</summary><p>Yes, it works on both, but they don’t sync. To move your numbers, download a backup on one and restore it on the other.</p></details>
+      <details><summary>Does it work outside Canada?</summary><p>It’s built for Canada and the United States. Choose one or both, and your currency, account types and news follow.</p></details>
+      <details><summary>How current are the prices?</summary><p>They come from public market feeds and can be delayed. Check with your broker before you trade.</p></details>
+      <details><summary>Does it give financial advice?</summary><p>No. It shows your own numbers next to public information. It doesn’t give financial, investment or tax advice, and the decisions are yours.</p></details>
+      <details><summary>Who made it?</summary><p>Ryan Giang, who also made the rest of ryangiang.com.</p></details>
+    </div>
+  </div></section>
+
+  <section class="end"><div class="wrap"><h2>See where yours goes</h2><a class="go" href="/my-budget">Open My Budget</a></div></section>
+</main>
+<footer class="foot"><div class="wrap"><a href="/">ryangiang.com</a><span>Every number shown on this page is a sample.</span></div></footer>
+<noscript><style>.threads{display:none}</style></noscript>
+</body>
+</html>

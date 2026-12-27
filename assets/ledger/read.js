@@ -2,7 +2,7 @@
    Pure reading: words with their places on the page go in, rows come out. Nothing in here touches the page or the network.
    A row is { date, desc, amount, move, notes, flags }. amount is below zero for money out. Whatever can't be told for sure
    is left empty or named in flags; no figure is ever filled in. */
-import { readBank, parseCsv } from './store.js';
+import { readBank, parseCsv, home } from './store.js';
 
 const cents = n => Math.round(n * 100) / 100 || 0;
 const pad = n => String(n).padStart(2, '0');
@@ -154,7 +154,7 @@ export function tidyName(s) {
   if (/[A-Z]{3}/.test(t) && !/[a-zà-ÿ]/.test(t)) t = t.replace(/[A-ZÀ-Þ][A-ZÀ-Þ']*/g, w => KEEP.has(w) || w.length < 6 && !/[AEIOUYÀ-Þ]/.test(w) ? w : w[0] + w.slice(1).toLowerCase());
   return t.slice(0, 80);
 }
-const DOLLARS = 'These look like US dollars. The app counts in Canadian dollars, so change the amounts where that matters.';
+const DOLLARS = 'These look like US dollars. The app counts in Canadian dollars, so change the amounts where that matters.', homely = () => home() === 'USD';
 const has = (re, s) => re.test(flat(s));
 const PAID = /\b(payment|paiement|pymt|pmt|autopay|merci|thank you)\b/, BACK = /\b(refund|return|remboursement|reversal|rebate|cash ?back|credit voucher)\b/;
 const OWN = /\b(transfer|tfr|trf|virement|xfer)\b/, PERSON = /e-?(transfer|tfr|trf)|virement interac|interac|etransfer|funds transfer|\b(pay|payroll|paie)\b/;
@@ -346,7 +346,7 @@ function statement(lines, opt) {
   if (guessed) out.forEach(r => { if (r.guess) r.flags.push('Check if this was money in or out'); });
   if (unsureDay) out.forEach(r => r.flags.push('Check the day and month'));
   const notes = []; if (!period && out.length && lines.some(l => { const d = dateAt(l.text); return d && !d.y; })) notes.push('The statement doesn’t show its year, so the most recent one was used.');
-  if (/chase|bank of america|wells fargo|citi|discover/i.test(who.bank) || /\b(us dollars?|u\.s\. dollars?|usd) (account|chequing|checking|savings)|currency:? ?usd/.test(low)) notes.push(DOLLARS);
+  if (/chase|bank of america|wells fargo|citi|discover/i.test(who.bank) || /\b(us dollars?|u\.s\. dollars?|usd) (account|chequing|checking|savings)|currency:? ?usd/.test(low)) { if (!homely()) notes.push(DOLLARS); }
   return finish({ kind, ...who, period, rows: out, check, notes });
 }
 /* on a card the balance is what is owed: it goes up when money goes out */
@@ -571,7 +571,7 @@ export function readOfx(text) {
     const d = tag(b, 'DTPOSTED').match(/^(\d{4})(\d\d)(\d\d)/), amount = Number(tag(b, 'TRNAMT').replace(/^(-?\d+),(\d\d)$/, '$1.$2')), name = tag(b, 'NAME'), memo = tag(b, 'MEMO');
     return { date: d ? isoOf(+d[1], +d[2], +d[3]) : null, desc: tidyName(memo && !name.includes(memo) && (!name || GENERIC.test(name + ' ')) ? `${name} ${memo}` : name || memo || tag(b, 'TRNTYPE')), amount: cents(amount), notes: '', flags: [] };
   }).filter(r => r.date && r.amount);
-  return finish({ kind: card ? 'card' : 'bank', ...who, saving: /SAVINGS/i.test(tag(text, 'ACCTTYPE')), rows, check: null, notes: /^USD$/i.test(tag(text, 'CURDEF')) ? [DOLLARS] : [] });
+  return finish({ kind: card ? 'card' : 'bank', ...who, saving: /SAVINGS/i.test(tag(text, 'ACCTTYPE')), rows, check: null, notes: /^USD$/i.test(tag(text, 'CURDEF')) && !homely() ? [DOLLARS] : [] });
 }
 const HEADS = [[/date de (la )?transaction|date d.operation/, 'Transaction date'], [/date d.inscription/, 'Posted date'], [/^debits?( \(\$\))?$|^retraits?( \(\$\))?$/, 'Debit'], [/^credits?( \(\$\))?$|^depots?( \(\$\))?$/, 'Credit'], [/^montant/, 'Amount'], [/^solde/, 'Balance'], [/^(libelle|descriptif)/, 'Description']];
 export function readCsv(text, name = '') {

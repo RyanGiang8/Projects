@@ -7,7 +7,9 @@ import { html, raw, $, cash, round, signed, pct, tone, date, icon, ghost } from 
 /* ---------- sections ---------- */
 export const TOPICS = { technology: ['Technology', 'Technology'], financials: ['Banks and finance', 'Financial Services'], energy: ['Energy', 'Energy'], materials: ['Mining and materials', 'Basic Materials'], industrials: ['Industrials and transport', 'Industrials'], consumer: ['Retail and consumer', 'Consumer Cyclical', 'Consumer Defensive'], healthcare: ['Health care', 'Healthcare'], realestate: ['Real estate', 'Real Estate'], utilities: ['Utilities', 'Utilities'], communications: ['Media and telecom', 'Communication Services'], crypto: ['Crypto', 'Crypto'] };
 export const topicOf = sector => Object.keys(TOPICS).find(k => TOPICS[k].slice(1).includes(sector));
-const BROAD = { canada: 'Canadian business', markets: 'Markets', economy: 'Economy and rates' };
+const BROAD = { canada: 'Canadian business', business: 'US business', markets: 'Markets', economy: 'Economy and rates' }, broad = () => Object.entries(BROAD).filter(([k]) => k !== (S.region() === 'us' ? 'canada' : S.region() === 'ca' ? 'business' : ''));
+/* whose prices, rates and dates these are. Someone in both sees the figures of the country they count in and the dates of each */
+const usa = () => S.region() === 'us' || S.region() === 'both' && S.home() === 'USD', land = () => usa() ? 'the US' : 'Canada';
 /* everyday money: what it is called, the categories it goes with, the national figure for each, and the dates that touch it */
 const MONEY = {
   housing: { name: 'Housing', core: /\b(rents?|renters?|tenants?|landlords?|mortgages?|housing|homes?)\b/i, cats: { Housing: 'rent' }, figures: ['rent', 'mortgage', 'rate'], kinds: ['rate', 'housing'] },
@@ -15,8 +17,8 @@ const MONEY = {
   bills: { name: 'Bills', core: /\b(hydro|electricity|internet|wireless|phone|insurance|bills?)\b/i, cats: { Utilities: '', Insurance: '', Subscriptions: '' }, figures: ['inflation'], kinds: ['prices'] },
   driving: { name: 'Driving', core: /\b(gas prices?|gasoline|fuel|insurance|fares?)\b/i, cats: { Transportation: 'gas' }, figures: ['gas'], kinds: ['prices'] },
   work: { name: 'Work and pay', core: /\b(wages?|salar(y|ies)|jobs?|hiring|pay)\b/i, cats: {}, figures: ['jobs'], kinds: ['jobs'] },
-  saving: { name: 'Saving', core: /\b(savings?|gics?|tfsas?|rrsps?|fhsas?|interest|cpp)\b/i, cats: { Investing: '' }, figures: ['rate', 'inflation'], kinds: ['rate'] },
-  taxes: { name: 'Taxes', core: /\b(tax|taxes|cra)\b/i, cats: {}, figures: [], kinds: [] }
+  saving: { name: 'Saving', core: /\b(savings?|gics?|tfsas?|rrsps?|fhsas?|interest|cpp|401|roth|iras?|social security|retire\w*)\b/i, cats: { Investing: '' }, figures: ['rate', 'inflation'], kinds: ['rate'] },
+  taxes: { name: 'Taxes', core: /\b(tax|taxes|cra|irs)\b/i, cats: {}, figures: [], kinds: [] }
 };
 /* one section covers several kinds of bill, so beside each a story has to be about that kind */
 const KIND = { Utilities: /\b(hydro|electricity|power (bills?|rates?)|natural gas|heating|water (bills?|rates?)|utilit(y|ies)|energy (bills?|costs?))\b/i, Insurance: /\binsur(ance|ers?)\b/i, Subscriptions: /\b(internet|wireless|phone|cell|streaming|netflix|subscriptions?|crtc|rogers|bell|telus)\b/i };
@@ -37,7 +39,7 @@ const DAY = 864e5, fresh = (i, days) => Date.now() - i.time < days * DAY, told =
 const keyOf = i => i.title.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 60);
 const two = n => n.toLocaleString('en-CA', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const inYear = f => /in a year/.test(f.unit), when = d => date(d, d.length === 7 ? 'ms' : 'md');
-const amount = (f, v) => inYear(f) ? (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(1) + '%' : f.unit === '%' ? v.toFixed(f.id === 'rate' || f.id === 'mortgage' ? 2 : 1) + '%' : f.unit === '\u00a2/L' ? two(v) + '\u00a2 a litre' : two(v) + ' ' + f.unit;
+const amount = (f, v) => inYear(f) ? (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(1) + '%' : f.unit === '%' ? v.toFixed(f.id === 'rate' || f.id === 'mortgage' ? 2 : 1) + '%' : f.unit === '\u00a2/L' ? two(v) + '\u00a2 a litre' : f.unit === '$/gal' ? '$' + v.toFixed(2) + ' a gallon' : two(v) + ' ' + f.unit;
 
 export default function makeNews(ctx) {
   const { ui, main, api, listed, short, link } = ctx;
@@ -47,7 +49,7 @@ export default function makeNews(ctx) {
   const cache = new Map(), pause = ms => new Promise(r => setTimeout(r, ms));
   function ask(op, params = {}) {
     const k = op + JSON.stringify(params), hit = cache.get(k); if (hit && Date.now() - hit.at < 3e5) return hit.p;
-    const e = { at: Date.now(), p: api(op, params) }; cache.set(k, e);
+    const at = S.region(), figs = usa() ? { where: 'us' } : {}, e = { at: Date.now(), p: op === 'news' && !params.symbols ? api(op, at === 'ca' ? params : { ...params, where: at }) : op === 'figures' ? api(op, figs) : op === 'dates' ? at === 'both' ? Promise.all([api(op), api(op, { where: 'us' })]).then(l => ({ dates: l.flatMap(x => x.dates || []).sort((a, b) => a.date < b.date ? -1 : 1) })) : api(op, figs) : api(op, params) }; cache.set(k, e);
     e.p.then(d => { e.d = d; }, () => { if (cache.get(k) === e) cache.delete(k); }); return e.p;
   }
   const known = new Map(), inTopic = new Map(); // every story that has come in, by its link, and the everyday sections it came with
@@ -101,11 +103,11 @@ export default function makeNews(ctx) {
     const own = heldNow().map(r => H('holdings', r.h.symbol, short(r.h.symbol), move(r.h.symbol, r.dayPct))), watched = S.db.watch.map(s => H('holdings', s, short(s), move(s)));
     const order = mine().rows.map(r => r.topic), money = Object.keys(MONEY).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)).map(k => H('topic', k, MONEY[k].name));
     const inds = Object.keys(TOPICS).sort((a, b) => (weight[b] || 0) - (weight[a] || 0)).map(k => H('topic', k, TOPICS[k][0], weight[k] ? html`<span title="Share of your portfolio">${pct(weight[k], false)}</span>` : ''));
-    const broad = Object.entries(BROAD).map(([k, n]) => H('topic', k, n)), all = own.length ? [H('holdings', '', 'All you own')] : [], saved = H('saved', '', 'Saved', S.db.saved.length || '');
+    const wide = broad().map(([k, n]) => H('topic', k, n)), all = own.length ? [H('holdings', '', 'All you own')] : [], saved = H('saved', '', 'Saved', S.db.saved.length || '');
     /* the row holds the few read most. A section that is not among them joins it while it is open */
-    const row = [{ href: '#/news', name: 'Briefing', on: at === '/' }, ...(own.length ? [{ ...H('holdings', '', 'What you own'), on: at.startsWith('holdings/') }] : []), ...money.slice(0, 3), ...broad, saved];
+    const row = [{ href: '#/news', name: 'Briefing', on: at === '/' }, ...(own.length ? [{ ...H('holdings', '', 'What you own'), on: at.startsWith('holdings/') }] : []), ...money.slice(0, 3), ...wide, saved];
     if (!row.some(x => x.on)) { const here = [...money, ...inds, ...watched].find(x => x.on); if (here) row.splice(1, 0, { ...here, side: '' }); }
-    return { own: [...all, ...own], watched, money, broad, inds, saved, row };
+    return { own: [...all, ...own], watched, money, broad: wide, inds, saved, row };
   }
   const glass = icon('search'), day = () => { const [w, d] = date(S.today(), 'wd').split(', '); return d ? html`<span><span class="n-wd">${w}, </span>${d}</span>` : w; }; // a narrow phone has room for the date alone
   function bar(s, where, q = '') {
@@ -126,7 +128,7 @@ export default function makeNews(ctx) {
   const shared = l => { const n = {}; l.forEach(x => { n[x.source] = (n[x.source] || 0) + 1; }); return Object.keys(n).find(k => n[k] > 1 && n[k] * 2 > l.length) || ''; };
   const against = f => f.was == null ? '' : `was ${amount(f, f.was)}`;
   const FULL = { food: 'Grocery prices', dining: 'Restaurant prices', rent: 'Rents', gas: 'Regular gas', inflation: 'Inflation' };
-  const nameOf = f => FULL[f.id] || f.name, across = f => nameOf(f) + (/^(food|dining|rent|gas)$/.test(f.id) ? ' across Canada' : '');
+  const nameOf = f => FULL[f.id] || f.name, across = f => nameOf(f) + (/^(food|dining|rent|gas)$/.test(f.id) ? ` across ${land()}` : '');
   function figureList(l) {
     const src = shared(l), group = l.filter(f => f.source === src), month = group.length && group.every(f => f.asOf === group[0].asOf) ? group[0].asOf : '';
     const say = f => [f.source === src ? '' : f.source, f.source === src && f.asOf === month ? '' : f.since ? 'since ' + when(f.since) : when(f.asOf), against(f)].filter(Boolean).join(', ');
@@ -159,7 +161,7 @@ export default function makeNews(ctx) {
   }
   const rowNews = r => html`<a class="n-on" href="#/news/topic/${r.topic}">More on ${topicName(r.topic).toLowerCase()}</a>`;
   const rowSaid = (r, i) => i ? html`${link_(i)}${by(i, html` ${rowNews(r)}`)}` : rowNews(r);
-  const rowFigure = f => f ? html`${ext(f.link, across(f))}<b>${amount(f, f.value)}</b> <small>${[f.source === 'Statistics Canada' || f.name.startsWith(f.source) ? '' : f.source, inYear(f) ? 'in a year to ' + when(f.asOf) : [f.since ? 'since ' + when(f.since) : when(f.asOf), against(f)].filter(Boolean).join(', ')].filter(Boolean).join(', ')}</small>` : '';
+  const rowFigure = f => f ? html`${ext(f.link, across(f))}<b>${amount(f, f.value)}</b> <small>${[/^(Statistics Canada|Bureau of Labor Statistics)$/.test(f.source) || f.name.startsWith(f.source) ? '' : f.source, inYear(f) ? 'in a year to ' + when(f.asOf) : [f.since ? 'since ' + when(f.since) : when(f.asOf), against(f)].filter(Boolean).join(', ')].filter(Boolean).join(', ')}</small>` : '';
   const bandRow = (r, n) => html`<li data-n="${n}"><div class="n-you">${r.value ? html`<a href="${r.href}">${r.name}</a><b>${r.value}</b>${r.note ? html`<small>${r.note}</small>` : ''}` : html`<span>${r.name}</span>`}</div><div class="n-said n-wait">${ghost.lines(1)}</div><div class="n-canada ${r.figure ? 'n-wait' : ''}"></div></li>`;
   function briefing() {
     const s = sections('/'), me = mine(), rows0 = me.rows.slice(0, 4), goal = goalRow(), known = rows0.length > 0;
@@ -169,7 +171,7 @@ export default function makeNews(ctx) {
       <section id="n-top" class="n-top n-wait" aria-label="Top stories"><div class="n-lead">${ghost.lines(1)}</div><div class="n-next">${ghost.lines(3)}</div></section></div>
       <section class="n-band" id="n-band"><div class="wrap"><h2>${known ? `Your money in ${date(me.month, 'm')}` : 'Everyday money'}</h2><ul>${rows.map(bandRow)}</ul>${known ? '' : html`<p class="n-none">Add what you spend and your own figures sit beside these. <a href="#/start">Get started</a></p>`}</div></section>
       <div class="wrap n-foot"><section id="n-own" ${held.length ? '' : raw('hidden')}><h2><a href="#/news/holdings">What you own${icon('next')}</a></h2><ul class="n-own">${held.slice(0, 3).map(r => html`<li><a class="n-tick" href="${link(r.h.symbol)}"><b>${short(r.h.symbol)}</b>${move(r.h.symbol, r.dayPct)}</a><div>${ghost.lines(1)}</div></li>`)}</ul></section>
-        <section id="n-figs"><h2>Canada in figures</h2>${ghost.lines(3, 'Loading figures')}</section><section id="n-up"><h2>Coming up</h2>${ghost.lines(3, 'Loading dates')}</section></div>`;
+        <section id="n-figs"><h2>${usa() ? 'The US' : 'Canada'} in figures</h2>${ghost.lines(3, 'Loading figures')}</section><section id="n-up"><h2>Coming up</h2>${ghost.lines(3, 'Loading dates')}</section></div>`;
     wire();
     /* what is on screen first is asked for first. Every part fills in where it stands as its own answer comes, so a slow one holds up nothing else */
     const used = new Set(), band = $('#n-band'), li = n => $(`[data-n="${n}"]`, band);
@@ -184,7 +186,7 @@ export default function makeNews(ctx) {
         const l = d?.figures || []; if (!still()) return l; const mine_ = rows.map(r => r.figure).filter(Boolean);
         rows.forEach((r, n) => { const c = li(n) && $('.n-canada', li(n)); if (c) { c.classList.remove('n-wait'); c.innerHTML = rowFigure(l.find(f => f.id === r.figure)); } });
         
-        const rest = l.filter(f => !mine_.includes(f.id)).slice(0, 5), box = $('#n-figs'); if (rest.length) box.innerHTML = html`<h2>Canada in figures</h2>${figureList(rest)}`; else box.remove(); return l;
+        const rest = l.filter(f => !mine_.includes(f.id)).slice(0, 5), box = $('#n-figs'); if (rest.length) box.innerHTML = html`<h2>${usa() ? 'The US' : 'Canada'} in figures</h2>${figureList(rest)}`; else box.remove(); return l;
       });
       const told_ = Promise.all(rows.map(async (r, n) => {
         const l = await quietly(get({ topic: r.topic })), i = pickFrom(l, used, 7, MONEY[r.topic].core, r.only) || pickFrom(l, used, 14, MONEY[r.topic].core, r.only); if (!still()) return false;
@@ -235,7 +237,7 @@ export default function makeNews(ctx) {
     const x = kind === 'topic' && Object.hasOwn(MONEY, arg) ? MONEY[arg] : null, m = mine().month;
     const spent = x ? Object.entries(S.monthFigures(m).cats).filter(([c, n]) => n > 0 && c in x.cats && c !== 'Investing').sort((a, b) => b[1] - a[1]).map(([c, n]) => ({ name: c, value: cash(n), href: `#/activity?cat=${encodeURIComponent(c)}&when=${m}` })) : [], goal = arg === 'saving' && goalRow(), one = spent.length === 1 ? spent[0] : goal;
     const list = kind === 'holdings' ? ['What you own', [...s.own, ...s.watched]] : x ? ['Everyday money', s.money] : kind === 'topic' && Object.hasOwn(TOPICS, arg) ? ['Industries', s.inds] : kind === 'topic' ? ['Markets', s.broad] : null;
-    const wants = x ? x.figures : kind === 'topic' && (arg === 'economy' || arg === 'canada') ? ['rate', 'inflation', 'jobs', 'mortgage'] : arg === 'realestate' ? ['rent', 'mortgage'] : [], kinds = x ? x.kinds : arg === 'economy' ? ['rate', 'prices', 'jobs', 'economy'] : [];
+    const wants = x ? x.figures : kind === 'topic' && (arg === 'economy' || arg === 'canada' || arg === 'business') ? ['rate', 'inflation', 'jobs', 'mortgage'] : arg === 'realestate' ? ['rent', 'mortgage'] : [], kinds = x ? x.kinds : arg === 'economy' ? ['rate', 'prices', 'jobs', 'economy'] : [];
     const near = (wants.length ? 2.9 + wants.length * 4.1 + (wants.length > 1 ? 1.3 : 0) : 0) + (kinds.length ? 6.6 + (kinds.length > 1 ? 4 : 0) : 0); // the room its rows will take, kept while they load
     return { wants, kinds,
       html: html`${one ? html`<section class="n-mine"><h2>${goal ? one.name : `Your ${one.name.toLowerCase()} in ${date(m, 'm')}`}</h2><p>${one.value}</p><a class="link" href="${one.href}">${goal ? 'See your goals' : 'See the transactions'}</a></section>` : spent.length ? html`<section class="n-mine n-many"><h2>Yours in ${date(m, 'm')}</h2><ul class="n-figs">${spent.map(c => html`<li><a href="${c.href}"><span>${c.name}</span><b>${c.value}</b></a></li>`)}</ul></section>` : ''}${near ? html`<section id="n-near" style="min-height:${near}rem">${ghost.lines(2, 'Loading figures')}</section>` : ''}${list && list[1].length > 1 ? html`<section class="n-kin"><h2>${list[0]}</h2>${nav(list[1])}</section>` : ''}` };
@@ -248,7 +250,7 @@ export default function makeNews(ctx) {
     wire(); const here = location.hash, was = place(), began = Date.now(); loaded = ''; many = was?.n || PAGE;
     if (side.wants.length || side.kinds.length) Promise.all([quietly(ask('figures')), quietly(ask('dates'))]).then(([f, d]) => {
       const box = $('#n-near'); if (location.hash !== here || !box) return; const figs = side.wants.map(id => (f?.figures || []).find(x => x.id === id)).filter(Boolean), l = side.kinds.length ? ahead(d?.dates, side.kinds) : [];
-      box.style.minHeight = ''; if (!figs.length && !l.length) { box.remove(); return; } box.innerHTML = html`${figs.length ? html`<h2>Across Canada</h2>${figureList(figs)}` : ''}${l.length ? html`<h2>Coming up</h2>${datesList(l)}` : ''}`;
+      box.style.minHeight = ''; if (!figs.length && !l.length) { box.remove(); return; } box.innerHTML = html`${figs.length ? html`<h2>Across ${land()}</h2>${figureList(figs)}` : ''}${l.length ? html`<h2>Coming up</h2>${datesList(l)}` : ''}`;
     });
     try { onScreen = kind === 'saved' ? S.db.saved : await get(kind === 'topic' ? { topic: arg } : kind === 'search' ? { q: arg } : { symbols: arg || held.slice(0, 20).sort().join(',') }); }
     catch { if (location.hash === here && $('#stories')) { $('#n-first').replaceChildren(); $('#stories').innerHTML = failed; } return; }

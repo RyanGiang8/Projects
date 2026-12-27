@@ -1,5 +1,6 @@
 /* My Budget: data model, storage, migration, sample data and every calculation. Nothing in here touches the page. */
 
+import { KINDS, kindFrom, guessRegion } from './region.js';
 const KEY = 'ledger_v3', MARKET = 'ledger_market';
 
 /* ---------- dates (local time, never UTC) ---------- */
@@ -57,9 +58,9 @@ const HINTS = [
   ['Groceries', /\bco[ -]?op\b/],
   ['Shopping', /\b(gap|roots|simons|the bay|target)\b/]
 ];
-const INCOME_HINTS = [['Salary', /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit)\b/i], ['Refunds', /\b(refund\w*|returns?(?! (of|on)\b)|returned|reversal|remboursement|rebate|gst|cra|cash ?back)\b/i], ['Freelance', /\b(freelance|invoice|client|gig|photo shoot|session)\b/i], ['Investment income', /\b(dividend|interest|distribution)\b/i], ['Gifts', /\b(gift|birthday)\b/i]];
-const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back)\b/i; // typed words that mean money came in. "Return" alone doesn't: it may be a flight
-export const merchant = s => String(s || '').toLowerCase().replace(/[#*]?\d{3,}/g, ' ').replace(/[^a-z&\u00e0-\u00ff ]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+const INCOME_HINTS = [['Salary', /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit)\b/i], ['Refunds', /\b(refund\w*|returns?(?! (of|on)\b)|returned|reversal|remboursement|rebate|gst|cra|cash ?back)\b/i], ['Freelance', /\b(freelance|invoice|client|gig|photo shoot|session)\b/i], ['Investment income', /\b(dividend|interest|distribution)\b/i], ['Gifts', /\b(gift|birthday)\b/i], ['Salary', /\bgot paid\b|^(my )?pay$/i]];
+const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back|got paid)\b|^(my )?pay$/i; // typed words that mean money came in. "Return" alone doesn't: it may be a flight
+export const merchant = s => { const all = String(s || '').toLowerCase(); return all.replace(/[#*]?\d{3,}/g, ' ').replace(/[^\p{L}\p{M}& ]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') || all.trim().slice(0, 40); }; // a name with no letters in it, like 407, is itself
 export function guessCategory(desc, type = 'expense') {
   const m = merchant(desc);
   const learned = m && db.rules[type + ':' + m];
@@ -76,11 +77,15 @@ export const learn = tx => { const m = merchant(tx.desc); if (m && tx.category) 
 /* ---------- typed entry: "farm boy 82.10 yesterday" ---------- */
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const EACH = { month: 'monthly', mo: 'monthly', week: 'weekly', wk: 'weekly', year: 'yearly', yr: 'yearly' };
+/* one amount as people write it: 1,200.50  1 200,50  45,99  45.678  .75 */
+const figure = t => { const n = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(/\s/g, '').replace(',', '.'); return Math.round(+n * 100) / 100; };
 export function parseEntry(text) {
-  let s = ' ' + text.trim() + ' ', date = today();
+  let s = ' ' + text.trim().replace(/\s+/g, ' ') + ' ', date = today(), every = '';
   const take = (re, fn) => { const m = s.match(re); if (m && fn(m) !== false) s = s.replace(m[0], ' '); };
   take(/\s(\d{4}-\d{2}-\d{2})\s/, m => isNaN(day(m[1])) ? false : void (date = m[1]));
   take(/\s(today|yesterday)\s/i, m => { date = addDays(today(), /y/i.test(m[1][0]) ? -1 : 0); });
+  take(/\s(a|an|one|two|three|\d{1,2}) (day|week)s? ago\s/i, m => { const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]; date = addDays(today(), -n * (/w/i.test(m[2]) ? 7 : 1)); });
   take(new RegExp(`\\s(?:on\\s)?(${MONTHS.join('|')})[a-z]*\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?\\s`, 'i'), m => {
     const now = new Date(), d = new Date(now.getFullYear(), MONTHS.indexOf(m[1].toLowerCase()), +m[2], 12);
     if (+m[2] < 1 || +m[2] > 31) return false;
@@ -91,13 +96,18 @@ export function parseEntry(text) {
     const want = WEEKDAYS.findIndex(w => w.startsWith(m[1].toLowerCase()));
     date = addDays(today(), -(((new Date().getDay() - want) + 7) % 7 || 7));
   });
+  // how often, and the words around an amount: "1200 a month", "about 4 bucks". What is left of them is a $ on the amount
+  s = s.replace(/(\d\$?)\s?(?:\/\s?|per |an? |each |every )(month|mo|week|wk|year|yr)\b/i, (_, n, e) => { every = EACH[e.toLowerCase()]; return n.replace('$', '') + '$ '; })
+    .replace(/(\d\$?) (monthly|weekly|yearly)\b/i, (_, n, e) => { every = e.toLowerCase(); return n.replace('$', '') + '$ '; })
+    .replace(/(\d)\s?(?:bucks?|dollars?)\b/i, '$1$').replace(/\s(?:for |about |around |roughly |maybe |like )+(?=[$+]?\s?\.?\d)/i, ' ');
   let amount = null, plus = false;
-  const nums = [...s.matchAll(/(\+)?\s?\$?\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?=\s)/g)];
-  const pick = nums.find(m => /[$+.]/.test(m[0])) || nums[nums.length - 1];
-  if (pick) { amount = +pick[2].replace(/,/g, ''); plus = !!pick[1]; s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length); }
+  const nums = [...s.matchAll(/\s([+-])?\s?(\$)?\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,2}(?: \d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?|\.\d{1,2})\s?(\$)?(?=\s)/g)];
+  if (!nums.length) nums.push(...s.matchAll(/([+-])?(\$)?(\d+(?:[.,]\d{1,2})?)()(?=\s)/g)); // joined to a word: "coffee5.50"
+  const pick = nums.find(m => m[1] === '+' || m[2] || m[4]) || nums.find(m => /[.,]/.test(m[3])) || nums[nums.length - 1];
+  if (pick) { amount = figure(pick[3]); plus = pick[1] === '+'; s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length); }
   const desc = s.replace(/\s+/g, ' ').trim();
   const type = plus || EARNED.test(desc) ? 'income' : 'expense', account = accountSaid(desc, type);
-  return { date, amount, desc: desc && desc[0].toUpperCase() + desc.slice(1), type, category: guessCategory(desc, type), ...(account ? { account } : {}) };
+  return { date, amount, desc: desc && desc[0].toUpperCase() + desc.slice(1), type, category: guessCategory(desc, type), ...(every ? { every } : {}), ...(account ? { account } : {}) };
 }
 /* "gas 60 visa": the account a common word points to, only when exactly one fits. Otherwise the usual account stays */
 const BRANDS = ['visa', 'mastercard', 'amex'];
@@ -120,10 +130,10 @@ function accountSaid(desc, type) {
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const blanks = new WeakSet(); // made here rather than read from a file, so balances in it were just typed
-export const blank = () => {
+export const blank = (where, home) => {
   const d = {
-    v: 3, sample: false, accounts: [{ id: 'main', name: 'Chequing', kind: 'cash', opening: 0 }],
-    tx: [], budgets: {}, limitPast: {}, goals: [], holdings: [], bills: [], notBills: [], skips: {}, rules: {}, watch: [], saved: [], alerts: [], screens: [], settings: {}
+    v: 3, sample: false, accounts: [{ id: 'main', name: where === 'us' ? 'Checking' : 'Chequing', kind: 'cash', opening: 0 }],
+    tx: [], budgets: {}, limitPast: {}, goals: [], holdings: [], bills: [], notBills: [], skips: {}, rules: {}, watch: [], saved: [], alerts: [], screens: [], folios: [], settings: { ...(where ? { region: where } : {}), ...(home === 'USD' ? { home } : {}) }
   };
   blanks.add(d); return d;
 };
@@ -174,7 +184,7 @@ function list(before, mine, theirs, key, join = record) {
 /* puts `theirs` into `mine`, given what both started from */
 function merge(before, mine, theirs) {
   const b = before || {}, had = { mine: [...mine.accounts], theirs: [...theirs.accounts] }, sampled = { mine: mine.sample, theirs: theirs.sample };
-  for (const k of ['accounts', 'tx', 'goals', 'bills', 'alerts', 'screens']) mine[k] = list(b[k], mine[k], theirs[k], x => x.id);
+  for (const k of ['accounts', 'tx', 'goals', 'bills', 'alerts', 'screens', 'folios']) mine[k] = list(b[k], mine[k], theirs[k], x => x.id);
   mine.holdings = list(b.holdings, mine.holdings, theirs.holdings, h => h.custom ? h.id : h.symbol);
   mine.saved = list(b.saved, mine.saved, theirs.saved, x => x.link);
   for (const k of ['watch', 'notBills']) mine[k] = list(b[k], mine[k], theirs[k], x => x, (_, m) => m);
@@ -250,6 +260,7 @@ function clean(d) {
       optional(t, 'fee', num); if (t.fee !== undefined) t.fee = +t.fee;
       optional(t, 'money', str); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'typed', x => obj(x) && /^[A-Za-z]{3}$/.test(x.cur) && num(x.price)); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
     });
+    if (!h.cash) h.trades.forEach(t => { if (typeof t.place !== 'string') t.place = h.account; }); // which account a trade is in used to be said once for the whole holding
     if (had && !h.trades.length) h.gone = true;
   });
   d.holdings = holdings.some(h => h.gone) ? holdings.filter(h => !h.gone) : holdings;
@@ -274,7 +285,8 @@ function clean(d) {
     a.price = +a.price; if (!isDate(a.made)) a.made = today(); optional(a, 'hit', x => obj(x) && num(x.price) && isDate(x.on));
   });
   d.screens = rows(d.screens, x => { if (!str(x.id) || !str(x.scr) || !['us', 'ca'].includes(x.where)) return false; text(x, 'name', 'Saved search'); x.f = obj(x.f) ? x.f : {}; text(x, 'sort'); });
-  if (!obj(d.settings)) { if (d.settings != null) bad++; d.settings = {}; } optional(d.settings, 'valueIn', v => /^[A-Z]{3}$/.test(v));
+  if (!obj(d.settings)) { if (d.settings != null) bad++; d.settings = {}; } optional(d.settings, 'valueIn', v => /^[A-Z]{3}$/.test(v)); optional(d.settings, 'region', v => ['ca', 'us', 'both'].includes(v)); optional(d.settings, 'home', v => v === 'CAD' || v === 'USD');
+  d.folios = rows(d.folios, f => { if (!str(f.id) || !str(f.name)) return false; if (f.kind && !Object.hasOwn(KINDS, f.kind)) f.kind = ''; });
   for (const k of ['growth', 'fire']) if (d.settings[k] != null) d.settings[k] = table(d.settings[k], num);
   d.sample = !!d.sample;
   return bad;
@@ -341,6 +353,28 @@ export function save() {
   stamp();
   try { take(); if (held) return told(false); const text = JSON.stringify(db); localStorage.setItem(KEY, text); base = text; return told(true); }
   catch { return told(false); }
+}
+/* What a person added while the samples were showing. The samples are all made in one moment, and an id starts with when it was made */
+const born = x => parseInt(String(x.id).slice(0, 8), 36) || 0;
+export function joined(d) {
+  if (!d.sample) return null;
+  const made = [...d.tx, ...d.goals, ...d.holdings.flatMap(h => [h, ...h.trades])].map(born).filter(n => n > 15e11), first = made.length ? Math.min(...made) : 0, own = x => born(x) > first + 1500, list = sample(d.settings.region).watch;
+  const holdings = d.holdings.map(h => own(h) ? h : { ...h, trades: h.trades.filter(own) }).filter(h => h.trades.length && !oversold(h.trades));
+  const got = { tx: d.tx.filter(t => own(t) && t.type !== 'adjust'), goals: d.goals.filter(own), bills: d.bills.filter(own), holdings, watch: d.watch.filter(s => !list.includes(s)), saved: d.saved || [], alerts: d.alerts || [], screens: d.screens || [], folios: d.folios || [], rules: d.rules || {} };
+  return { ...got, count: got.tx.length + got.goals.length + got.bills.length + holdings.length };
+}
+/* puts those into another set of numbers. The sample accounts go to the ones that stand for them */
+export function carry(got, next) {
+  if (!got) return 0;
+  const c = copy(got), has = id => next.accounts.some(a => a.id === id), to = id => has(id) ? id : id === 'visa' && has('card') ? 'card' : next.accounts[0].id;
+  for (const t of c.tx) { t.account = to(t.account); if (t.to) { t.to = to(t.to); if (t.to === t.account) continue; } next.tx.push(t); }
+  c.bills.forEach(b => { b.account = to(b.account); next.bills.push(b); });
+  c.goals.forEach(g => { if (g.account && !has(g.account)) { g.saved = 0; g.account = ''; } next.goals.push(g); });
+  c.holdings.forEach(h => { h.trades.forEach(t => { if (t.money) t.money = to(t.money); }); const same = next.holdings.find(x => x.symbol === h.symbol); if (same) same.trades.push(...h.trades); else next.holdings.push(h); });
+  c.watch.forEach(s => { if (!next.watch.includes(s)) next.watch.push(s); });
+  for (const k of ['saved', 'alerts', 'screens', 'folios']) next[k] = [...(next[k] || []), ...c[k].filter(x => !(next[k] || []).some(y => same(x, y)))];
+  next.rules = { ...c.rules, ...next.rules };
+  return c.count;
 }
 const swaps = new WeakMap(); // what each replaced set of numbers was replaced with, for undo
 export function replaceAll(next) {
@@ -425,7 +459,7 @@ export function monthFigures(m) {
   tx.filter(t => t.type === 'income').forEach(t => { sources[t.category] = (sources[t.category] || 0) + t.amount; });
   return { income, spent, invested, left: income - spent - invested, cats, sources };
 }
-export const months = () => { const now = monthOf(today()), first = db.tx.reduce((a, t) => t.date < a ? t.date : a, today()); const out = []; for (let m = monthOf(first); m <= now && out.length < 240; m = shiftMonth(m, 1)) out.push(m); return out; };
+export const months = () => { const first = monthOf(db.tx.reduce((a, t) => t.date < a ? t.date : a, today())), out = []; for (let m = monthOf(today()); m >= first && out.length < 240; m = shiftMonth(m, -1)) out.push(m); return out.reverse(); }; // counted back from now, so this month is always one of them
 
 /* A year is its months added up, never counted another way. The year under way runs to today.
    The best and the heaviest month are picked from months that have ended, once there are two of them.
@@ -474,7 +508,7 @@ const closest = (list, date, amount) => list.sort((a, b) => nearness(a, date) - 
 export function entryFor(trade, cur) {
   const m = trade.money ? tradeMoney(trade, cur) : 0; if (!m) return null;
   const taken = claimed(trade.id);
-  return closest(db.tx.filter(x => !x.holding && x.type !== 'adjust' && !taken.has(x.id) && nearness(x, trade.date) <= DAYS && sameMoney(effect(x, trade.money), m, cur !== 'CAD')), trade.date, Math.abs(m));
+  return closest(db.tx.filter(x => !x.holding && x.type !== 'adjust' && !taken.has(x.id) && nearness(x, trade.date) <= DAYS && sameMoney(effect(x, trade.money), m, cur !== home())), trade.date, Math.abs(m));
 }
 export function dividendEntry(amount, date, account) {
   const taken = claimed();
@@ -504,7 +538,7 @@ function alreadyRecorded(rows, account) {
   const have = [], pairs = [];
   for (const h of db.holdings) {
     const cur = currencyOf(h);
-    for (const t of h.trades) if (t.money === account && !inActivity(t)) { const m = tradeMoney(t, cur); if (m) have.push({ date: t.date, m, foreign: cur !== 'CAD', match: { kind: t.type, shares: t.shares, symbol: h.symbol, date: t.date } }); }
+    for (const t of h.trades) if (t.money === account && !inActivity(t)) { const m = tradeMoney(t, cur); if (m) have.push({ date: t.date, m, foreign: cur !== home(), match: { kind: t.type, shares: t.shares, symbol: h.symbol, date: t.date } }); }
   }
   for (const x of db.tx) if (x.holding && x.type === 'income' && x.account === account) have.push({ date: x.date, m: x.amount, foreign: false, match: { kind: 'dividend', symbol: x.holding, date: x.date } });
   for (const r of rows) if (!r.dup) for (const c of have) {
@@ -534,20 +568,25 @@ export const accountName = id => db.accounts.find(a => a.id === id)?.name || '';
 
 /* ---------- currency and prices ---------- */
 export const quote = s => market.quotes[s];
+/* the money everything is counted in: what accounts and entries are typed in, and what holdings are turned into */
+export const home = () => db.settings.home === 'USD' ? 'USD' : 'CAD';
+export const region = () => db.settings.region || 'ca';
 export function fx(cur) {
-  if (!cur || cur === 'CAD') return 1;
-  const q = quote((cur === 'GBp' ? 'GBP' : cur) + 'CAD=X');
-  return q?.price ? q.price * (cur === 'GBp' ? 0.01 : 1) : null; // no rate, no number
+  if (!cur || cur === home()) return 1;
+  const q = quote(rateSymbol(cur)); if (q?.price) return q.price * (cur === 'GBp' ? 0.01 : 1);
+  const back = cur === 'CAD' && quote('USDCAD=X'); return back?.price ? 1 / back.price : null; // no rate, no number
 }
 export const listedSymbol = h => !h.custom && /^[A-Z0-9^][A-Z0-9.^=-]{0,14}$/.test(h.symbol);
-export const rateSymbol = cur => !cur || cur === 'CAD' ? null : (cur === 'GBp' ? 'GBP' : cur) + 'CAD=X';
+export const rateSymbol = cur => !cur || cur === home() ? null : (cur === 'GBp' ? 'GBP' : cur) + home() + '=X';
 export const currencyOf = h => quote(h.symbol)?.currency || h.currency || 'CAD';
 /* A trade keeps the CAD value of one unit of its currency on its own day: fx, with the date and currency it is for.
    A kept rate stops counting when either changes. fxAbout: today's rate stood in because that day's was not to hand. */
-export const keptRate = t => t.fx > 0 && t.fxOn === t.date && !!t.fxFor;
+export const inHome = x => (x.fxTo || 'CAD') === home(); // a rate says which money it leads to; the ones from before that was a choice lead to CAD
+export const toHome = () => home() === 'CAD' ? {} : { fxTo: home() };
+export const keptRate = t => t.fx > 0 && t.fxOn === t.date && !!t.fxFor && inHome(t);
 const settled = (t, cur) => keptRate(t) && t.fxFor === cur && !t.fxAbout;
 export function tradeRate(t, cur) {
-  if (!cur || cur === 'CAD') return { rate: 1, rough: false };
+  if (!cur || cur === home()) return { rate: 1, rough: false };
   if (settled(t, cur)) return { rate: t.fx, rough: false };
   return { rate: keptRate(t) && t.fxFor === cur ? t.fx : fx(cur), rough: t.date < today() };
 }
@@ -569,9 +608,9 @@ export function keepRates(got) {
   for (const h of db.holdings) {
     const cur = currencyOf(h), rates = got[rateSymbol(cur)];
     for (const t of h.trades) {
-      const own = t.typed && got[rateSymbol(t.typed.cur)]?.[t.date]; if (own > 0 && !t.opening && (!t.typed.fx || t.typed.about)) { t.typed.fx = own * (t.typed.cur === 'GBp' ? 0.01 : 1); delete t.typed.about; changed = true; }
+      const own = t.typed && got[rateSymbol(t.typed.cur)]?.[t.date]; if (own > 0 && !t.opening && (!t.typed.fx || t.typed.about)) { t.typed.fx = own * (t.typed.cur === 'GBp' ? 0.01 : 1); delete t.typed.fxTo; Object.assign(t.typed, toHome()); delete t.typed.about; changed = true; }
       if (t.opening || settled(t, cur) || !(rates?.[t.date] > 0)) continue;
-      t.fx = rates[t.date] * (cur === 'GBp' ? 0.01 : 1); t.fxOn = t.date; t.fxFor = cur; delete t.fxAbout; changed = true;
+      t.fx = rates[t.date] * (cur === 'GBp' ? 0.01 : 1); t.fxOn = t.date; t.fxFor = cur; delete t.fxTo; Object.assign(t, toHome()); delete t.fxAbout; changed = true;
     }
   }
   if (changed) settleTyped(true);
@@ -581,13 +620,13 @@ export function keepRates(got) {
    own price is worked out from it at that day's rate */
 export function typedPrice(typed, cur, rate) {
   if (typed.cur === cur) return { price: +typed.price, fee: +typed.fee || 0 };
-  const from = typed.cur === 'CAD' ? 1 : typed.fx || fx(typed.cur), to = cur === 'CAD' ? 1 : rate || fx(cur); if (!from || !to) return null;
+  const from = typed.cur === home() ? 1 : typed.fx && inHome(typed) ? typed.fx : fx(typed.cur), to = cur === home() ? 1 : rate || fx(cur); if (!from || !to) return null;
   const k = from / to, n = v => +(v * k).toPrecision(12); return { price: n(+typed.price), fee: n(+typed.fee || 0) };
 }
 export function settleTyped(all) {
   let changed = false;
   for (const h of db.holdings) for (const t of h.trades) {
-    if (!t.typed || t.typed.done && !all) continue; const cur = currencyOf(h), got = typedPrice(t.typed, cur, keptRate(t) && t.fxFor === cur ? t.fx : null);
+    if (!t.typed || t.typed.done && (!all || !t.typed.fx && t.typed.cur !== home() || t.typed.fx && !inHome(t.typed) || !keptRate(t) && currencyOf(h) !== home())) continue; const cur = currencyOf(h), got = typedPrice(t.typed, cur, keptRate(t) && t.fxFor === cur ? t.fx : null);
     if (got) { Object.assign(t, got); t.typed.done = true; changed = true; }
   }
   return changed;
@@ -596,8 +635,15 @@ const ordered = trades => [...trades].sort((a, b) => a.date < b.date ? -1 : a.da
 /* cost and realised are in the trade currency. With `cur`, costCad and realisedCad take each buy and sale at its own day's
    rate (null when there is none at all), and the rough flags say today's rate stood in somewhere. */
 export function position(h, until = '9999', cur) {
+  const by = new Map(); if (!h.cash) for (const t of h.trades) { const k = t.place || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
+  if (by.size < 2) return lot(h.trades, until, cur);
+  // the same thing in two accounts is two positions, each with its own cost. The whole is what they add up to, so the parts always do
+  const l = [...by.values()].map(x => lot(x, until, cur)), sum = k => l.reduce((s, x) => s + x[k], 0), all = k => l.some(x => x[k] == null) ? null : sum(k), any = k => l.some(x => x[k]), shares = sum('shares'), cost = sum('cost');
+  return { shares, cost, realised: sum('realised'), avg: shares ? cost / shares : 0, costCad: all('costCad'), realisedCad: all('realisedCad'), costRough: any('costRough'), realisedRough: any('realisedRough') };
+}
+function lot(trades, until, cur) {
   let shares = 0, cost = 0, realised = 0, costCad = 0, realisedCad = 0, costRough = false, realisedRough = false, costLost = false, realisedLost = false;
-  for (const t of ordered(h.trades)) {
+  for (const t of ordered(trades)) {
     if (t.date > until) break;
     const { rate, rough } = tradeRate(t, cur), fee = t.fee || 0;
     if (t.type === 'buy') { shares += t.shares; cost += t.shares * t.price + fee; costRough ||= rough; if (rate == null) costLost = true; else costCad += (t.shares * t.price + fee) * rate; }
@@ -611,9 +657,9 @@ export function position(h, until = '9999', cur) {
   return { shares, cost, realised, avg: shares ? cost / shares : 0, costCad: costLost ? null : costCad, realisedCad: realisedLost ? null : realisedCad, costRough, realisedRough };
 }
 /* the first sale that asks for more than was held at the time */
-export function oversold(trades) {
-  let n = 0;
-  for (const t of ordered(trades)) { if (t.type === 'buy') n += t.shares; else { if (t.shares > n + 1e-9) return t; n -= t.shares; } }
+export function oversold(trades) { // each account on its own
+  const n = {};
+  for (const t of ordered(trades)) { const k = t.place || ''; n[k] ||= 0; if (t.type === 'buy') n[k] += t.shares; else { if (t.shares > n[k] + 1e-9) return t; n[k] -= t.shares; } }
   return null;
 }
 /* Which day a quote's move belongs to, read in its exchange's own time zone */
@@ -636,10 +682,32 @@ function dayMove(h, q, day) {
   }
   return { gain: end * q.price + sold - bought - start * before, base: start * before + bought };
 }
+/* ---------- portfolios: one for each investment account ---------- */
+/* The accounts are the names said on trades and cash, plus any that were set up and are still empty. '' is what has no account */
+export const placeOf = (h, t) => (h.cash ? h.account : t.place) || '';
+export const heldAt = name => name == null ? db.holdings : db.holdings.map(h => h.cash ? (h.account || '') === name ? h : null : { ...h, trades: h.trades.filter(t => (t.place || '') === name) }).filter(h => h?.trades.length);
+export const kindOf = name => db.folios.find(f => f.name === name)?.kind || kindFrom(name, region());
+export function folios() {
+  const used = new Set(db.holdings.flatMap(h => h.trades.map(t => placeOf(h, t)))), order = k => { const i = Object.keys(KINDS).indexOf(k); return i < 0 ? 99 : i; };
+  const names = [...new Set([...db.folios.map(f => f.name), ...used])].filter(Boolean).sort((a, b) => order(kindOf(a)) - order(kindOf(b)) || (a < b ? -1 : 1));
+  return [...names, ...(used.has('') ? [''] : [])].map(name => ({ name, kind: name ? kindOf(name) : '', empty: !used.has(name) }));
+}
+export function renameFolio(from, to, kind) {
+  for (const h of db.holdings) if (h.cash) { if ((h.account || '') === from) h.account = to; } else { if ((h.account || '') === from) h.account = to; for (const t of h.trades) if ((t.place || '') === from) t.place = to; }
+  const f = db.folios.find(x => x.name === from); if (f) Object.assign(f, { name: to, kind }); else if (to) db.folios.push({ id: uid(), name: to, kind });
+  const seen = new Set(); db.folios = db.folios.filter(x => !seen.has(x.name) && seen.add(x.name));
+}
+/* every amount that was typed in the home currency, moved to another at one rate */
+export function convertHome(k) {
+  const m = (o, ...ks) => ks.forEach(x => { if (typeof o[x] === 'number') o[x] = cents(o[x] * k); });
+  db.accounts.forEach(a => m(a, 'opening')); db.tx.forEach(t => { m(t, 'amount', 'start'); if (t.read) t.read.amount = cents(t.read.amount * k); }); db.bills.forEach(b => m(b, 'amount')); db.goals.forEach(g => m(g, 'target', 'saved'));
+  for (const c in db.budgets) db.budgets[c] = cents(db.budgets[c] * k); for (const c in db.limitPast) db.limitPast[c].forEach(x => m(x, 'limit'));
+  const { growth, fire: f, income } = db.settings; if (growth) m(growth, 'initial', 'monthly'); if (f) m(f, 'savings', 'income', 'expenses'); if (income) db.settings.income = Math.round(income * k);
+}
 /* basis says where a price came from: 'live' feed, 'last' saved quote, 'set' by the person, or 'paid' (nothing but what they paid).
    value, costCad, gain and dayGain are null when they cannot be known, and totals leave those rows out. */
-export function valued() {
-  const rows = db.holdings.map(h => {
+export function valued(place) {
+  const rows = heldAt(place).map(h => {
     const q = quote(h.symbol), cur = currencyOf(h), rate = fx(cur), p = position(h, '9999', cur);
     const own = db.sample && !h.custom && !h.quoted ? null : h.manual ?? null;
     const price = q?.price ?? own ?? p.avg, basis = h.cash ? 'set' : q ? 'live' : own == null ? 'paid' : h.quoted && !h.custom ? 'last' : 'set';
@@ -674,14 +742,14 @@ function pricer(symbol) {
   return d => { while (i < days.length - 1 && days[i + 1] <= d) i++; return pts[i][1]; }; // callers move forward in time
 }
 /* out.complete is false when a past price or exchange rate is not there: draw nothing then, never a stand-in */
-export function series(from, trades) {
-  const end = today(), first = (trades ? db.holdings.flatMap(h => h.trades) : db.tx).reduce((a, t) => t.date < a ? t.date : a, end);
+export function series(from, trades, place) {
+  const end = today(), first = (trades ? heldAt(place).flatMap(h => h.trades) : db.tx).reduce((a, t) => t.date < a ? t.date : a, end);
   let d = from > first ? from : first;
-  const now = valued(), rows = [...now.rows, ...now.closed].map(r => ({ r, price: pricer(r.h.symbol), rate: pricer(rateSymbol(r.cur)), unit: r.cur === 'GBp' ? 0.01 : 1 }));
+  const now = valued(place), rows = [...now.rows, ...now.closed].map(r => ({ r, price: pricer(r.h.symbol), rate: pricer(rateSymbol(r.cur)), unit: r.cur === 'GBp' ? 0.01 : 1 }));
   let complete = true;
   for (const { r, price, rate } of rows) {
     if (!position(r.h, end).shares && !r.h.trades.some(t => t.date >= d)) continue; // sold before this range began
-    const foreign = r.cur !== 'CAD';
+    const foreign = r.cur !== home();
     if ((listedSymbol(r.h) && !price) || (foreign && (!rate || fx(r.cur) == null))) { complete = false; continue; }
     // history only goes back so far: start the line where real prices start
     for (const s of [listedSymbol(r.h) && r.h.symbol, foreign && rateSymbol(r.cur)]) {
@@ -696,7 +764,7 @@ export function series(from, trades) {
     let value = 0, cost = 0;
     for (const { r, price, rate, unit } of rows) {
       const p = position(r.h, d); if (!p.shares) continue;
-      const f = r.cur === 'CAD' ? 1 : d === end || !rate ? fx(r.cur) : rate(d) * unit;
+      const f = r.cur === home() ? 1 : d === end || !rate ? fx(r.cur) : rate(d) * unit;
       const each = price && (d !== end || r.basis === 'paid') ? price(d) : r.price;
       value += p.shares * each * (f || 0); cost += position(r.h, d, r.cur).costCad || 0;
     }
@@ -705,28 +773,30 @@ export function series(from, trades) {
   out.complete = complete;
   return out;
 }
-/* How the holdings themselves moved, beside the two markets, each from 0% and in Canadian dollars. Every day compares what was
+/* How the holdings themselves moved, beside the two markets, each from 0% and in the home currency. Every day compares what was
    already held the evening before, so money added or taken out never looks like a gain or a loss. Prices only: no dividends on any side.
    What has no market price is left out */
-export function against(from) {
-  const end = today(), now = valued(), all = [...now.rows, ...now.closed].filter(r => listedSymbol(r.h));
+export const rivals = () => region() === 'us' ? ['sp', 'nq'] : ['sp', 'tsx'];
+export const RIVAL = { sp: ['^GSPC', 'USD'], nq: ['^IXIC', 'USD'], tsx: ['^GSPTSE', 'CAD'] };
+export function against(from, place) {
+  const end = today(), now = valued(place), all = [...now.rows, ...now.closed].filter(r => listedSymbol(r.h));
   if (!all.length) return { points: [], complete: true };
-  const us = fx('USD'), marks = [['sp', '^GSPC', 'USDCAD=X'], ['tsx', '^GSPTSE', null]], first = all.flatMap(r => r.h.trades).reduce((a, t) => t.date < a ? t.date : a, end);
+  const marks = rivals().map(k => [k, RIVAL[k][0], rateSymbol(RIVAL[k][1]), RIVAL[k][1]]), first = all.flatMap(r => r.h.trades).reduce((a, t) => t.date < a ? t.date : a, end);
   let d = from > first ? from : first;
   for (const s of [...marks.flatMap(m => [m[1], m[2]]), ...all.filter(r => position(r.h, end).shares || r.h.trades.some(t => t.date >= d)).flatMap(r => [r.h.symbol, rateSymbol(r.cur)])].filter(Boolean)) {
     const pts = market.history[s]?.points; if (!pts?.length) return { points: [], complete: false };
     const start = iso(new Date(pts[0][0])); if (start > d && (/^\^|=X$/.test(s) || all.some(r => r.h.symbol === s && position(r.h, addDays(start, -1)).shares))) d = start;
   }
-  if (us == null || !quote('^GSPC') || !quote('^GSPTSE')) return { points: [], complete: false };
-  const rows = all.map(r => ({ r, price: pricer(r.h.symbol), rate: pricer(rateSymbol(r.cur)), unit: r.cur === 'GBp' ? 0.01 : 1 })).filter(x => x.price && (x.r.cur === 'CAD' || x.rate)), bench = marks.map(([k, s, c]) => ({ k, s, price: pricer(s), rate: c && pricer(c) }));
-  const eachAt = on => new Map(rows.map(x => [x.r.h.id, on === end && x.r.basis === 'live' ? x.r.price * (fx(x.r.cur) ?? 0) : x.price(on) * (x.r.cur === 'CAD' ? 1 : x.rate(on) * x.unit)]));
-  const markAt = on => Object.fromEntries(bench.map(b => [b.k, on === end ? quote(b.s).price * (b.rate ? us : 1) : b.price(on) * (b.rate ? b.rate(on) : 1)]));
-  let before = eachAt(d), base = markAt(d), grew = 1; const points = [{ x: +day(d), you: 0, sp: 0, tsx: 0 }];
+  if (marks.some(m => fx(m[3]) == null || !quote(m[1]))) return { points: [], complete: false };
+  const rows = all.map(r => ({ r, price: pricer(r.h.symbol), rate: pricer(rateSymbol(r.cur)), unit: r.cur === 'GBp' ? 0.01 : 1 })).filter(x => x.price && (x.r.cur === home() || x.rate)), bench = marks.map(([k, s, c, cur]) => ({ k, s, cur, price: pricer(s), rate: c && pricer(c) }));
+  const eachAt = on => new Map(rows.map(x => [x.r.h.id, on === end && x.r.basis === 'live' ? x.r.price * (fx(x.r.cur) ?? 0) : x.price(on) * (x.r.cur === home() ? 1 : x.rate(on) * x.unit)]));
+  const markAt = on => Object.fromEntries(bench.map(b => [b.k, on === end ? quote(b.s).price * fx(b.cur) : b.price(on) * (b.rate ? b.rate(on) : 1)]));
+  let before = eachAt(d), base = markAt(d), grew = 1; const points = [{ x: +day(d), you: 0, ...Object.fromEntries(marks.map(m => [m[0], 0])) }];
   for (let on = addDays(d, 1), was = d; on <= end; was = on, on = addDays(on, 1)) {
     const each = eachAt(on), at = markAt(on); let a = 0, b = 0;
     for (const { r } of rows) { const n = position(r.h, was).shares; if (n) { a += n * before.get(r.h.id); b += n * each.get(r.h.id); } }
     if (a > 0) grew *= b / a; before = each;
-    points.push({ x: +day(on), you: (grew - 1) * 100, sp: (at.sp / base.sp - 1) * 100, tsx: (at.tsx / base.tsx - 1) * 100 });
+    points.push({ x: +day(on), you: (grew - 1) * 100, ...Object.fromEntries(marks.map(([k]) => [k, (at[k] / base[k] - 1) * 100])) });
   }
   return { points, complete: true, from: d };
 }
@@ -734,15 +804,22 @@ export function against(from) {
    Trades are written down as they were made; every price the feed gives already counts later splits. A trade from before a split is
    brought in line once. Whether it still needs it is read from its own price: one that already matches the feed's was entered afterwards */
 const realSplit = x => x.to <= 100 && x.from <= 100 && Math.abs(Math.log(x.to / x.from)) > .19; // small odd ratios are spin-offs and paper dividends, not splits
+/* until December 2026 a starting position could be multiplied by splits from before it was added. These still carry that, and only their owner knows if the count was put right since */
+export const oldSplits = () => db.holdings.flatMap(h => h.trades.filter(t => t.opening && t.split && !t.nosplit).map(t => { const k = t.split.to / t.split.from; return { h, t, now: t.shares, then: +(t.shares / k).toPrecision(12), k }; }));
+export function settleOld(l, back) {
+  for (const { t, then, k } of l) { if (back) { t.shares = then; t.price = +(t.price * k).toPrecision(12); if (t.typed) t.typed.price = +(t.typed.price * k).toPrecision(12); delete t.split; } t.nosplit = today(); }
+}
 export function applySplits(got) {
   const done = [];
   for (const { symbol, splits, closes } of got) {
     const h = db.holdings.find(x => x.symbol === symbol && !x.custom), list = splits.filter(realSplit); if (!h || !list.length || !closes.length) continue;
     const touched = [];
     for (const t of h.trades) {
-      const last = t.split?.on || t.nosplit || '', later = list.filter(x => x.date > t.date && x.date > last && x.date <= today()); if (!later.length || !(t.price > 0)) continue;
+      if (t.opening && !t.split && !t.nosplit) { t.nosplit = today(); continue; } // copied from a statement or typed as held now, so it already counts every split until then
+      const last = [t.split?.on, t.nosplit].filter(Boolean).sort().pop() || '', later = list.filter(x => x.date > t.date && x.date > last && x.date <= today()); if (!later.length || !(t.price > 0)) continue;
       const at = +day(t.date), near = closes.reduce((a, c) => c[0] <= at ? c : a, closes[0])[1]; let best = 1, off = Math.abs(Math.log(t.price / near)), k = 1;
       for (let i = later.length - 1; i >= 0; i--) { k *= later[i].to / later[i].from; const o = Math.abs(Math.log(t.price / (near * k))); if (o < off) { off = o; best = k; } }
+      if (t.opening) best = k; // it has no real date to read a price from, and a split since it was added always counts
       if (best === 1) { t.nosplit = later[later.length - 1].date; continue; }
       const was = { shares: t.shares, price: t.price, ...(t.typed ? { typed: { ...t.typed } } : {}) }; if (t.typed) t.typed.price = +(t.typed.price / best).toPrecision(12); touched.push([t, was]); t.shares = +(t.shares * best).toPrecision(12); t.price = +(t.price / best).toPrecision(12);
       const x = later[later.length - 1]; t.split = { on: x.date, to: +(best >= 1 ? best : 1).toPrecision(6), from: +(best >= 1 ? 1 : 1 / best).toPrecision(6) };
@@ -765,9 +842,9 @@ export function checkAlerts() {
   return news;
 }
 /* ---------- coming up: results and dividends for what is held, soonest first ---------- */
-export function ahead() {
+export function ahead(place) {
   const out = [], now = today();
-  for (const r of valued().rows) {
+  for (const r of valued(place).rows) {
     const a = market.ahead?.[r.h.symbol]; if (!a) continue;
     if (a.results?.date >= now) out.push({ kind: 'results', date: a.results.date, symbol: r.h.symbol, name: r.name, about: a.results.about, when: a.results.when });
     const v = a.dividend; if (!v || v.pay < now) continue;
@@ -776,16 +853,26 @@ export function ahead() {
   }
   return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
-export function dividends() {
-  const cut = Date.now() - 365 * 864e5, rows = [], open = valued().rows;
-  for (const r of open) {
-    const past = (market.history[r.h.symbol]?.dividends || []).filter(x => x[0] > cut), rate = fx(r.cur);
-    if (!past.length || rate == null) continue;
-    const perShare = past.reduce((s, x) => s + x[1], 0);
-    rows.push({ symbol: r.h.symbol, name: r.name, times: past.length, year: perShare * r.shares * rate, yieldPct: perShare / r.price * 100, last: past[past.length - 1], shares: r.shares, rate });
+/* Each payment of the past year times what was held the day before it, or the amount itself where it was recorded.
+   `going` is what the shares held now would bring in over a year: the yield is worked out from that */
+export function dividends(place) {
+  const cut = Date.now() - 365 * 864e5, from = iso(new Date(cut)), rows = [], open = valued(place), now = today();
+  for (const r of [...open.rows, ...open.closed]) {
+    const past = (market.history[r.h.symbol]?.dividends || []).filter(x => x[0] > cut), rate = fx(r.cur || currencyOf(r.h)), shares = r.shares || 0;
+    const typed = place == null ? db.tx.filter(t => t.type === 'income' && t.holding === r.h.symbol && t.date >= from && t.date <= now) : [], used = new Set();
+    if (rate == null || !past.length && !typed.length) continue;
+    let year = 0, times = 0, last = null;
+    for (const [at, each] of past) {
+      const ex = iso(new Date(at)), held = position(r.h, addDays(ex, -1)).shares, own = typed.find(t => !used.has(t) && daysBetween(ex, t.date) >= 0 && daysBetween(ex, t.date) <= 45);
+      if (own) used.add(own); if (!own && !(held > 0)) continue;
+      year += own ? own.amount : held * each * rate; times++; last = own ? own.date : ex;
+    }
+    for (const t of typed) if (!used.has(t)) { year += t.amount; times++; if (!last || t.date > last) last = t.date; }
+    const each = past.reduce((s, x) => s + x[1], 0);
+    if (times || shares) rows.push({ symbol: r.h.symbol, name: r.name, times, year, going: each * shares * rate, yieldPct: r.price ? each / r.price * 100 : 0, last, shares });
   }
-  const ready = open.filter(r => listedSymbol(r.h)).every(r => market.history[r.h.symbol] && fx(r.cur) != null);
-  return { rows: rows.sort((a, b) => b.year - a.year), year: rows.reduce((s, r) => s + r.year, 0), ready };
+  const ready = open.rows.filter(r => listedSymbol(r.h)).every(r => market.history[r.h.symbol] && fx(r.cur) != null);
+  return { rows: rows.sort((a, b) => b.year - a.year || b.going - a.going), year: rows.reduce((s, r) => s + r.year, 0), going: rows.reduce((s, r) => s + r.going, 0), ready };
 }
 
 /* ---------- bills and paydays: found in your history ---------- */
@@ -880,10 +967,12 @@ export function recurring() {
   const used = new Set(), flow = earnedOrSpent(db.tx);
   for (const b of db.bills) {
     reconcile(anchor(b));
-    if (b.type !== 'income') continue;
-    const key = merchant(b.desc);
-    for (let n = 0; n < 60 && b.next <= addDays(now, 3); n++) {
-      const got = flow.find(t => t.type === 'income' && !t.due && !t.holding && !used.has(t) && !b.paid?.some(r => r.id === t.id) && t.date <= now && Math.abs(daysBetween(b.next, t.date)) <= 3 && (merchant(t.desc) === key || Math.abs(t.amount - b.amount) <= b.amount * .05));
+    const key = merchant(b.desc), pay = b.type === 'income', early = pay || b.every === 'weekly' ? 3 : 5, late = pay || b.every === 'weekly' ? 3 : 12, twin = db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === key);
+    const near = t => Math.abs(t.amount - b.amount) <= b.amount * .05;
+    // pay: by name or by amount. A bill: by name when the amount is anywhere near, or by its kind when the amount is the same
+    const fits = t => { const m = merchant(t.desc); if (pay) return m === key || near(t); return m === key || m.split(' ').includes(key) || key.split(' ').includes(m) ? twin ? near(t) : Math.abs(t.amount - b.amount) <= b.amount * .35 : t.category === b.category && t.category !== 'Other' && Math.abs(t.amount - b.amount) < .005; };
+    for (let n = 0; n < 60 && b.next <= addDays(now, early); n++) {
+      const got = flow.find(t => { const off = daysBetween(b.next, t.date); return t.type === b.type && !t.due && !t.holding && !used.has(t) && !db.bills.some(o => o.paid?.some(r => r.id === t.id)) && t.date <= now && off >= -early && off <= late && fits(t); });
       if (!got) break;
       used.add(got); moveOn(b, { id: got.id });
     }
@@ -954,7 +1043,7 @@ export function budgets(m) {
 export function leftToSpend(m) {
   const now = today(), rows = budgets(m).filter(r => r.limit && !['Housing', 'Utilities', 'Insurance', 'Subscriptions', 'Investing'].includes(r.cat));
   const limit = rows.reduce((s, r) => s + r.limit, 0), spent = rows.reduce((s, r) => s + r.spent, 0), days = m === monthOf(now) ? daysIn(m) - +now.slice(8) + 1 : 0;
-  return { limit, spent, left: limit - spent, days, perDay: days ? Math.max(0, limit - spent) / days : 0 };
+  return { limit, spent, left: limit - spent, cats: rows.map(r => r.cat), days, perDay: days ? Math.max(0, limit - spent) / days : 0 };
 }
 /* average of the last three full months that have anything recorded */
 export function typical(cat) {
@@ -964,10 +1053,10 @@ export function typical(cat) {
 export const suggested = () => Object.fromEntries(SPEND_CATS.map(c => [c, Math.ceil(typical(c) / 10) * 10]).filter(([c, v]) => v > 0 && !db.budgets[c]));
 /* every bill in a month: the ones already in your history, and the ones still to come */
 export function billCalendar(m) {
-  const end = `${m}-${String(daysIn(m)).padStart(2, '0')}`, out = [];
+  const end = `${m}-${String(daysIn(m)).padStart(2, '0')}`, out = [], listed = new Set();
   for (const b of recurring()) {
     const key = b.type + ':' + merchant(b.desc);
-    inMonth(m).filter(t => t.type + ':' + merchant(t.desc) === key).forEach(t => out.push({ d: t.date, desc: t.desc, amount: t.amount, type: t.type, category: t.category, paid: true }));
+    inMonth(m).filter(t => !listed.has(t.id) && t.type + ':' + merchant(t.desc) === key).forEach(t => listed.add(t.id) && out.push({ d: t.date, desc: t.desc, amount: t.amount, type: t.type, category: t.category, paid: true }));
     for (let d = b.next, n = 0; d <= end && n < 120; d = nextDate(d, b.every, b.day || undefined), n++) if (monthOf(d) === m) out.push({ d, desc: b.desc, amount: b.amount, type: b.type, category: b.category, paid: false });
   }
   return out.sort((a, b) => a.d < b.d ? -1 : 1);
@@ -1131,12 +1220,13 @@ export function readBank(text, { account, flip }) {
 }
 
 /* ---------- sample data ---------- */
-export function sample() {
+export function sample(where = guessRegion()) {
+  const us = where === 'us';
   let seed = 42; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, between = (a, b) => +(a + rnd() * (b - a)).toFixed(2), of = a => a[Math.floor(rnd() * a.length)];
   const s = blank(), end = today(), start = addMonths(monthOf(end) + '-01', -11), tx = [];
-  s.sample = true;
+  s.sample = true; s.settings.region = where; if (us) s.settings.home = 'USD';
   s.accounts = [
-    { id: 'main', name: 'Chequing', kind: 'cash', opening: 3150 }, { id: 'save', name: 'Savings', kind: 'cash', opening: 6400 },
+    { id: 'main', name: us ? 'Checking' : 'Chequing', kind: 'cash', opening: 3150 }, { id: 'save', name: 'Savings', kind: 'cash', opening: 6400 },
     { id: 'visa', name: 'Visa', kind: 'debt', opening: -820 }, { id: 'loan', name: 'Student loan', kind: 'debt', opening: -9200 }
   ];
   const add = (date, desc, amount, type, category, account = 'visa', to) => { if (date <= end) tx.push({ id: uid(), date, desc, amount, type, category, account, notes: '', ...(to ? { to } : {}) }); };
@@ -1144,14 +1234,14 @@ export function sample() {
   for (let i = 0; i < 12; i++) {
     const m = monthOf(addMonths(start, i)), on = n => `${m}-${String(Math.min(n, daysIn(m))).padStart(2, '0')}`, rand = (a = 2, b = 27) => on(Math.floor(between(a, b)));
     add(on(1), 'Rent', 1725, 'expense', 'Housing', 'main');
-    add(on(9), 'Hydro Ottawa', between(68, 88), 'expense', 'Utilities', 'main'); add(on(14), 'Internet', i < 7 ? 70 : 78, 'expense', 'Utilities'); add(on(18), 'Phone plan', 45, 'expense', 'Utilities');
-    add(on(5), 'Tenant insurance', 29.5, 'expense', 'Insurance'); add(on(11), 'Netflix', 18.99, 'expense', 'Subscriptions'); add(on(20), 'Spotify', 12.69, 'expense', 'Subscriptions'); add(on(16), 'Gym membership', 54.99, 'expense', 'Health');
-    for (let w = 0; w < 5; w++) add(on(3 + w * 6), of(['Farm Boy', 'Loblaws', 'Metro', 'Costco']), between(48, 132), 'expense', 'Groceries');
-    for (let w = 0; w < 5; w++) add(rand(), of(['Coffee', 'Shawarma', 'Dinner out', 'Pho', 'Brunch', 'Pizza night']), between(6, 68), 'expense', 'Food & Dining');
-    for (let w = 0; w < 3; w++) add(rand(), of(['Petro-Canada', 'Parking', 'OC Transpo', 'Uber']), between(9, 64), 'expense', 'Transportation');
-    add(rand(), of(['Cineplex', 'Concert tickets', 'Used books', 'Board game']), between(18, 92), 'expense', 'Entertainment');
-    add(rand(), of(['Amazon', 'Uniqlo', 'IKEA', 'Canadian Tire']), between(24, 165), 'expense', 'Shopping');
-    if (i === 6) { add(on(12), 'Porter flight', 312.4, 'expense', 'Travel'); add(on(15), 'Hotel in Halifax', 486.2, 'expense', 'Travel'); }
+    add(on(9), us ? 'Electric bill' : 'Hydro Ottawa', between(68, 88), 'expense', 'Utilities', 'main'); add(on(14), 'Internet', i < 7 ? 70 : 78, 'expense', 'Utilities'); add(on(18), 'Phone plan', 45, 'expense', 'Utilities');
+    add(on(5), us ? 'Renters insurance' : 'Tenant insurance', 29.5, 'expense', 'Insurance'); add(on(11), 'Netflix', 18.99, 'expense', 'Subscriptions'); add(on(20), 'Spotify', 12.69, 'expense', 'Subscriptions'); add(on(16), 'Gym membership', 54.99, 'expense', 'Health');
+    for (let w = 0; w < 5; w++) add(on(3 + w * 6), of(us ? ['Trader Joe’s', 'Whole Foods', 'Kroger', 'Costco'] : ['Farm Boy', 'Loblaws', 'Metro', 'Costco']), between(48, 132), 'expense', 'Groceries');
+    for (let w = 0; w < 5; w++) add(rand(), of(us ? ['Coffee', 'Tacos', 'Dinner out', 'Chipotle', 'Brunch', 'Pizza night'] : ['Coffee', 'Shawarma', 'Dinner out', 'Pho', 'Brunch', 'Pizza night']), between(6, 68), 'expense', 'Food & Dining');
+    for (let w = 0; w < 3; w++) add(rand(), of(us ? ['Shell', 'Parking', 'Metro transit', 'Uber'] : ['Petro-Canada', 'Parking', 'OC Transpo', 'Uber']), between(9, 64), 'expense', 'Transportation');
+    add(rand(), of([us ? 'Movie tickets' : 'Cineplex', 'Concert tickets', 'Used books', 'Board game']), between(18, 92), 'expense', 'Entertainment');
+    add(rand(), of(['Amazon', 'Uniqlo', 'IKEA', us ? 'Target' : 'Canadian Tire']), between(24, 165), 'expense', 'Shopping');
+    if (i === 6) { add(on(12), us ? 'Delta flight' : 'Porter flight', 312.4, 'expense', 'Travel'); add(on(15), us ? 'Hotel in Boston' : 'Hotel in Halifax', 486.2, 'expense', 'Travel'); }
     if (i % 2 || i === 10) add(on(17), 'Freelance invoice', of([420, 560, 700]), 'income', 'Freelance', 'main');
     add(on(6), 'Brokerage deposit', 500, 'expense', 'Investing', 'main');
     add(on(7), 'To savings', 400, 'transfer', '', 'main', 'save'); add(on(8), 'Loan payment', 210, 'transfer', '', 'main', 'loan');
@@ -1161,12 +1251,16 @@ export function sample() {
   s.tx = tx;
   s.budgets = { Housing: 1725, Utilities: 210, Insurance: 30, Subscriptions: 35, Groceries: 460, 'Food & Dining': 180, Transportation: 130, Health: 80, Entertainment: 70, Shopping: 120, Investing: 500 };
   s.goals = [{ id: uid(), name: 'Emergency fund', target: 15000, date: addMonths(end, 10), account: 'save' }, { id: uid(), name: 'Trip to Japan', target: 5200, saved: 1850, date: addMonths(end, 9) }];
-  const hold = (symbol, name, sector, currency, account, ...t) => ({ id: uid(), symbol, name, sector, currency, account, type: '', manual: t[t.length - 1][2], trades: t.map(([ago, shares, price, type = 'buy']) => ({ id: uid(), date: addDays(end, -ago), type, shares, price })) });
-  s.holdings = [
+  const hold = (symbol, name, sector, currency, account, ...t) => ({ id: uid(), symbol, name, sector, currency, account, type: '', manual: t[t.length - 1][2], trades: t.map(([ago, shares, price, type = 'buy']) => ({ id: uid(), date: addDays(end, -ago), type, shares, price, place: account })) });
+  s.holdings = us ? [
+    hold('VTI', 'Vanguard Total Stock Market ETF', '', 'USD', '401(k)', [420, 28, 268], [210, 8, 292], [90, 6, 318]), hold('MSFT', 'Microsoft', 'Technology', 'USD', 'Roth IRA', [400, 6, 418]),
+    hold('XOM', 'Exxon Mobil', 'Energy', 'USD', 'Brokerage', [390, 20, 109], [150, 5, 113]), hold('NVDA', 'NVIDIA', 'Technology', 'USD', 'Roth IRA', [380, 22, 128], [60, 6, 136, 'sell']),
+    hold('AAPL', 'Apple', 'Technology', 'USD', 'Brokerage', [370, 9, 228]), hold('BTC-USD', 'Bitcoin', 'Crypto', 'USD', 'Brokerage', [300, 0.02, 69000])
+  ] : [
     hold('XEQT.TO', 'iShares Core Equity ETF', '', 'CAD', 'TFSA', [420, 260, 35.4], [210, 60, 40.2], [90, 45, 42.6]), hold('RY.TO', 'Royal Bank of Canada', 'Financial Services', 'CAD', 'TFSA', [400, 18, 172.5]),
-    hold('ENB.TO', 'Enbridge', 'Energy', 'CAD', 'RRSP', [390, 55, 58.1], [150, 15, 63.4]), hold('SHOP.TO', 'Shopify', 'Technology', 'CAD', 'TFSA', [380, 26, 142], [60, 6, 176, 'sell']),
-    hold('AAPL', 'Apple', 'Technology', 'USD', 'RRSP', [370, 9, 228]), hold('BTC-CAD', 'Bitcoin', 'Crypto', 'CAD', 'Crypto', [300, 0.03, 96000])
+    hold('ENB.TO', 'Enbridge', 'Energy', 'CAD', 'RRSP', [390, 55, 58.1], [150, 15, 63.4]), hold('SHOP.TO', 'Shopify', 'Technology', 'CAD', 'Non-registered', [380, 26, 142], [60, 6, 176, 'sell']),
+    hold('AAPL', 'Apple', 'Technology', 'USD', 'RRSP', [370, 9, 228]), hold('BTC-CAD', 'Bitcoin', 'Crypto', 'CAD', 'Non-registered', [300, 0.03, 96000])
   ];
-  s.watch = ['CNR.TO', 'VFV.TO', 'NVDA'];
+  s.watch = us ? ['GOOGL', 'VOO', 'COST'] : ['CNR.TO', 'VFV.TO', 'NVDA'];
   return s;
 }

@@ -15,7 +15,7 @@ const big = () => root.classList.contains('big');
 let grown = 1;
 function measure() {
   const [t, a] = [...ruler.children].map(e => Math.max(1, e.offsetHeight / 16)), large = t > 1.05 && innerWidth / t < 376, was = grown + '|' + big();
-  grown = t; root.classList.toggle('big', large); root.classList.toggle('mid', t > 1.05 && innerWidth > 760 && innerWidth / t <= 860); if (t > 1) { root.style.setProperty('--t', t); root.style.setProperty('--a', a); } else { root.style.removeProperty('--t'); root.style.removeProperty('--a'); }
+  grown = t; root.classList.toggle('big', large); root.classList.toggle('lift', t > 1.2); root.classList.toggle('mid', t > 1.05 && innerWidth > 760 && innerWidth / t <= 860); if (t > 1) { root.style.setProperty('--t', t); root.style.setProperty('--a', a); } else { root.style.removeProperty('--t'); root.style.removeProperty('--a'); }
   if (was !== grown + '|' + large) { dispatchEvent(new Event('textsize')); dispatchEvent(new Event('resize')); }
 }
 measure(); addEventListener('resize', measure);
@@ -71,7 +71,8 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
     const gap = small ? 2.4 : 1.36, padL = small ? 0 : 158 * wide, padR = need ? Math.min(width - 60, need.w + 14) : small ? 188 : 236 * wide, minH = need ? need.h + 12 : small ? 36 : 27 * wide;
     let y = 6, prev = null;
     const slots = dests.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 10; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
-    const H = Math.ceil(y + 6), srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1);
+    const srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1), H = Math.ceil(Math.max(y + 6, large ? 0 : small ? slots.length < 4 ? srcH + 92 : 0 : 48)), low = (H - y - 6) / 2;
+    if (low > 1) slots.forEach(o => { o.top += low; o.mid += low; });
     let sy = (H - srcH) / 2;
     const src = sources.map((s, i) => { const h = left[i] * gap, o = { s, top: sy, h, mid: sy + h / 2 }; sy += h + srcGap; return o; });
     const yl = src.flatMap((o, i) => Array.from({ length: left[i] }, (_, k) => o.top + k * gap));

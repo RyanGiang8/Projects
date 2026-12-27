@@ -1,9 +1,9 @@
 /* My Budget: more for Invest. Your holdings beside the market, two stocks on one chart, price alerts, and what is coming up. */
 import * as S from './store.js';
-import { html, raw, $, cash, pct, price, units, tone, date, toast, dialog, icon, pills, ghost } from './ui.js';
+import { html, raw, $, cash, pct, price, units, tone, date, toast, dialog, icon, pills, ghost, MONEY } from './ui.js';
 import { line, css } from './charts.js';
 
-const MARKS = { sp: ['S&P 500', '--g-invested'], tsx: ['TSX', '--g-living'] }, NAMED = { '^GSPC': 'S&P 500', '^GSPTSE': 'TSX', '^DJI': 'Dow', '^IXIC': 'Nasdaq' };
+const MARKS = { sp: ['S&P 500', '--g-invested'], tsx: ['TSX', '--g-living'], nq: ['Nasdaq', '--g-living'] }, NAMED = { '^GSPC': 'S&P 500', '^GSPTSE': 'TSX', '^DJI': 'Dow', '^IXIC': 'Nasdaq' };
 const RANGES = [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['5y', '5Y']], OVER = { '1d': 'today', '5d': 'over 5 days', '1mo': 'over a month', '6mo': 'over 6 months', '1y': 'over a year', '5y': 'over 5 years' };
 const key = (color, name, v) => html`<span><i style="background:${css(color)}"></i>${name} <b class="${tone(v)}">${pct(v)}</b></span>`;
 const pctAxis = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(+n.toFixed(1)) + '%';
@@ -12,13 +12,13 @@ export default function (ctx) {
   const { ui, main, api, link, short, commit } = ctx, nameOf = s => NAMED[s] || S.quote(s)?.name || S.db.holdings.find(h => h.symbol === s)?.name || s, label = s => NAMED[s] || short(s);
 
   /* ---------- your holdings against the market ---------- */
-  function market(node, note, keys, from, height, empty) {
-    const { points: p, complete } = S.against(from); if (!complete) { node.innerHTML = empty; keys.innerHTML = ''; note.textContent = ''; return; }
+  function market(node, note, keys, from, height, empty, place) {
+    const { points: p, complete } = S.against(from, place), two = S.rivals(); if (!complete) { node.innerHTML = empty; keys.innerHTML = ''; note.textContent = ''; return; }
     if (p.length < 3) { node.innerHTML = '<p class="empty">Not enough history to compare yet.</p>'; keys.innerHTML = ''; note.textContent = ''; return; }
-    const last = p[p.length - 1], best = ['sp', 'tsx'].filter(k => last.you > last[k]), names = ['sp', 'tsx'].map(k => `the ${MARKS[k][0]}`);
-    keys.innerHTML = html`${key('--action', 'You', last.you)}${['sp', 'tsx'].map(k => key(MARKS[k][1], MARKS[k][0], last[k]))}`;
-    line(node, { series: [{ name: 'Your holdings', color: css('--action'), points: p.map(x => [x.x, x.you]) }, ...['sp', 'tsx'].map(k => ({ name: MARKS[k][0], color: css(MARKS[k][1]), points: p.map(x => [x.x, x[k]]) }))], height, yFmt: pctAxis, vFmt: n => pct(n), xFmt: x => date(x, p.length > 300 ? 'msy' : 'md'), label: `Your holdings compared with the S&P 500 and the TSX, in percent` });
-    note.innerHTML = html`<b>${best.length === 2 ? `You’re ahead of ${names.join(' and ')}.` : best.length ? `You’re ahead of the ${MARKS[best[0]][0]} and behind the ${MARKS[best[0] === 'sp' ? 'tsx' : 'sp'][0]}.` : `You’re behind ${names.join(' and ')}.`}</b> Prices only, in Canadian dollars, without dividends. Money you add or take out doesn’t count as a gain or a loss.`;
+    const last = p[p.length - 1], best = two.filter(k => last.you > last[k]), names = two.map(k => `the ${MARKS[k][0]}`);
+    keys.innerHTML = html`${key('--action', 'You', last.you)}${two.map(k => key(MARKS[k][1], MARKS[k][0], last[k]))}`;
+    line(node, { series: [{ name: 'Your holdings', color: css('--action'), points: p.map(x => [x.x, x.you]) }, ...two.map(k => ({ name: MARKS[k][0], color: css(MARKS[k][1]), points: p.map(x => [x.x, x[k]]) }))], height, yFmt: pctAxis, vFmt: n => pct(n), xFmt: x => date(x, p.length > 300 ? 'msy' : 'md'), label: `Your holdings compared with ${names.join(' and ')}, in percent` });
+    note.innerHTML = html`<b>${best.length === 2 ? `You’re ahead of ${names.join(' and ')}.` : best.length ? `You’re ahead of the ${MARKS[best[0]][0]} and behind the ${MARKS[two.find(k => k !== best[0])][0]}.` : `You’re behind ${names.join(' and ')}.`}</b> Prices only, in ${MONEY[S.home()]}, without dividends. Money you add or take out doesn’t count as a gain or a loss.`;
   }
 
   /* ---------- coming up ---------- */
@@ -28,8 +28,8 @@ export default function (ctx) {
     const { ahead } = await api('ahead', { symbols: want.join(',') }); ahead.forEach(a => { have[a.symbol] = { ...a, at: now }; });
     want.forEach(s => { if (!ahead.some(a => a.symbol === s)) have[s] = { ...(have[s] || {}), at: now - 11.5 * 36e5 }; }); return true;
   }
-  function coming() {
-    const l = S.ahead(), paid = l.filter(x => x.kind === 'dividend' && x.amount), sum = paid.reduce((s, x) => s + x.amount, 0), most = ui.aheadAll ? l.length : matchMedia('(max-width:760px)').matches ? 3 : 5; if (!l.length) return '';
+  function coming(place) {
+    const l = S.ahead(place), paid = l.filter(x => x.kind === 'dividend' && x.amount), sum = paid.reduce((s, x) => s + x.amount, 0), most = ui.aheadAll ? l.length : matchMedia('(max-width:760px)').matches ? 3 : 5; if (!l.length) return '';
     return html`<section class="p-sec i-ahead"><h2>Coming up</h2>${sum > 0 ? html`<p>About <b>${ctx.shown().cash(sum)}</b> in dividends on the way.</p>` : ''}<ul class="h-bills">${l.slice(0, most).map(x => html`<li><a href="${link(x.symbol)}"><span class="gut"><b>${+x.date.slice(8)}</b><small>${date(x.date, 'ms')}</small></span><span>${x.kind === 'results' ? `${short(x.symbol)} reports earnings` : `${short(x.symbol)} pays a dividend`}<small>${[when(x.date), x.kind === 'results' ? x.about ? 'Expected date' : x.when ? 'Confirmed, ' + x.when : 'Confirmed date' : x.by ? `If you hold it on ${date(x.by)}` : 'You’ve qualified for it'].filter(Boolean).join('. ')}</small></span><b>${x.kind === 'results' ? '' : x.amount == null ? `${price(x.each, x.currency)} a share` : ctx.shown().cash(x.amount)}</b>${icon('next')}</a></li>`)}</ul>${l.length > most ? html`<button type="button" class="link v-more" data-act="aheadall">${l.length - most} more</button>` : ''}</section>`;
   }
   /* the next dates for one stock, as rows of its key numbers */
@@ -67,7 +67,7 @@ export default function (ctx) {
 
   /* ---------- two on one chart ---------- */
   function compareDialog(symbol) {
-    const near = [...new Set(['^GSPTSE', '^GSPC', ...S.db.holdings.filter(h => S.listedSymbol(h)).map(h => h.symbol), ...S.db.watch])].filter(s => s !== symbol).slice(0, 8);
+    const near = [...new Set([...S.rivals().map(k => S.RIVAL[k][0]), ...S.db.holdings.filter(h => S.listedSymbol(h)).map(h => h.symbol), ...S.db.watch])].filter(s => s !== symbol).slice(0, 8);
     const go = (s, close) => { close(); setTimeout(() => { location.hash = vs(symbol, s); }, 60); };
     dialog({ title: `Compare ${label(symbol)} with`, body: html`${ctx.finder}<div class="i-picks">${near.map(s => html`<button type="button" class="pick-one" data-pick="${s}">${label(s)}</button>`)}</div>`,
       ready: (f, { close, fail }) => { const pick = s => s === symbol ? fail('Pick a different one to compare with.') : go(s, close); ctx.symbolSearch(f, r => pick(r.symbol)); f.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => pick(b.dataset.pick); }); } });
@@ -128,7 +128,17 @@ export default function (ctx) {
 
   /* ---------- splits ---------- */
   let splitAt = 0, splitFor = '';
+  /* asked once: put back the share counts an old split multiplied by mistake, or keep what is there now */
+  function askOld() {
+    const l = S.oldSplits(); if (!l.length || $('dialog[open]')) return;
+    dialog({
+      title: 'Check your share counts', action: 'Save',
+      body: html`<p>An old stock split was counted twice when ${l.length === 1 ? 'this was' : 'these were'} uploaded. Untick any you have already corrected.</p>${l.map((x, i) => html`<label class="check"><input type="checkbox" name="s${i}" checked> <span><b>${short(x.h.symbol)}</b> ${units(x.now)} now, back to ${units(x.then)}</span></label>`)}`,
+      onSubmit: v => { const was = structuredClone(S.db.holdings), back = l.filter((x, i) => v['s' + i]); S.settleOld(back, true); S.settleOld(l.filter(x => !back.includes(x))); commit(back.length ? 'Share counts corrected' : 'Share counts kept', () => { S.db.holdings = was; commit(); }); }
+    });
+  }
   async function splitCheck() {
+    askOld();
     const l = S.db.holdings.filter(h => S.listedSymbol(h) && h.trades.length && !/^(CRYPTOCURRENCY|INDEX|CURRENCY)$/.test(S.quote(h.symbol)?.type)), k = l.map(h => h.symbol + h.trades.map(t => t.id + t.date)).join(); if (!l.length || k === splitFor && Date.now() - splitAt < 6 * 36e5) return;
     const { splits } = await api('splits', { symbols: l.map(h => h.symbol).slice(0, 30).join(',') }); splitAt = Date.now(); splitFor = k; const before = JSON.stringify(S.db.holdings), done = S.applySplits(splits); if (JSON.stringify(S.db.holdings) !== before) S.save(); if (!done.length) return;
     const x = done[0], says = done.length > 1 ? `${done.map(d => short(d.symbol)).join(' and ')} have split. Your earlier trades were updated to match.` : `${short(x.symbol)} split ${units(x.split.to)} for ${units(x.split.from)} on ${date(x.split.date, 'mdy')}. Your earlier ${x.n === 1 ? 'trade was' : 'trades were'} updated to match.`; commit(says, () => { done.forEach(d => d.undo()); commit(); }, 15000);

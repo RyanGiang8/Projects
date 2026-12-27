@@ -2,6 +2,7 @@
 import * as S from './store.js';
 import { html, raw, $, cash, round, signed, date, dialog, visit, icon, options, badge, APP } from './ui.js';
 import { flow } from './charts.js';
+import { REGIONS } from './region.js';
 
 export function steps() {
   const mine = !S.db.sample, tx = S.db.tx.filter(t => t.type !== 'adjust');
@@ -33,7 +34,7 @@ export default function (ctx) {
     invest: () => html`<p>Search for a stock, fund or coin and enter what you paid. Prices, dividends and news follow on their own. If you don’t invest yet, skip this.</p><div class="row"><button type="button" class="solid" data-act="holding">Add a holding</button><button type="button" class="quiet" data-act="watch">Just watch one</button></div>`
   };
   /* the four questions setup() asks, in its order */
-  const ASKS = [['What you have today', 'Your chequing, savings, cards and loans.'], ['When you get paid', 'What lands in your account, and how often.'], ['What you pay every month', 'Rent, phone, internet and the like.'], ['What you’d like to spend', 'A monthly limit for the things you want to watch.']];
+  const ASKS = [['What you have today', 'Your bank accounts, cards and loans.'], ['When you get paid', 'What lands in your account, and how often.'], ['What you pay every month', 'Rent, phone, internet and the like.'], ['What you’d like to spend', 'A monthly limit for the things you want to watch.']];
   const HOW = () => { const mouse = matchMedia('(hover:hover)').matches; return [
     ['Read the money flow', `On Home, your pay starts on the left and splits into everywhere it went. The more threads, the more money. ${mouse ? 'Point at a category to compare it with last month, or click it to see the transactions.' : 'Tap a category to see the transactions.'}`],
     ['Fix a category once', `In Activity, ${mouse ? 'click' : 'tap'} a transaction and change its category. The next one from the same place is sorted the same way.`],
@@ -64,17 +65,17 @@ export default function (ctx) {
     dialog({
       title: 'Your numbers', wide: true, action: 'Next',
       body: html`<div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(() => raw('<i></i>'))}</div>
-        <section data-pane><h3>What do you have today?</h3><p>Leave anything that doesn’t apply blank.</p><div class="two">${money('main', 'Chequing')}${money('save', 'Savings')}${money('card', 'Owed on credit cards')}${money('loan', 'Owed on loans')}</div></section>
+        <section data-pane><h3>What do you have today?</h3><p>Leave anything that doesn’t apply blank.</p><div class="two">${money('main', S.region() === 'us' ? 'Checking' : 'Chequing')}${money('save', 'Savings')}${money('card', 'Owed on credit cards')}${money('loan', 'Owed on loans')}</div><label class="field"><span>Where your money is</span><select name="region">${options(Object.entries(REGIONS), S.region())}</select><small>Sets your currency, accounts and news.</small></label></section>
         <section data-pane hidden><h3>When do you get paid?</h3><p>Use what lands in your account after tax.</p><div class="two">${money('pay', 'Each pay')}<label class="field wide-s"><span>How often</span><select name="every">${options([['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['monthly', 'Every month']], 'biweekly')}</select></label><label class="field"><span>Next payday</span><input type="date" name="payday" value="${S.addDays(S.today(), 7)}" min="${S.today()}"></label></div></section>
         <section data-pane hidden><h3>What do you pay every month?</h3><p>Rent, phone, internet. The date is when it’s next due.</p>${['Rent', 'Phone', 'Internet', ''].map((n, i) => bill(i, n))}</section>
         <section data-pane hidden><h3>What would you like to spend?</h3><p id="room"></p><div class="two">${money('l-Groceries', 'Groceries')}${money('l-Food & Dining', 'Eating out')}${money('l-Transportation', 'Getting around')}${money('l-Shopping', 'Shopping')}</div><p>A guess is fine. You can change these any time in Plan.</p></section>
-        <button type="button" class="link" data-back hidden>Back</button>`,
+        <button type="button" class="quiet" data-back hidden>Back</button>`,
       ready: (f, { steps }) => {
         const panes = [...f.querySelectorAll('[data-pane]')], pips = [...f.querySelectorAll('.pips i')], next = f.querySelector('footer .solid');
         const show = n => { at = n; panes.forEach((p, i) => { p.hidden = i !== at; }); pips.forEach((p, i) => p.classList.toggle('on', i <= at)); next.textContent = at === LAST ? 'Finish' : 'Next'; $('[data-back]', f).hidden = !at;
           if (at === LAST) { const v = Object.fromEntries(new FormData(f)), pay = S.monthlyCost({ amount: +v.pay || 0, every: v.every }), out = [0, 1, 2, 3].reduce((s, i) => s + (+v['a' + i] || 0), 0); $('#room', f).textContent = pay ? pay > out ? `Your pay is about ${round(pay)} a month. After those bills, ${round(pay - out)} is left to split up.` : `Your pay is about ${round(pay)} a month, and those bills come to ${round(out)}.` : 'Set a monthly limit for the ones you want to watch.'; }
           panes[at].querySelector('input')?.focus(); };
-        f.go = steps(show); $('[data-back]', f).onclick = () => f.go(at - 1); show(0);
+        f.querySelector('footer').prepend($('[data-back]', f)); f.go = steps(show); $('[data-back]', f).onclick = () => f.go(at - 1); show(0);
       },
       onSubmit: (v, f) => {
         const wrong = [...f.querySelectorAll('[data-pane]')[at].querySelectorAll('input[type=number]')].find(i => i.validity.badInput || +i.value < 0);
@@ -83,14 +84,14 @@ export default function (ctx) {
         if (at === 2) for (let i = 0; i < 4; i++) if (+v['a' + i] > 0 && !v['n' + i]) return [`Add the next due date for ${v['b' + i].trim() || 'this bill'}, or clear its amount.`, 'n' + i];
         if (at < LAST) { f.go(at + 1); return ''; }
         if (!Object.keys(v).some(k => /^(main|save|card|loan|pay|a\d|l-.+)$/.test(k) && +v[k] > 0)) { f.go(0); return ['Enter at least one number, or press Cancel.', 'main']; }
-        const old = S.db, d = S.blank(), n = k => Math.round((+v[k] || 0) * 100) / 100; d.settings.theme = old.settings.theme;
+        const old = S.db, was = S.region(), d = S.blank(v.region, v.region === 'us' ? 'USD' : v.region === 'ca' ? 'CAD' : S.home()), n = k => Math.round((+v[k] || 0) * 100) / 100; d.settings.theme = old.settings.theme;
         d.accounts[0].opening = n('main'); if (n('save')) d.accounts.push({ id: 'save', name: 'Savings', kind: 'cash', opening: n('save') }); if (n('card')) d.accounts.push({ id: 'card', name: 'Credit card', kind: 'debt', opening: -n('card') }); if (n('loan')) d.accounts.push({ id: 'loan', name: 'Loan', kind: 'debt', opening: -n('loan') });
         if (n('pay') && v.payday) d.bills.push({ id: S.uid(), type: 'income', desc: 'Pay', amount: n('pay'), every: v.every, next: S.upcoming(v.payday, v.every), category: 'Salary', account: 'main' });
         for (let i = 0; i < 4; i++) if (n('a' + i) && v['n' + i]) { const desc = v['b' + i].trim() || 'Bill'; d.bills.push({ id: S.uid(), type: 'expense', desc, amount: n('a' + i), every: 'monthly', next: S.upcoming(v['n' + i], 'monthly'), category: S.guessCategory(desc), account: 'main' }); }
         for (const k in v) if (k.startsWith('l-') && n(k)) d.budgets[k.slice(2)] = n(k);
-        const kept = S.replaceAll(d); ui.month = ui.when = ui.sel = null; ui.year = ''; ui.step = null; ctx.banner();
-        if (location.hash === '#/start') ctx.commit(kept && 'Your numbers are in', undo); else { visit('#/start'); if (kept) ctx.toast('Your numbers are in', undo); }
-        function undo() { S.replaceAll(old); ui.when = ui.month = null; ui.year = ''; ctx.banner(); ctx.commit(); }
+        const added = S.carry(S.joined(old), d), said = `Your numbers are in${added ? `, with the ${added === 1 ? 'one entry' : added + ' entries'} you added` : ''}`, kept = S.replaceAll(d); ui.month = ui.when = ui.sel = null; ui.year = ''; ui.step = null; ctx.banner(); if (v.region !== was) ctx.moved();
+        if (location.hash === '#/start') ctx.commit(kept && said, undo); else { visit('#/start'); if (kept) ctx.toast(said, undo); }
+        function undo() { S.replaceAll(old); if (v.region !== was) ctx.moved(); ui.when = ui.month = null; ui.year = ''; ctx.banner(); ctx.commit(); }
       }
     });
   }

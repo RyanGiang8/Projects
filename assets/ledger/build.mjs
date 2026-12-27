@@ -1,4 +1,4 @@
-/* My Budget: joins and shrinks the app into a few files and writes my-budget.html from page.html.
+/* My Budget: joins and shrinks the app into a few files and writes my-budget.html from page.html, and about-my-budget.html from about.html.
    Run after any change here:  node assets/ledger/build.mjs        (add "plain" to write a page that loads the files as they are)
    Every made file is named after its contents, so a phone can keep it for good and a new version is never mixed with an old one. */
 import { readFile, writeFile, readdir, unlink } from 'node:fs/promises'; import { createRequire } from 'node:module'; import path from 'node:path'; import os from 'node:os';
@@ -6,20 +6,27 @@ const here = import.meta.dirname, root = path.resolve(here, '../..'), plain = pr
 const { build } = createRequire(process.env.ESBUILD || path.join(os.homedir(), 'Desktop/Vantage/package.json'))('esbuild');
 /* what a first visit asks prices for: the sample's holdings and watch list, then the board */
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const S = await import('./store.js'), BOARD = [...(await readFile(path.join(here, 'board.js'), 'utf8')).match(/BOARD = \[([\s\S]*?)\n\]/)[1].matchAll(/\[['"]([^'"]+)['"]/g)], made = S.sample() || S.db, d = made.holdings ? made : S.db;
-const first = [...new Set([...d.holdings.map(h => h.symbol), ...d.watch, ...d.alerts.map(a => a.symbol), ...BOARD.map(b => b[1])])].join(',');
-const early = `<script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s='${first}';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).then(d=>{if(d&&window.mbFirst)mbFirst.data=d;return d}).catch(()=>null)}}}catch(e){}</script>`;
-let files, app;
-if (plain) { files = [...CSS.map(n => `<link rel="stylesheet" href="/assets/ledger/${n}.css">`)]; app = 'app.js'; }
+const S = await import('./store.js'), { boardFor } = await import('./tickers.js'), { US_ZONE } = await import('./region.js');
+const listFor = where => { const d = S.sample(where); return [...new Set([...d.holdings.map(h => h.symbol), ...d.watch, ...d.alerts.map(a => a.symbol), ...boardFor(where).map(b => b[0])])].join(','); };
+const early = `<script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s=${US_ZONE}.test(Intl.DateTimeFormat().resolvedOptions().timeZone)?'${listFor('us')}':'${listFor('ca')}';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).then(d=>{if(d&&window.mbFirst)mbFirst.data=d;return d}).catch(()=>null)}}}catch(e){}</script>`;
+let files, app, about;
+if (plain) { files = [...CSS.map(n => `<link rel="stylesheet" href="/assets/ledger/${n}.css">`)]; app = 'app.js'; about = '<script type="module" src="/assets/ledger/about.js"></script>'; }
 else {
-  const out = await build({ absWorkingDir: here, entryPoints: { app: 'app.js' }, bundle: true, splitting: true, format: 'esm', minify: true, target: ['safari15.4', 'chrome105', 'firefox110'], external: ['./vendor/*'], outdir: here, entryNames: 'mb-[hash]', chunkNames: 'mb-[hash]', write: false, metafile: true, legalComments: 'none' });
+  const out = await build({ absWorkingDir: here, entryPoints: { app: 'app.js', about: 'about.js' }, bundle: true, splitting: true, format: 'esm', minify: true, target: ['safari15.4', 'chrome105', 'firefox110'], external: ['./vendor/*'], outdir: here, entryNames: 'mb-[hash]', chunkNames: 'mb-[hash]', write: false, metafile: true, legalComments: 'none' });
   const css = await build({ absWorkingDir: here, stdin: { contents: CSS.map(n => `@import "./${n}.css";`).join('\n'), resolveDir: here, loader: 'css' }, bundle: true, minify: true, target: ['safari16.4', 'chrome111', 'firefox113'], external: ['*.woff2', '*.svg', '*.png', '*.webp'], outdir: here, entryNames: 'mb-[hash]', write: false });
   const made_ = [...out.outputFiles, ...css.outputFiles], keep = new Set(made_.map(f => path.basename(f.path)));
   for (const f of made_) await writeFile(f.path, f.contents);
   for (const n of await readdir(here)) if (/^mb-[A-Z0-9]{8}\.(js|css)$/.test(n) && !keep.has(n)) await unlink(path.join(here, n)); // only files this script made before
   const metas = Object.entries(out.metafile.outputs), [entry, m] = metas.find(([, o]) => o.entryPoint === 'app.js'), needs = m.imports.filter(i => i.kind === 'import-statement').map(i => i.path);
   app = path.basename(entry); files = [`<link rel="stylesheet" href="/assets/ledger/${path.basename(css.outputFiles[0].path)}">`, ...[entry, ...needs].map(p => `<link rel="modulepreload" href="/assets/ledger/${path.basename(p)}">`)];
+  const [second, a] = metas.find(([, o]) => o.entryPoint === 'about.js'); about = [...a.imports.filter(i => i.kind === 'import-statement').map(i => `<link rel="modulepreload" href="/assets/ledger/${path.basename(i.path)}">`), `<script type="module" src="/assets/ledger/${path.basename(second)}"></script>`].join('\n');
   for (const f of made_) console.log(path.basename(f.path), Math.round(f.contents.length / 1024) + ' kB');
 }
 const page = await readFile(path.join(here, 'page.html'), 'utf8');
 await writeFile(path.join(root, 'my-budget.html'), page.replace('<!--files-->', () => [early, ...files].join('\n')).replace('<!--app-->', `<script type="module" src="/assets/ledger/${app}"></script>`));
+/* the page about the app takes its colours, type and thread chart from the app's own styles, and its answers for search engines from the questions on it */
+const sheet = (await readFile(path.join(here, 'ledger.css'), 'utf8')).split('\n'), from = sheet.findIndex(l => l.startsWith(':root{--face')), base = sheet.slice(from, sheet.findIndex(l => l.startsWith('.i{'))), more = sheet.filter(l => /^\.(flow|flow-src|flow-dest|glass|badge)[.{ ]/.test(l) && !l.startsWith('.flow-note'));
+const text = await readFile(path.join(here, 'about.html'), 'utf8'), sizes = JSON.parse(await readFile(path.join(here, 'about/sizes.json'), 'utf8').catch(() => '{}')), plainText = t => t.replace(/<[^>]+>/g, '').trim();
+const faq = [...text.matchAll(/<details><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/g)].map(([, q, a]) => ({ '@type': 'Question', name: plainText(q), acceptedAnswer: { '@type': 'Answer', text: plainText(a) } }));
+const pic = (_, n, alt) => { const at = f => `/assets/ledger/about/${n}-${f}.webp?v=${sizes[`${n}-${f}`]?.[2]}`, [w, h] = sizes[n + '-d'] || [2, 1], [mw, mh] = sizes[n + '-m'] || [1, 1]; return `<source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="${at('m-dark')}" width="${mw}" height="${mh}"><source media="(max-width:760px)" srcset="${at('m')}" width="${mw}" height="${mh}"><source media="(prefers-color-scheme:dark)" srcset="${at('d-dark')}"><img src="${at('d')}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${alt}">`; };
+await writeFile(path.join(root, 'about-my-budget.html'), text.replace('/*from-the-app*/', () => [...base, '.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}', ...more].join('\n')).replace(/<!--pic:(\w+):(.*?)-->/g, pic).replace('<!--faq-json-->', () => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', url: 'https://ryangiang.com/about-my-budget', name: 'About My Budget', author: { '@type': 'Person', name: 'Ryan Giang', url: 'https://ryangiang.com/' }, mainEntity: faq })}</script>`).replace('<!--files-->', () => about));

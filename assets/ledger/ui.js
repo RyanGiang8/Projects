@@ -56,6 +56,12 @@ if (held()) history.back(); // reloaded with a pop-up open
 /* go to another page, once an open pop-up has given its steps back */
 export function visit(hash) { if ((popup && held()) || leaving) after = () => { location.hash = hash; }; else location.hash = hash; }
 
+/* a double tap on a window's last button must not press what was under it: for a moment, a tap in the same spot does nothing */
+let spot = null; if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { spot = [e.clientX, e.clientY]; }, true);
+function once() {
+  if (!spot) return; const [x, y] = spot, stop = e => { if (e.detail && Math.hypot(e.clientX - x, e.clientY - y) < 30) { e.preventDefault(); e.stopPropagation(); } };
+  document.addEventListener('click', stop, true); setTimeout(() => document.removeEventListener('click', stop, true), 600);
+}
 /* One dialog at a time. onSubmit returns an error string, or [string, field name], to keep it open. */
 export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, danger }) {
   const swap = popup && held()?.id === popup.id; $('dialog:not(.n-story)')?.remove(); // one opened from another takes over its step; a news story keeps its own place
@@ -73,7 +79,7 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
     if (popup !== me) return; popup = null; const top = d.scrollTop; d.close(); leave(d, top); setTimeout(refocus);
     const s = held(); if (s?.id === id) { leaving = true; history.go(-s.step - 1); }
   };
-  // closed without saving or pressing Cancel: whatever was typed can be brought back as it was
+  // closed without saving: whatever was typed can be brought back as it was
   const away = () => { close(); if (dirty) toast('Closed without saving.', null, 12000, ['Reopen', () => { $('dialog[open]') || (open(), me.show?.(0)); }]); };
   const fail = (m, name) => {
     const e = $('.error', d); e.textContent = m; e.hidden = !m; e.style.bottom = ($('footer', form)?.offsetHeight || 0) + 'px'; // stays in sight, just above the buttons
@@ -84,12 +90,12 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
   let outside = false, dirty = false;
   d.addEventListener('pointerdown', e => { outside = e.target === d; });
   d.addEventListener('pointerup', e => { outside = outside && e.target === d; });
-  d.addEventListener('click', e => { if (e.target.closest('header [data-close]')) away(); else if (e.target.closest('[data-close]') || (e.target === d && outside && !dirty)) close(); });
+  d.addEventListener('click', e => { if (e.target.closest('header [data-close]')) away(); else if (e.target.closest('[data-close]')) away(); else if (e.target === d && outside && !dirty) close(); });
   form.addEventListener('input', e => { if (action) dirty = true; e.target.removeAttribute('aria-invalid'); });
   d.addEventListener('cancel', e => { if (e.target !== d) return; e.preventDefault(); away(); }); // leaving a file picker sends one too, from its input
   d.addEventListener('close', () => { if (popup === me && !d.open) away(); }); // the browser may close it without asking
   if (danger) $('[data-danger]', d).onclick = () => { close(); danger.run(); };
-  form.addEventListener('submit', e => { e.preventDefault(); if (!onSubmit) return; const bad = onSubmit(Object.fromEntries(new FormData(form)), form); if (Array.isArray(bad)) fail(...bad); else if (typeof bad === 'string') fail(bad); else close(); });
+  form.addEventListener('submit', e => { e.preventDefault(); if (!onSubmit) return; const bad = onSubmit(Object.fromEntries(new FormData(form)), form); if (Array.isArray(bad)) fail(...bad); else if (typeof bad === 'string') fail(bad); else { close(); once(); } });
   /* for a pop-up with several questions: each is a step that Back returns from */
   const steps = show => { me.show = show; return n => { const s = held(); if (s?.id !== id) return show(n); if (n < s.step) return history.go(n - s.step); if (n > s.step) hold(n); show(n); }; };
   /* on a phone: pull the sheet down by its title to close it, and keep its buttons above the keyboard */
@@ -116,6 +122,7 @@ const P = {
   'Shopping': 'M5 7h10l1 9.500H4zM7.500 9V6a2.500 2.500 0 0 1 5 0v3', 'Other': 'M4 4h6l6.500 6.500-6 6L4 10zM7.200 7.200h.01', 'Food & Dining': 'M5.500 3.500v4a2.200 2.200 0 0 0 4.400 0v-4M7.700 3.500v13M14.500 16.500v-13c-1.700.8-2.300 3-2.300 6h2.300', 'Entertainment': 'M3.500 6h13v2.500a1.500 1.500 0 0 0 0 3V14h-13v-2.500a1.500 1.500 0 0 0 0-3zM12 6.500v7', 'Travel': 'M3 10.500L17 4l-5.500 13-2.300-5.200z', 'Investing': 'M3 14.500l4.500-5 3.500 3 6-7M13 5.500h4v4',
   star: 'M10 3.500l2 4.200 4.600.600-3.400 3.200.900 4.600L10 13.800l-4.100 2.300.900-4.600L3.400 8.300 8 7.700z',
   income: 'M10 4v11.500M5 10.500l5 5 5-5', transfer: 'M4 7h12M13 4l3 3-3 3M16 13H4M7 10l-3 3 3 3', adjust: 'M4 7.500h12M4 12.500h12',
+  globe: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM3 10h14M10 3c2 2 3 4.300 3 7s-1 5-3 7c-2-2-3-4.300-3-7s1-5 3-7z',
   overview: 'M3 6c5 0 5 8 14 8M3 10h14M3 14c5 0 5-8 14-8', activity: 'M4 5.5h12M4 10h12M4 14.5h7', plan: 'M3.5 7h13M3.5 13h13M8 5v4M13 11v4', portfolio: 'M3 14.5l4.5-5 3.5 3 6-7', news: 'M4 4.5h12v11H4zM7 8h6M7 11.5h6'
 };
 export const icon = n => raw(`<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`);

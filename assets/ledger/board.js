@@ -1,18 +1,15 @@
 /* The exchange board: a scrolling strip of real quotes. It never shows a number that did not come from the feed. */
 import { $, html, date } from './ui.js';
 
-export const BOARD = [
-  ['^GSPTSE', 'TSX'], ['^GSPC', 'S&P 500'], ['^IXIC', 'NASDAQ'], ['^DJI', 'DOW'],
-  ['NVDA'], ['AAPL'], ['MSFT'], ['SHOP.TO', 'SHOP'], ['GOOGL'], ['AMZN'], ['RY.TO', 'RY'], ['META'], ['AVGO'], ['TSLA'], ['TD.TO', 'TD'], ['BRK-B', 'BRK.B'], ['JPM'], ['ENB.TO', 'ENB'], ['LLY'], ['V'], ['WMT'], ['BN.TO', 'BN'], ['MA'], ['XOM'], ['COST'], ['CNR.TO', 'CNR'], ['NFLX'], ['ORCL'], ['BMO.TO', 'BMO'], ['CNQ.TO', 'CNQ'], ['BNS.TO', 'BNS'],
-  ['USDCAD=X', 'USD/CAD'], ['BTC-CAD', 'BTC']
-];
+import { boardFor } from './tickers.js';
+
 const SPEED = 60; // pixels a second: one whole pixel a frame on most screens, so the dots stay crisp
 const num = (n, d = 2) => n.toLocaleString('en-CA', { minimumFractionDigits: d, maximumFractionDigits: d });
 const priceOf = q => q.symbol === 'USDCAD=X' ? num(q.price, 4) : q.price >= 10000 ? num(q.price, 0) : num(q.price);
 const moveOf = q => q.symbol === 'USDCAD=X' ? num(Math.abs(q.change), 4) : num(Math.abs(q.change), Math.abs(q.change) >= 1000 ? 0 : 2);
 const way = q => q.changePct > 0.004 ? 'up' : q.changePct < -0.004 ? 'down' : 'flat';
 
-export function board(node, quote) {
+export function board(node, quote, region = () => 'ca') {
   const lane = $('.lane', node), track = $('.track-b', node), state = $('.board-state', node), hold = $('.board-hold', node);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let anim = null, width = 0, set = null, rate = 1, want = 1, raf = 0, stopped = false, over = false, press = null, drag = null, moved = 0, shown = '', queue = [], ticking = 0;
@@ -95,7 +92,7 @@ export function board(node, quote) {
   }
 
   return function update(online) {
-    const ready = BOARD.filter(([s]) => quote(s)?.changePct != null && quote(s).change != null), traded = ([s]) => !/=|BTC/.test(s);
+    const ready = boardFor(region()).filter(([s]) => quote(s)?.changePct != null && quote(s).change != null), traded = ([s]) => !/=|BTC/.test(s);
     // the feed sometimes slips one index back a day; leave it off rather than show Monday's close under Tuesday's date
     const latest = {}; ready.filter(traded).forEach(([s]) => { const q = quote(s); latest[q.currency] = Math.max(latest[q.currency] || 0, q.time); });
     const list = ready.filter(b => !traded(b) || latest[quote(b[0]).currency] - quote(b[0]).time < 20 * 36e5), key = list.map(x => x[0]).join();

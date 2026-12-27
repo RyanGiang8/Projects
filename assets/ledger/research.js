@@ -45,13 +45,13 @@ function lay(items, x, y, w, h, out = []) {
 export const listedFigures = new Map();
 export default function (ctx) {
   const { ui, main, api, link, short } = ctx, maps = {}, sets = {}; let data = null, watch = null;
-  Object.assign(ui, { where: 'us', span: 'd', sector: '', find: S.db.settings.findIn === 'ca' ? 'ca' : 'us', scr: S.db.settings.findIn === 'ca' ? 'active' : 'trending', f: { size: '', pe: '', yld: '', price: '' }, sort: '', most: 15 });
+  Object.assign(ui, { where: 'us', span: 'd', sector: '', find: S.db.settings.findIn === 'ca' ? 'ca' : 'us', scr: 'active', f: { size: '', pe: '', yld: '', price: '' }, sort: '', most: 15 });
   const lists = () => ui.find === 'ca' ? { ...LISTS, ...IN_CANADA } : LISTS, asked = () => JSON.stringify([ui.find, ui.scr, ui.f, ui.sort]), kept = () => S.db.screens.find(x => JSON.stringify([x.where, x.scr, { size: '', pe: '', yld: '', price: '', ...x.f }, x.sort]) === asked());
   const own = s => S.db.holdings.some(h => h.symbol === s && h.trades.length), here = () => location.hash.startsWith('#/research');
   const problem = act => html`<p class="empty">This couldn’t load right now. <button type="button" class="link" data-act="${act}">Try again</button></p>`;
 
   function view() {
-    main.innerHTML = html`<div class="wrap page r-page"><div class="v-top">${ctx.investTabs('research')}</div>
+    main.innerHTML = html`<div class="wrap page r-page"><div class="v-top">${ctx.investTabs('research')}<form class="r-find" role="search"><label class="a-find">${icon('search')}<span class="sr">Look up a stock, fund or coin</span><input type="search" name="find" autocomplete="off" spellcheck="false" placeholder="Look up a stock"></label><div class="found"></div></form></div>
       <section class="p-hero r-hero"><h1 id="r-says">${ghost.lines(1)}</h1><p class="p-say" id="r-more"></p></section>
       <section class="r-map" aria-label="Market map"><div class="r-tools">${pills('mapwhere', [['us', 'US'], ['ca', 'Canada']], ui.where, 'Market')}${pills('mapspan', [['d', 'Day'], ['w', 'Week'], ['m', 'Month'], ['y', 'Year']], ui.span, 'Time')}<div class="r-key" id="r-key" aria-hidden="true"></div></div>
         <div class="r-lists r-inds" id="r-inds" role="group" aria-label="Industry"></div><div class="hm" id="hm"><div class="hm-wait"></div></div><div class="hm-foot"><p id="hm-note"></p></div><details class="as-table"><summary>Read the map as a table${ctx.chev}</summary><div id="hm-table"></div></details></section>
@@ -62,6 +62,8 @@ export default function (ctx) {
         <div class="r-filt">${[['size', SIZES, 'Company size'], ['pe', PES, 'Price to earnings'], ['yld', YIELDS, 'Dividend'], ['price', PRICES, 'Share price']].map(([k, l, n]) => html`<label><span class="sr">${n}</span><select data-f="${k}">${l.map(([v, t]) => html`<option value="${v}" ${ui.f[k] === v ? raw('selected') : ''}>${t}</option>`)}</select></label>`)}<label class="r-sort"><span class="sr">Sort by</span><select data-f="sort">${SORTS.map(([v, t]) => html`<option value="${v}" ${ui.sort === v ? raw('selected') : ''}>${t}</option>`)}</select></label></div>
         <div class="r-keep" id="r-keep"></div><div id="r-rows">${ghost.lines(8)}</div></section>
       <p class="r-foot">Lists from Yahoo Finance to start from, not advice.</p></div>`;
+    const look = $('.r-find', main); ctx.symbolSearch(look, x => { location.hash = ctx.link(x.symbol); });
+    look.onsubmit = e => { e.preventDefault(); $('.found button', look)?.click(); }; look.onkeydown = e => { if (e.key === 'Escape') { look.elements.find.value = ''; $('.found', look).replaceChildren(); } };
     main.querySelectorAll('.r-filt select').forEach(s => { s.onchange = () => { if (s.dataset.f === 'sort') ui.sort = s.value; else ui.f[s.dataset.f] = s.value; ui.most = 15; rows(true); }; });
     widths.clear(); drawMap(true);
     getLists(); watch?.disconnect(); let w = 0; watch = new ResizeObserver(() => { const n = $('#hm')?.clientWidth; if (n && n !== w) { if (w) drawTiles(); w = n; } }); watch.observe($('#hm'));

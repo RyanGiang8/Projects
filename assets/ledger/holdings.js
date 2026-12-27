@@ -85,7 +85,7 @@ export function fromPages(pages) {
   return rows.length && (told >= 2 || solid >= 2 && solid * 2 >= rows.length) ? { kind: 'holdings', rows, notes: [], off: notes } : null;
 }
 
-const HEAD = { symbol: /^(symbol|ticker|symbole)/i, name: /^(security|name|description|company|holding|investment|titre)/i, qty: /^(quantity|qty|shares|units|quantit)/i, avg: /(average|avg|unit).*(price|cost)|(price|cost).*(average|avg|per share|each)/i, cost: /cost basis|book (value|cost)|total cost/i, price: /^(last|market|current|closing)?\s*price|^prix/i, value: /market value|current value|^value$/i, currency: /currency|devise|^ccy$/i, action: /^(action|activity|type|transaction type|side|transaction)$/i, date: /date/i, fee: /commission|fee/i, exchange: /exchange|market$/i };
+const HEAD = { account: /^(account|acct|registration|compte)( ?(type|name|nickname|number|no\.?|#))?$/i, symbol: /^(symbol|ticker|symbole)/i, name: /^(security|name|description|company|holding|investment|titre)/i, qty: /^(quantity|qty|shares|units|quantit)/i, avg: /(average|avg|unit).*(price|cost)|(price|cost).*(average|avg|per share|each)/i, cost: /cost basis|book (value|cost)|total cost/i, price: /^(last|market|current|closing)?\s*price|^prix/i, value: /market value|current value|^value$/i, currency: /currency|devise|^ccy$/i, action: /^(action|activity|type|transaction type|side|transaction)$/i, date: /date/i, fee: /commission|fee/i, exchange: /exchange|market$/i };
 function table(text) {
   const out = []; let r = [''], q = false; const sep = (text.split('\n').find(l => /\d/.test(l) || l.includes(',')) || '').includes('\t') ? '\t' : /^[^,\n]*;[^\n]*;/m.test(text) ? ';' : ',';
   for (let i = 0; i < text.length; i++) { const c = text[i]; if (q) { if (c === '"') { if (text[i + 1] === '"') { r[r.length - 1] += '"'; i++; } else q = false; } else r[r.length - 1] += c; } else if (c === '"') q = true; else if (c === sep) r.push(''); else if (c === '\n') { out.push(r); r = ['']; } else if (c !== '\r') r[r.length - 1] += c; }
@@ -93,16 +93,16 @@ function table(text) {
 }
 export function fromCsv(text) {
   const all = table(text.replace(/^\ufeff/, '')), at = all.findIndex((r, i) => i < 25 && r.some(c => HEAD.qty.test(c)) && r.some(c => HEAD.symbol.test(c) || HEAD.name.test(c))); if (at < 0) return null;
-  const col = {}; all[at].forEach((h, i) => { for (const k of ['symbol', 'avg', 'cost', 'value', 'price', 'qty', 'currency', 'action', 'fee', 'exchange', 'date', 'name']) if (col[k] === undefined && HEAD[k].test(h)) { col[k] = i; break; } });
+  const col = {}, held = []; all[at].forEach((h, i) => { if (HEAD.account.test(h)) return void held.push(i); for (const k of ['symbol', 'avg', 'cost', 'value', 'price', 'qty', 'currency', 'action', 'fee', 'exchange', 'date', 'name']) if (col[k] === undefined && HEAD[k].test(h)) { col[k] = i; break; } });
   const get = (r, k) => col[k] === undefined ? '' : r[col[k]] || '', num = s => /\d/.test(s) ? n(s.replace(/[^\d.,()\-]/g, '')) : null, body = all.slice(at + 1), notes = [], base = moneyOf(all.slice(0, at).flat().join(' ')); let rows = [];
-  const who = r => ({ symbol: (get(r, 'symbol').toUpperCase().match(/[A-Z0-9][A-Z0-9.\-]*/) || [''])[0], name: tidy(get(r, 'name')), currency: get(r, 'currency').toUpperCase().match(/[A-Z]{3}/)?.[0] || moneyOf(r.join(' ')) || base, toronto: /TSX|toronto/i.test(get(r, 'exchange')) });
+  const who = r => ({ symbol: (get(r, 'symbol').toUpperCase().match(/[A-Z0-9][A-Z0-9.\-]*/) || [''])[0], name: tidy(get(r, 'name')), currency: get(r, 'currency').toUpperCase().match(/[A-Z]{3}/)?.[0] || moneyOf(r.join(' ')) || base, toronto: /TSX|toronto/i.test(get(r, 'exchange')), account: held.map(i => r[i] || '').join(' ').trim() });
   if (col.action !== undefined && col.date !== undefined) {
     // a list of trades: the holding is what they add up to
     const by = new Map(); let other = 0;
     for (const r of body) {
       const act = get(r, 'action'), type = /buy|bought|achat|purchase|reinvest|drip/i.test(act) ? 'buy' : /sell|sold|vente/i.test(act) ? 'sell' : '', q = Math.abs(num(get(r, 'qty')) || 0), p = Math.abs(num(get(r, 'price')) || 0), d = get(r, 'date').match(/20\d\d-\d\d-\d\d/)?.[0] || day(get(r, 'date'));
       const w = who(r); if (!type || !q || !d || !(w.symbol || w.name)) { other++; continue; }
-      const k = (w.symbol || w.name) + w.currency; if (!by.has(k)) by.set(k, row({ ...w, trades: [] })); by.get(k).trades.push({ date: d, type, shares: q, price: p, fee: Math.abs(num(get(r, 'fee')) || 0) });
+      const k = (w.symbol || w.name) + w.currency + w.account; if (!by.has(k)) by.set(k, row({ ...w, trades: [] })); by.get(k).trades.push({ date: d, type, shares: q, price: p, fee: Math.abs(num(get(r, 'fee')) || 0) });
     }
     rows = [...by.values()]; if (!rows.length) return null;
     for (const h of rows) { let s = 0, c = 0, short = false; h.trades.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.type === 'buy' ? -1 : 1); for (const t of h.trades) if (t.type === 'buy') { s += t.shares; c += t.shares * t.price + t.fee; } else { if (t.shares > s + 1e-6) short = true; c -= s ? c / s * Math.min(s, t.shares) : 0; s = Math.max(0, s - t.shares); } h.shares = +s.toFixed(6); h.avg = s ? c / s : 0; h.price = h.trades[h.trades.length - 1].price; if (short) { h.on = false; h.flags.push('More was sold than bought here, so earlier trades are missing'); } }
@@ -144,7 +144,7 @@ export async function match(rows, feed) {
     if (r.price && far(r, q) > .7) r.flags.unshift(`The file’s price is far from today’s. Check that ${q.symbol} is the right one`); else if (guessed) r.flags.unshift('Matched by its name. Check the ticker');
   }));
   // the same thing held in two accounts is one holding here
-  const out = []; for (const r of rows) { const was = r.found && out.find(x => x.found && x.symbol === r.symbol && !x.trades && !r.trades); if (!was) { out.push(r); continue; } const s = was.shares + r.shares; was.avg = was.avg != null && r.avg != null ? (was.avg * was.shares + r.avg * r.shares) / s : null; was.shares = +s.toFixed(6); was.flags = [...new Set([...was.flags, ...r.flags, 'In more than one account, so the shares were added together'])]; }
+  const out = []; for (const r of rows) { const was = r.found && out.find(x => x.found && x.symbol === r.symbol && (x.account || '') === (r.account || '') && !x.trades && !r.trades); if (!was) { out.push(r); continue; } const s = was.shares + r.shares; was.avg = was.avg != null && r.avg != null ? (was.avg * was.shares + r.avg * r.shares) / s : null; was.shares = +s.toFixed(6); was.flags = [...new Set([...was.flags, ...r.flags, 'In more than one account, so the shares were added together'])]; }
   for (const r of out) if (r.avg == null && !r.trades) { r.avg = r.price; r.flags.push('No cost shown, so its gain starts from this price. Enter what you paid if you know it'); }
   return out;
 }

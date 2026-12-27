@@ -102,6 +102,7 @@ function bars(symbol, range) {
     }
     const [reach, step] = REACH[range], [d, days] = await Promise.all([yahoo(`/v8/finance/chart/${encodeURIComponent(symbol)}?range=${reach}&interval=${step}`), range === '5d' ? daysOf(symbol) : null]);
     const r = d.chart?.result?.[0], all = r ? barsOf(r) : []; if (!all.length) throw new Error('No prices for ' + symbol);
+    if (range === '5y') { const n = all.length, a = all[n - 2], b = all[n - 1]; if (a && b[0] - a[0] < 6 * 864e5) all.splice(n - 2, 2, [a[0], a[1], Math.max(a[2], b[2]), Math.min(a[3], b[3]), b[4], Math.max(a[5], b[5])]); } // the feed adds today as a bar of its own
     const out = { ...describe(r.meta), symbol, bars: all };
     if (range === '5y') { // a week's bar carries its Monday, and closes on its Friday, or its Sunday for a coin
       const ends = all.map(b => tradingDay(r.meta, b[0] / 1000 + (r.meta.instrumentType === 'CRYPTOCURRENCY' ? 6 : 4) * 86400)), at = lastBy(ends, monthsBack(60)), from = Math.max(0, at); return { ...out, from, base: all[from][4], whole: at >= 0 };
@@ -274,7 +275,7 @@ function map(where) {
 }
 /* the Canadian dollar close of a currency on given past days, from the same feed. A day with nothing within the six
    before it is left out: no rate is ever filled in. */
-const PAIR = /^[A-Z]{3}CAD=X$/, DAY = /^\d{4}-\d{2}-\d{2}$/, SECONDS = 86400;
+const PAIR = /^[A-Z]{3}(CAD|USD)=X$/, DAY = /^\d{4}-\d{2}-\d{2}$/, SECONDS = 86400;
 async function fx(pair, dates) {
   const at = d => Date.parse(d + 'T00:00:00Z') / 1000, from = at(dates[0]) - 10 * SECONDS, to = at(dates[dates.length - 1]) + 2 * SECONDS;
   const closes = await cached(`fx:${pair}:${dates[0]}:${dates[dates.length - 1]}`, 12 * HOUR, async () => {
@@ -360,6 +361,44 @@ function dates() {
   });
 }
 
+/* the same for the United States: prices and jobs from the Bureau of Labor Statistics, the Fed's target from the New York Fed, mortgages from Freddie Mac */
+const BLS = [
+  { id: 'inflation', name: 'Inflation', at: 'CUUR0000SA0', yoy: true }, { id: 'food', name: 'Groceries', at: 'CUUR0000SAF11', yoy: true }, { id: 'dining', name: 'Restaurants', at: 'CUUR0000SEFV', yoy: true }, { id: 'rent', name: 'Rent', at: 'CUUR0000SEHA', yoy: true },
+  { id: 'gas', name: 'Regular gas', at: 'APU000074714', unit: '$/gal' }, { id: 'jobs', name: 'Unemployment', at: 'LNS14000000', unit: '%' }
+];
+const BLS_PAGE = { inflation: 'https://www.bls.gov/cpi/', food: 'https://www.bls.gov/cpi/', dining: 'https://www.bls.gov/cpi/', rent: 'https://www.bls.gov/cpi/', gas: 'https://www.bls.gov/charts/consumer-price-index/consumer-price-index-average-price-data.htm', jobs: 'https://www.bls.gov/cps/' };
+async function figuresUs() {
+  const policy = cached('fedrate', HOUR, async () => {
+    const l = (await get('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/260.json')).refRates.filter(x => x.targetRateTo > 0).sort((a, b) => a.effectiveDate < b.effectiveDate ? 1 : -1), now = l[0].targetRateTo, i = l.findIndex(x => x.targetRateTo !== now);
+    return { id: 'rate', name: 'Federal Reserve rate, top of its range', value: now, unit: '%', was: i > 0 ? l[i].targetRateTo : null, since: i > 0 ? l[i - 1].effectiveDate : null, asOf: l[0].effectiveDate, source: 'New York Fed', link: 'https://www.newyorkfed.org/markets/reference-rates/effr' };
+  });
+  const home = cached('pmms', 6 * HOUR, async () => {
+    const l = (await get('https://www.freddiemac.com/pmms/docs/PMMS_history.csv', 'text')).trim().split(/\r?\n/).slice(-2).map(x => x.split(',')), day = d => { const [m, n, y] = d.split('/'); return `${y}-${m.padStart(2, '0')}-${n.padStart(2, '0')}`; };
+    if (!(+l[1]?.[1] > 0)) throw new Error('No mortgage rate'); return { id: 'mortgage', name: '30-year mortgage rate', value: +l[1][1], unit: '%', was: +l[0][1] || null, asOf: day(l[1][0]), source: 'Freddie Mac', link: 'https://www.freddiemac.com/pmms' };
+  });
+  const prices = cached('bls', 8 * HOUR, async () => { // the open door allows a few dozen questions a day, so an answer is kept for hours
+    const res = await fetch('https://api.bls.gov/publicAPI/v1/timeseries/data/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000), body: JSON.stringify({ seriesid: BLS.map(f => f.at) }) });
+    if (!res.ok) throw new Error('The Bureau of Labor Statistics answered ' + res.status); const got = (await res.json()).Results?.series || [];
+    const out = BLS.map(f => {
+      const v = new Map((got.find(x => x.seriesID === f.at)?.data || []).filter(d => /^M(0[1-9]|1[0-2])$/.test(d.period) && +d.value > 0).map(d => [`${d.year}-${d.period.slice(1)}`, +d.value])), months = [...v.keys()].sort(), last = months.at(-1), before = months.at(-2);
+      const read = m => { if (!m) return null; if (!f.yoy) return v.get(m); const y = v.get(`${m.slice(0, 4) - 1}-${m.slice(5)}`); return y ? Math.round((v.get(m) / y - 1) * 1000) / 10 : null; }, value = read(last); if (value == null) return null;
+      return { id: f.id, name: f.name, value, unit: f.yoy ? '% in a year' : f.unit, was: read(before), asOf: last, source: 'Bureau of Labor Statistics', link: BLS_PAGE[f.id] };
+    }).filter(Boolean);
+    if (!out.length) throw new Error('No figures'); return out;
+  });
+  const got = await Promise.allSettled([policy, prices, home]); if (got.every(r => r.status === 'rejected')) throw new Error('No figures answered');
+  return got.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+}
+function datesUs() {
+  return cached('datesus', 6 * HOUR, async () => {
+    const today = TORONTO.format(new Date()), end = TORONTO.format(new Date(Date.now() + 60 * 24 * HOUR));
+    const fed = get('https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm', 'text').then(t => [...t.matchAll(/(20\d\d) FOMC Meetings([\s\S]*?)(?=20\d\d FOMC Meetings|$)/g)].flatMap(([, y, part]) => [...part.replace(/<[^>]+>|\s+/g, ' ').split(/ Note: /)[0].matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December) +(\d{1,2})-(\d{1,2})\*?/g)].map(([, m, a, b]) => { const n = new Date(`${m} 1, 2000`).getMonth() + 1 + (+b < +a ? 1 : 0); return { date: `${y}-${String(n).padStart(2, '0')}-${b.padStart(2, '0')}`, title: 'Federal Reserve rate decision', about: '', kind: 'rate', source: 'Federal Reserve', link: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' }; })));
+    const bea = get('https://apps.bea.gov/API/signup/release_dates.json').then(d => [['Gross Domestic Product', 'Economic growth', 'economy'], ['Personal Income and Outlays', 'Inflation, income and spending', 'prices']].flatMap(([k, title, kind]) => (d[k]?.release_dates || []).map(x => ({ date: x.slice(0, 10), title, about: '', kind, source: 'Bureau of Economic Analysis', link: 'https://www.bea.gov/news/schedule' }))));
+    const got = await Promise.allSettled([fed, bea]); if (got.every(r => r.status === 'rejected')) throw new Error('No calendar answered');
+    return got.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(e => DAY.test(e.date) && e.date >= today && e.date <= end).sort((a, b) => a.date < b.date ? -1 : 1);
+  });
+}
+
 /* ---------- news ---------- */
 const cnbc = id => ({ source: 'CNBC', url: `https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=${id}` });
 const globe = path => ({ source: 'The Globe and Mail', url: `https://www.theglobeandmail.com/arc/outboundfeeds/rss/category/${path}/?outputType=xml` });
@@ -407,6 +446,38 @@ const TOPICS = {
   crypto: [canadian('bitcoin OR crypto'), yh('BTC-USD,ETH-USD')]
 };
 
+/* the United States: American newsrooms, the same subjects */
+const googleUs = q => ({ source: 'Google News', url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en` });
+const NPR = { source: 'NPR', url: 'https://feeds.npr.org/1006/rss.xml' }, CBSN = { source: 'CBS News', url: 'https://www.cbsnews.com/latest/rss/moneywatch' }, NYT = { source: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/Business.xml' }, NYTM = { source: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/YourMoney.xml' };
+const FEDS = { source: 'US Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_monetary.xml' }, WATCH = { source: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' }, PF = cnbc(21324812);
+const DESK_US = [CBSN, NPR, PF, NYTM, NYT, cnbc(10000664)], HOME_US = ['cnbc.com', 'cbsnews.com', 'npr.org', 'apnews.com', 'nbcnews.com', 'usatoday.com', 'cnn.com', 'abcnews.go.com'];
+const PRESS_US = /^(cnbc|cbs|npr|the new york times|ap news|associated press|the associated press|nbc|usa today|cnn|abc news|marketwatch|the wall street journal|us federal reserve|yahoo finance|reuters|bloomberg)/i;
+const ABROAD_US = /\b(canad(a|ian)s?|ottawa|toronto|uk|u\.k\.|britain|british|euro(pe|pean|zone)?|eu|china|chinese|india|indian|ital(y|ian)|japan(ese)?|austral\w+|german\w*|france|french|vietnam\w*|brazil\w*|mexic\w+|singapore|hong kong|greece|greek|spain|spanish|turk\w+|russia\w*|ukrain\w+)\b/i;
+// shopping guides, letters to a columnist and pages that are redone every day are not news
+const NOISE_US = /^(the |\d+ |our )?(best|top|cheapest)\b|\b(affiliate|gift guide|pet insurance|coupons?|promo codes?|best (credit cards?|savings accounts?|cd rates|checking))\b|^(tracking|graphic|chart|map|poll):?\b|\bupdated daily\b|^[‘'"“]?(i['’]?m|i['’]ve|i|my|we['’]re|our)\b/i;
+const householdUs = phrases => { const l = phrases.split(' OR '), out = []; for (let i = 0; i < l.length; i += 4) out.push(googleUs(`(${l.slice(i, i + 4).map(w => w.includes(' ') ? `intitle:"${w}"` : 'intitle:' + w).join(' OR ')}) (${HOME_US.map(h => 'site:' + h).join(' OR ')}) when:30d`)); return out; };
+const like = (k, words, more = '') => ({ feeds: [...DESK_US, ...householdUs(words)], only: more ? new RegExp(EVERYDAY[k].only.source + '|\\b(' + more + ')\\b', 'i') : EVERYDAY[k].only, home: true });
+const EVERYDAY_US = {
+  economy: { feeds: [FEDS, cnbc(20910258), NYT, NPR, CBSN, WATCH], only: EVERYDAY.economy.only },
+  markets: { feeds: [cnbc(100003114), cnbc(15839069), WATCH, { source: 'The Wall Street Journal', url: 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain' }, NYT], only: EVERYDAY.markets.only },
+  business: { feeds: [cnbc(10001147), NYT, CBSN, NPR, WATCH], only: EVERYDAY.canada.only },
+  top: { feeds: [CBSN, NPR, NYT, PF, cnbc(20910258), cnbc(100003114), WATCH, FEDS], only: new RegExp(EVERYDAY.top.only.source + '|\\b(fed|federal reserve|irs|401\\(?k|social security|medicare|roth|treasur(y|ies)|s&p|nasdaq|dow)\\b', 'i'), rank: true },
+  housing: like('housing', 'mortgage OR mortgages OR rent OR rents OR renters OR home sales OR home prices OR housing market'),
+  groceries: like('groceries', 'grocery OR groceries OR food prices OR food inflation OR egg prices OR beef prices OR coffee prices', 'grocery (stores?|chains?) .*prices?|snap benefits'),
+  bills: like('bills', 'electric bills OR electricity prices OR power bills OR energy bills OR phone plans OR internet prices OR home insurance OR car insurance OR insurance premiums OR streaming prices', 'electric (bills?|rates?)|(aca|health insurance) (premiums?|subsid\\w+)'),
+  driving: like('driving', 'gas prices OR gasoline prices OR car insurance OR used cars OR car prices OR auto loans OR electric vehicles OR airfares'),
+  work: like('work', 'unemployment rate OR jobs report OR labor market OR job market OR job cuts OR layoffs OR wages OR minimum wage OR salaries OR jobless claims', 'jobless claims|labor (market|department)|nonfarm payrolls?|payrolls'),
+  saving: like('saving', '401(k) OR Roth IRA OR retirement savings OR Social Security OR savings account OR CD rates OR credit card debt OR credit scores OR emergency fund', '401\\(?k\\)?s?|roth|iras?|social security|cd rates?|high-yield savings|emergency (fund|savings)|medicare'),
+  taxes: like('taxes', 'IRS OR tax refund OR tax return OR tax credit OR tax brackets OR tax deduction OR child tax credit OR capital gains', 'irs|1099|standard deduction|salt (cap|deduction)')
+};
+const deskUs = words => googleUs(`(${words.split(' OR ').map(w => 'intitle:' + w).join(' OR ')}) (site:reuters.com OR site:cnbc.com OR site:apnews.com OR site:marketwatch.com) when:7d`);
+const TOPICS_US = {
+  technology: [cnbc(19854910), { source: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml' }, yh('XLK')], financials: [cnbc(10000664), deskUs('bank OR banks OR insurer OR JPMorgan OR Citi'), yh('XLF')], energy: [cnbc(19836768), deskUs('oil OR gas OR Exxon OR Chevron'), yh('XLE')],
+  materials: [deskUs('mining OR gold OR copper OR steel'), yh('XLB')], industrials: [cnbc(10000101), deskUs('manufacturing OR railroad OR airline OR Boeing OR Caterpillar'), yh('XLI')], consumer: [cnbc(10000116), deskUs('retailer OR retail OR Walmart OR Target OR consumer'), yh('XLY,XLP')],
+  healthcare: [cnbc(10000108), deskUs('drug OR pharma OR biotech OR drugmaker'), yh('XLV')], realestate: [cnbc(10000115), yh('XLRE')], utilities: [deskUs('utility OR electricity OR grid OR power'), yh('XLU')], communications: [cnbc(10000110), deskUs('telecom OR Verizon OR Comcast OR streaming'), yh('XLC')], crypto: [deskUs('bitcoin OR crypto'), yh('BTC-USD,ETH-USD')]
+};
+const PLACE_US = /\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york( city)?|nyc|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|west virginia|wisconsin|wyoming|los angeles|san francisco|chicago|boston|seattle|houston|dallas|miami|atlanta|philadelphia|denver|phoenix)(?=\W|$)/i;
+
 const ENTITY = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', hellip: '…', eacute: 'é' };
 const point = n => { try { return String.fromCodePoint(n); } catch { return ''; } };
 const decode = s => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, x, d, n) => x ? point(parseInt(x, 16)) : d ? point(+d) : ENTITY[n] ?? m);
@@ -450,6 +521,7 @@ const loadFeed = feed => {
 };
 /* backups: other newsrooms' own feeds, asked only when too few of the usual ones answer in time */
 const own = (source, url) => ({ source, url }), BNN = own('BNN Bloomberg', 'https://www.bnnbloomberg.ca/arc/outboundfeeds/rss/?outputType=xml'), SENSE = own('MoneySense', 'https://www.moneysense.ca/feed/'), STAR = own('Toronto Star', 'https://www.thestar.com/search/?f=rss&t=article&c=business*&l=50&s=start_time&sd=desc');
+const SPARE_US = [own('BBC News', 'https://feeds.bbci.co.uk/news/business/rss.xml'), NYT, NPR, CBSN, WATCH, PF];
 const SPARE_CA = [BNN, SENSE, STAR, CTV, GLOBAL, CBC, globe('business')], SPARE_WORLD = [BNN, own('The Wall Street Journal', 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain'), own('BBC News', 'https://feeds.bbci.co.uk/news/business/rss.xml'), own('CBS News', 'https://www.cbsnews.com/latest/rss/moneywatch'), own('Financial Times', 'https://www.ft.com/markets?format=rss'), cnbc(100003114), globe('business')];
 const ABOUT = { technology: 'tech technology ai chip software apple microsoft google nvidia', financials: 'bank banks insurer loan credit visa rbc cibc', energy: 'oil gas energy crude opec pipeline', materials: 'gold copper mining metal lumber steel', industrials: 'airline railway manufacturing factory freight boeing bombardier', consumer: 'retail retailer consumer walmart amazon grocery shoppers', healthcare: 'drug pharma health biotech vaccine hospital', realestate: 'housing home mortgage real estate property', utilities: 'electricity power hydro utility grid', communications: 'telecom wireless media streaming netflix rogers telus', crypto: 'bitcoin crypto ether token' };
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -541,13 +613,20 @@ function lead(items, limit) {
   for (const a of l) { if (gone.has(a)) continue; a.same.forEach(b => gone.add(b)); out.push({ ...a.i, also: [...new Set(a.same.map(b => b.i.source).filter(s => s !== a.i.source))], ...alts(a, a.same) }); }
   return out.slice(0, limit);
 }
-async function everyday({ feeds, only, rank, home }) {
-  const got = await gather(feeds, home || rank ? SPARE_CA : SPARE_WORLD, l => l.filter(i => only.test(i.title) && !(home && (!PRESS.test(i.source) || ABROAD.test(i.title) || CRIME.test(i.title)))), home ? 3 : 8);
+async function everyday({ feeds, only, rank, home }, us) {
+  const press = us ? PRESS_US : PRESS, abroad = us ? ABROAD_US : ABROAD;
+  const got = await gather(feeds, us ? SPARE_US : home || rank ? SPARE_CA : SPARE_WORLD, l => l.filter(i => only.test(i.title) && !(us && NOISE_US.test(i.title)) && !(home && (!press.test(i.source) || abroad.test(i.title) || CRIME.test(i.title)))), home ? 3 : 8);
   const items = tidy(got.lists, rank ? 200 : 80).filter(i => (!home && !rank) || i.kind !== 'release');
-  return marked((rank ? lead(items, 20) : once(items)).map(i => { const at = i.title.match(PLACE); return at ? { ...i, place: at[0] } : i; }), got.short);
+  return marked((rank ? lead(items, 20) : once(items)).map(i => { const at = i.title.match(us ? PLACE_US : PLACE); return at ? { ...i, place: at[0] } : i; }), got.short);
 }
-async function news({ symbols, topic, q }) {
-  if (!symbols && !q && Object.hasOwn(EVERYDAY, topic || '')) return everyday(EVERYDAY[topic]);
+async function news({ symbols, topic, q, where = 'ca' }) {
+  if (where === 'both' && !symbols) { // one from each country in turn, so neither crowds the other out
+    const only = topic === 'business' ? ['us'] : topic === 'canada' ? ['ca'] : q ? ['ca'] : ['ca', 'us'], got = await Promise.allSettled(only.map(w => news({ topic, q, where: w }))), l = got.filter(r => r.status === 'fulfilled').map(r => r.value); if (!l.length) throw got[0].reason;
+    const out = [], had = new Set(); for (let i = 0; i < Math.max(...l.map(x => x.length)); i++) for (const x of l) if (x[i] && !had.has(x[i].link)) { had.add(x[i].link); out.push(x[i]); }
+    return marked(out, l.length < only.length || l.some(x => thin.has(x)));
+  }
+  const us = where === 'us', daily = us ? EVERYDAY_US : EVERYDAY, industry = us ? TOPICS_US : TOPICS;
+  if (!symbols && !q && Object.hasOwn(daily, topic || '')) return everyday(daily[topic], us);
   if (symbols) {
     const list = symbolList(symbols, 20);
     if (!list.length) throw new Error('No valid symbols');
@@ -556,7 +635,7 @@ async function news({ symbols, topic, q }) {
     // a busy ticker shouldn't drown the rest: up to eight reported stories each, headline mentions first
     return marked(tidy(lists.map(l => { const t = tidy([l], 60), good = t.filter(i => i.kind !== 'picks' && i.kind !== 'release').sort((a, b) => b.about.length - a.about.length || b.time - a.time).slice(0, 8); return [...good, ...t.filter(i => i.kind === 'picks' || i.kind === 'release').slice(0, 6)]; }), 120), short);
   }
-  const feeds = q ? [google(`${q} (stock OR shares OR economy OR market) when:14d`)] : Object.hasOwn(TOPICS, topic || '') ? TOPICS[topic] : null;
+  const feeds = q ? [(us ? googleUs : google)(`${q} (stock OR shares OR economy OR market) when:14d`)] : Object.hasOwn(industry, topic || '') ? industry[topic] : null;
   if (!feeds) throw new Error('Unknown topic');
   /* a backup for an industry or a search is only worth showing if it is on the subject */
   const about = words(q || ABOUT[topic] || ''), got = await gather(feeds, SPARE_WORLD, l => l, 5, l => l.filter(i => [...words(i.title)].some(w => about.has(w)))), items = tidy(got.lists, 80);
@@ -565,7 +644,7 @@ async function news({ symbols, topic, q }) {
 
 /* ---------- one story: what the newsroom says it is about, and three short sentences from it. Never the article itself ---------- */
 const https = require('node:https'), zlib = require('node:zlib');
-const ROOMS = { 'bnnbloomberg.ca': 'BNN Bloomberg', 'ctvnews.ca': 'CTV News', 'cbc.ca': 'CBC', 'globalnews.ca': 'Global News', 'financialpost.com': 'Financial Post', 'theglobeandmail.com': 'The Globe and Mail', 'thestar.com': 'Toronto Star', 'cnbc.com': 'CNBC', 'finance.yahoo.com': 'Yahoo Finance', 'ca.finance.yahoo.com': 'Yahoo Finance', 'marketwatch.com': 'MarketWatch', 'northernminer.com': 'The Northern Miner', 'bankofcanada.ca': 'Bank of Canada', 'statcan.gc.ca': 'Statistics Canada', 'federalreserve.gov': 'US Federal Reserve' };
+const ROOMS = { 'bnnbloomberg.ca': 'BNN Bloomberg', 'ctvnews.ca': 'CTV News', 'cbc.ca': 'CBC', 'globalnews.ca': 'Global News', 'financialpost.com': 'Financial Post', 'theglobeandmail.com': 'The Globe and Mail', 'thestar.com': 'Toronto Star', 'cnbc.com': 'CNBC', 'cbsnews.com': 'CBS News', 'finance.yahoo.com': 'Yahoo Finance', 'ca.finance.yahoo.com': 'Yahoo Finance', 'marketwatch.com': 'MarketWatch', 'northernminer.com': 'The Northern Miner', 'bankofcanada.ca': 'Bank of Canada', 'statcan.gc.ca': 'Statistics Canada', 'federalreserve.gov': 'US Federal Reserve' };
 const roomOf = host => Object.hasOwn(ROOMS, host) ? host : Object.keys(ROOMS).find(r => host === 'www.' + r || host === 'www150.' + r) || null;
 const safe = s => { try { const u = new URL(s); return u.protocol === 'https:' && !u.port && !u.username && roomOf(u.hostname) ? u : null; } catch { return null; } };
 /* opens a page from the list above and nowhere else, redirects included. Yahoo sends more header than fetch accepts, hence https */
@@ -710,10 +789,10 @@ module.exports = async function handler(req, res) {
       return send(200, { pair, rates: await fx(pair, dates) }, 3600);
     }
     if (p.op === 'rates') return send(200, await rates(), 3600);
-    if (p.op === 'figures') return send(200, { figures: await figures() }, 3600);
-    if (p.op === 'dates') return send(200, { dates: await dates() }, 3600);
+    if (p.op === 'figures') return send(200, { figures: p.where === 'us' ? await figuresUs() : await figures() }, 3600);
+    if (p.op === 'dates') return send(200, { dates: p.where === 'us' ? await datesUs() : await dates() }, 3600);
     if (p.op === 'news') { // after a quiet spell the last page is handed over at once and a new one is made behind it; one with a newsroom missing is made again sooner
-      const items = await news({ symbols: p.symbols, topic: p.topic, q: String(p.q || '').trim().slice(0, 80) }); return send(200, { items, at: Date.now() }, thin.has(items) ? 45 : 300, 7200);
+      const items = await news({ symbols: p.symbols, topic: p.topic, where: ['us', 'both'].includes(p.where) ? p.where : 'ca', q: String(p.q || '').trim().slice(0, 80) }); return send(200, { items, at: Date.now() }, thin.has(items) ? 45 : 300, 7200);
     }
     if (p.op === 'story') { const got = await story(p); return send(200, got, got.ok ? 3600 : 300); }
     return send(400, { error: 'Unknown request' });
