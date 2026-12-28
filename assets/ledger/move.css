@@ -133,7 +133,7 @@ nav.mainnav a:active [data-icon]{transform:scale(.86)}nav.mainnav [data-icon]{tr
 @media (min-width:861px){.p-grid.p-wide>div:first-child{display:contents}.p-wide .p-hero{grid-column:1/-1}.p-wide .v-sheet{grid-column:1}.p-wide .p-side{grid-column:2}}
 /* a closer look from the map */
 dialog.peek{width:min(1080px,100vw - 32px);max-height:min(92dvh,940px)}.peek header{position:sticky;top:0;z-index:3;background:var(--solid)}.peek .p-grid{margin-top:0;gap:20px 44px}.peek .p-hero{padding-bottom:8px}.peek .v-sheet{padding:0;margin-top:14px}.peek .p-side>.p-sec:first-child{padding-top:0;border:0}.peek .v-sheet h2,.peek .p-sec h2{font-size:var(--f7)}.pk-s{margin-right:auto;align-self:center;color:var(--ink2);font-weight:var(--w3)}
-.peek .dlg-body .p-figure{color:var(--ink)}.peek .dlg-body .p-figure span{color:var(--ink2)}
+.peek .dlg-body .p-figure{color:var(--ink)}.peek .dlg-body .p-figure>span:not(.roll){color:var(--ink2)}
 @media (max-width:760px){.peek .k-read b{font-size:var(--f2)}.peek .k-read>:first-child{min-width:56px}.peek .p-figure{font-size:var(--f13)}}
 .b-years :is(th,td){border:0}.b-years tbody tr:not(:last-child)>*{border-bottom:1px solid var(--rule)}
 .ma-key [hidden]{display:none}.ma-key i.ct{background:var(--matcha)}
@@ -191,3 +191,15 @@ dialog footer [data-back]{margin-right:auto}dialog footer [data-back][hidden]{di
 @media (min-width:861px){.p-two .pills{width:100%}.p-two .pills button{flex:1;padding-inline:6px;text-align:center}}
 .lift #status span{display:none}.r-key i{font-size:min(var(--f0),14px)}.hm-g{font-size:min(var(--f1),14px)}
 @media (max-width:760px){.hm-g{font-size:min(.6875rem,13px)}}
+
+/* ---------- round 34 ---------- */
+.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.check[hidden]{display:none}.check input{flex:none;margin:0}.x-move{border:0;padding:0;min-width:0}.x-move legend{font-size:var(--f3);font-weight:var(--w3);margin-bottom:2px}.x-move .check+.check{border-top:1px solid var(--rule)}.x-move .check{padding:6px 0}
+.as-trade{justify-self:start}.by-total{justify-self:start}.more-box:not([hidden]){display:grid;gap:inherit}.more-box[hidden]{display:none}#use-now{text-align:left;font-size:var(--f3)}
+.p-sec h2:has(.h-add){display:flex;align-items:center;justify-content:space-between}.h-add{display:inline-flex;align-items:center;gap:5px;min-height:44px;font-size:var(--f4);letter-spacing:0}.p-sec h2 .h-add .i{width:16px;height:16px;color:inherit}
+@media (max-width:480px){dialog footer.three{flex-wrap:wrap}dialog footer.three .solid{flex:1 0 100%;order:-1}dialog footer.three .quiet{flex:1}}
+.dlg-body [data-for]:not([hidden]):is(:has(.two),:has(.check),:has(.link)),.more-box:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:15px}.x-move legend{padding:0}
+dialog .dlg-body .error.near{color:var(--down);position:static;padding:0;background:none;margin:-6px 0 0}
+/* one look for every short choice: a white button on a grey strip. Solid green is kept for the button that does something */
+.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{background:var(--pill);color:var(--ink);box-shadow:0 1px 3px rgba(20,32,24,.16)}
+.seg:has(legend:not(.sr)){gap:0;flex-wrap:nowrap}.seg:has(legend:not(.sr)) label{background:var(--well);padding:3px 0}.seg:has(legend:not(.sr)) label:first-of-type{border-radius:24px 0 0 24px;padding-left:3px}.seg:has(legend:not(.sr)) label:last-of-type{border-radius:0 24px 24px 0;padding-right:3px}.seg:has(legend:not(.sr)) span{background:none}
+@media (max-width:760px){.toast.duo{flex-wrap:wrap;gap:8px 20px}.toast.duo>span{flex:1 0 100%}}

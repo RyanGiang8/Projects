@@ -3,6 +3,7 @@
 import { parseEntry, groupOf } from './store.js';
 import { html, $, cash, date, badge } from './ui.js';
 import { flow, css } from './charts.js';
+import './bar.js';
 
 const DESTS = [['Housing', 1725, 'home'], ['Utilities', 208.57, 'home'], ['Subscriptions', 31.68, 'home'], ['Insurance', 29.5, 'home'], ['Groceries', 482.49, 'living'], ['Transportation', 75.98, 'living'], ['Shopping', 67.71, 'living'], ['Health', 54.99, 'living'], ['Food & Dining', 123.51, 'fun'], ['Entertainment', 76.04, 'fun'], ['Investing', 500, 'invested'], ['Left over', 1464.53, 'kept']];
 const box = $('#threads'), dark = matchMedia('(prefers-color-scheme:dark)'); let run = { pour: true };
@@ -17,11 +18,6 @@ const show = () => {
 };
 typed.addEventListener('input', show); show();
 document.querySelectorAll('[data-say]').forEach(b => { b.onclick = () => { typed.value = b.textContent; show(); }; });
-
-/* the bar steps aside going down and comes back going up, the same as in the app */
-let last = 0, way = 0; const bar = $('.bar');
-addEventListener('scroll', () => { const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), d = y - last; last = y; if (y < 80) { way = 0; return bar.classList.remove('away'); } way = Math.sign(d) === Math.sign(way) ? way + d : d; if (way > 24) bar.classList.add('away'); else if (way < -24) bar.classList.remove('away'); }, { passive: true });
-bar.addEventListener('focusin', () => bar.classList.remove('away'));
 
 if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   const seen = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });

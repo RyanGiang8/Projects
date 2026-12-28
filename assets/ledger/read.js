@@ -595,7 +595,7 @@ export function readCsv(text, name = '') {
   body = body.filter(r => !r.some(c => /^(beginning|opening|ending|closing) balance/i.test(c)));
   const got = readBank(body.map(r => r.map(field).join(',')).join('\n'), { account: '\u0000' });
   if (got.error) return none(got.error);
-  const who = whose(rows.slice(0, Math.max(at, 0) + 1).flat().join(' ') + ' ' + name); if (/credit|visa|mastercard|amex|\bcard\b/i.test(name) && !/cheq|check|saving/i.test(name)) card = true;
+  const who = whose(rows.slice(0, Math.max(at, 0) + 1).flat().join(' ') + ' ' + name); if (/credit|visa|mastercard|amex|\bcard\b/i.test(name.replace(/credit[ _-]*union/gi, '')) && !/cheq|check|saving/i.test(name)) card = true;
   const out = got.rows.map(r => ({ date: r.date, desc: tidyName(r.desc), amount: r.type === 'income' ? r.amount : -r.amount, notes: '', flags: [] })), notes = [];
   // a card's own export often lists purchases as plus and payments as minus. The payments tell which way round it is
   const paid = out.filter(r => has(PAID, r.desc) && !has(/bill|loan|mortgage|payroll|facture/, r.desc) && (card || has(/thank you|merci|received|recu/, r.desc) && !has(CARDS, r.desc))), ups = out.filter(r => r.amount > 0).length;

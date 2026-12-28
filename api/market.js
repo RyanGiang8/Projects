@@ -294,8 +294,20 @@ async function fx(pair, dates) {
   }
   return out;
 }
-function search(q) {
-  return cached('s:' + q.toLowerCase(), 12 * HOUR, async () => {
+/* Canadian companies that also trade in New York. In Canada the Toronto listing comes first; Apple and the like keep their own */
+const CROSS = new Set('RY TD ENB SHOP BMO BNS CM BN BAM CNQ CP CNR TRP SU TRI ABX AEM FNV WPM MFC SLF NTR IMO CVE T BCE RCI-B GIB-A QSR MG TECK-B FTS EMA AQN OTEX GFL WCN CCO K PPL CLS DOO ATZ GIL STN CAE BB LSPD IVN LUN FM PAAS BTE OVV TFII'.split(' '));
+function search(q, near) {
+  return cached('s:' + (near || '') + q.toLowerCase(), 12 * HOUR, async () => {
+    const l = await looked(q), pref = x => /-P[A-Z]?[A-Z]?\.(TO|V)$|-P[A-Z]?$/.test(x.symbol);
+    // a bank's name can bring up only its preferred shares, so the ordinary ones are asked for too
+    const base = [...new Set(l.filter(pref).map(x => x.symbol.replace(/-P[A-Z]*(?=\.|$)/, '')))].filter(s => !l.some(x => x.symbol === s)).slice(0, 2);
+    if (base.length) l.unshift(...(await quotes(base).catch(() => [])).filter(x => x.price).map(x => ({ symbol: x.symbol, name: x.name || x.symbol, type: x.type, exchange: x.exchange || '', sector: '', industry: '' })));
+    const rank = x => pref(x) || x.exchange === 'OTC Markets' ? 2 : near === 'ca' && /\.TO$/.test(x.symbol) && CROSS.has(x.symbol.slice(0, -3)) ? 0 : 1;
+    return l.map((x, i) => [x, rank(x), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
+  });
+}
+function looked(q) {
+  return cached('look:' + q.toLowerCase(), 12 * HOUR, async () => {
     const d = await yahoo(`/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0`);
     return (d.quotes || []).filter(x => x.symbol && ['EQUITY', 'ETF', 'CRYPTOCURRENCY', 'MUTUALFUND', 'INDEX'].includes(x.quoteType))
       .map(x => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, type: x.quoteType, exchange: x.exchDisp, sector: x.sector || '', industry: x.industry || '' }));
@@ -780,7 +792,7 @@ module.exports = async function handler(req, res) {
     if (p.op === 'map') return ['us', 'ca'].includes(p.where) ? sendAll(await map(p.where), 60, 60) : send(400, { error: 'Unknown market' });
     if (p.op === 'search') {
       const q = String(p.q || '').trim().slice(0, 60);
-      return send(200, { results: q ? await search(q) : [] }, 3600);
+      return send(200, { results: q ? await search(q, p.near === 'ca' ? 'ca' : '') : [] }, 3600);
     }
     if (p.op === 'fx') {
       const pair = String(p.pair || '').toUpperCase(), now = new Date().toISOString().slice(0, 10);

@@ -1,6 +1,6 @@
 /* My Budget: data model, storage, migration, sample data and every calculation. Nothing in here touches the page. */
 
-import { KINDS, kindFrom, guessRegion } from './region.js';
+import { KINDS, kindFrom, guessRegion } from './region.js'; import { boardFor } from './tickers.js';
 const KEY = 'ledger_v3', MARKET = 'ledger_market';
 
 /* ---------- dates (local time, never UTC) ---------- */
@@ -58,8 +58,10 @@ const HINTS = [
   ['Groceries', /\bco[ -]?op\b/],
   ['Shopping', /\b(gap|roots|simons|the bay|target)\b/]
 ];
-const INCOME_HINTS = [['Salary', /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit)\b/i], ['Refunds', /\b(refund\w*|returns?(?! (of|on)\b)|returned|reversal|remboursement|rebate|gst|cra|cash ?back)\b/i], ['Freelance', /\b(freelance|invoice|client|gig|photo shoot|session)\b/i], ['Investment income', /\b(dividend|interest|distribution)\b/i], ['Gifts', /\b(gift|birthday)\b/i], ['Salary', /\bgot paid\b|^(my )?pay$/i]];
-const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back|got paid)\b|^(my )?pay$/i; // typed words that mean money came in. "Return" alone doesn't: it may be a flight
+const INCOME_HINTS = [['Salary', /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit)\b/i], ['Refunds', /\b(refund\w*|returns?(?! (of|on)\b)|returned|reimburse\w*|back from|reversal|remboursement|rebate|gst|cra|cash ?back)\b/i], ['Freelance', /\b(freelance|invoice|client|gig|photo shoot|session)\b/i], ['Investment income', /\b(dividend|interest|distribution)\b/i], ['Gifts', /\b(gift|birthday)\b/i], ['Salary', /\bgot paid\b|^(my )?pay$|^(\w+ )?bonus\b|^tips$/i]];
+const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back|got paid|reimburse(d|ment)|dividends?|gift from|birthday money|interest (earned|received|paid)|savings interest|earned interest|side gig|client paid|child benefit|scholarship|bursary|pension|winnings|back from)\b|^(my )?pay$|^(\w+ )?bonus$|^tips$|^(received|sold|earned)\b|^freelance( \w+)?$/i; // typed words that mean money came in
+/* something sent back is money in too. "Return" alone may be a flight or a trip */
+const sentBack = d => /^returned (?!(to|from)\b)|\breturn$/i.test(d) && !/\b(flight|trip|ticket|train|bus|ferry|cab|taxi|uber|via|air|westjet|porter|via rail|go)\b/i.test(d);
 export const merchant = s => { const all = String(s || '').toLowerCase(); return all.replace(/[#*]?\d{3,}/g, ' ').replace(/[^\p{L}\p{M}& ]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') || all.trim().slice(0, 40); }; // a name with no letters in it, like 407, is itself
 export function guessCategory(desc, type = 'expense') {
   const m = merchant(desc);
@@ -77,41 +79,89 @@ export const learn = tx => { const m = merchant(tx.desc); if (m && tx.category) 
 /* ---------- typed entry: "farm boy 82.10 yesterday" ---------- */
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_SAID = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const dated = (y, m, d) => m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate() ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
 const EACH = { month: 'monthly', mo: 'monthly', week: 'weekly', wk: 'weekly', year: 'yearly', yr: 'yearly' };
 /* one amount as people write it: 1,200.50  1 200,50  45,99  45.678  .75 */
 const figure = t => { const n = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(/\s/g, '').replace(',', '.'); return Math.round(+n * 100) / 100; };
 export function parseEntry(text) {
-  let s = ' ' + text.trim().replace(/\s+/g, ' ') + ' ', date = today(), every = '';
+  let s = ' ' + text.trim().replace(/\s+/g, ' ') + ' ', date = today(), every = '', weekly = false;
+  const trade = tradeSaid(s); if (trade) s = trade.rest;
   const take = (re, fn) => { const m = s.match(re); if (m && fn(m) !== false) s = s.replace(m[0], ' '); };
   take(/\s(\d{4}-\d{2}-\d{2})\s/, m => isNaN(day(m[1])) ? false : void (date = m[1]));
-  take(/\s(today|yesterday)\s/i, m => { date = addDays(today(), /y/i.test(m[1][0]) ? -1 : 0); });
+  take(/\s(today|tonight|this morning|this afternoon|this evening|yesterday|last night|tomorrow)(?=\s)/i, m => { date = addDays(today(), /^(y|last)/i.test(m[1]) ? -1 : /^tom/i.test(m[1]) ? 1 : 0); });
+  take(/\slast week(?=\s)/i, () => { date = addDays(today(), -7); });
+  // 12/03 or 3/12/2026 can be read two ways: the one that is nearest behind today
+  take(/\s(?:on\s)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=\s)/, m => {
+    if (!m[3] && !/\d/.test(s.replace(m[0], ' '))) return false;
+    const made = (mo, d) => { for (const y of m[3] ? [+(m[3].length === 2 ? '20' + m[3] : m[3])] : [+today().slice(0, 4), +today().slice(0, 4) - 1]) { const k = dated(y, mo, d); if (k && (m[3] || k <= today())) return k; } return ''; };
+    const l = [made(+m[1], +m[2]), made(+m[2], +m[1])].filter(Boolean).sort((a, b) => (a > today()) - (b > today()) || Math.abs(daysBetween(a, today())) - Math.abs(daysBetween(b, today()))); if (!l.length) return false; date = l[0];
+  });
   take(/\s(a|an|one|two|three|\d{1,2}) (day|week)s? ago\s/i, m => { const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]; date = addDays(today(), -n * (/w/i.test(m[2]) ? 7 : 1)); });
-  take(new RegExp(`\\s(?:on\\s)?(${MONTHS.join('|')})[a-z]*\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?\\s`, 'i'), m => {
-    const now = new Date(), d = new Date(now.getFullYear(), MONTHS.indexOf(m[1].toLowerCase()), +m[2], 12);
-    if (+m[2] < 1 || +m[2] > 31) return false;
-    if (d - now > 864e5) d.setFullYear(d.getFullYear() - 1);
-    date = iso(d);
+  const said = (mo, d, y) => { const n = MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, now = +today().slice(0, 4), k = dated(+y || now, n, +d); if (!k) return false; date = !y && k > addDays(today(), 1) ? dated(now - 1, n, +d) || k : k; };
+  take(new RegExp(`\\s(?:on\\s)?(${MONTH_SAID})\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s(20\\d\\d))?,?(?=\\s)`, 'i'), m => said(m[1], m[2], m[3]));
+  take(new RegExp(`\\s(?:on\\s)?(?:the\\s)?(\\d{1,2})(?:st|nd|rd|th)?\\s(?:of\\s)?(${MONTH_SAID})\\.?(?:,?\\s(20\\d\\d))?(?=\\s)`, 'i'), m => said(m[2], m[1], m[3]));
+  take(/\s(on\s|last\s)?(sun|mon|tue|wed|thu|fri|sat)(s|r|rs|day|sday|nesday|rsday|urday)?(?=\s)/i, m => {
+    if (!m[1] && !m[3] && /^s?un$|^mon$|^sun$/i.test(m[2]) && /^\s+[a-z]/i.test(s.slice(m.index + m[0].length))) return false; // Sun Life, sun screen
+    const want = WEEKDAYS.findIndex(w => w.startsWith(m[2].toLowerCase()));
+    date = addDays(today(), -(((new Date().getDay() - want) + 7) % 7 || 7)); weekly = true;
   });
-  take(/\s(?:on\s|last\s)?(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|day|sday|nesday|rsday|urday)?\s/i, m => {
-    const want = WEEKDAYS.findIndex(w => w.startsWith(m[1].toLowerCase()));
-    date = addDays(today(), -(((new Date().getDay() - want) + 7) % 7 || 7));
-  });
+  // "due jan 6" is ahead, not last January
+  if (/\sdue\s/i.test(' ' + text + ' ')) { s = s.replace(/\sdue(?: on)?\s/i, ' '); while (date < today()) date = weekly ? addDays(date, 7) : onDay(shiftMonth(monthOf(date), 12), +date.slice(8)); }
+  take(/\s(?:every (?:two|2|other|second) weeks?|bi-?weekly|fortnightly|every fortnight)(?=\s)/i, () => { every = 'biweekly'; });
+  take(/\s(?:every|each) (month|week|year)(?=\s)/i, m => { every = EACH[m[1].toLowerCase()]; });
+  take(/^\s(monthly|weekly|yearly)(?=\s)|\s(monthly|weekly|yearly)\s$/i, m => { every = (m[1] || m[2]).toLowerCase(); });
   // how often, and the words around an amount: "1200 a month", "about 4 bucks". What is left of them is a $ on the amount
   s = s.replace(/(\d\$?)\s?(?:\/\s?|per |an? |each |every )(month|mo|week|wk|year|yr)\b/i, (_, n, e) => { every = EACH[e.toLowerCase()]; return n.replace('$', '') + '$ '; })
     .replace(/(\d\$?) (monthly|weekly|yearly)\b/i, (_, n, e) => { every = e.toLowerCase(); return n.replace('$', '') + '$ '; })
     .replace(/(\d)\s?(?:bucks?|dollars?)\b/i, '$1$').replace(/\s(?:for |about |around |roughly |maybe |like )+(?=[$+]?\s?\.?\d)/i, ' ');
-  let amount = null, plus = false;
+  if (trade) return { date, amount: Math.round(trade.shares * trade.price * 100) / 100, desc: `${trade.type === 'sell' ? 'Sold' : 'Bought'} ${trade.shares} ${trade.name}`, type: 'expense', category: 'Investing', trade };
+  // "60, parking 12": each part names something and ends in its own amount, so together they are one total. "Split 3 ways" is a share
+  let amount = null, plus = false, ways = 1;
+  take(/\s(?:split|divided|shared)(?: it)?(?: (?:between|by|among))? (\d{1,2}|two|three|four|five|six)(?: (?:ways|people|of us))?(?=\s)|\ssplit in half(?=\s)/i, m => { ways = m[1] ? { two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()] || +m[1] : 2; });
+  const parts = s.trim().split(/,\s+(?:and\s+)?|\s+(?:and|plus|\+)\s+/i), each = parts.map(p => p.match(/^([^\d]*[\p{L}][^\d]*?)\s\$?(\d+(?:[.,]\d{1,2})?)\$?$/u));
+  if (parts.length > 1 && each.every(Boolean)) s = ` ${each.map(m => m[1].trim()).join(', ')} ${each.reduce((n, m) => n + figure(m[2]), 0).toFixed(2)} `;
+  s = s.replace(/(\d),(?=\s)/g, '$1 ').replace(/\s\$?(\d+(?:\.\d+)?)k(?=\s)/i, (_, n) => ` ${Math.round(n * 1000)}$ `);
+  let abroad = ''; s = s.replace(/([€£¥])\s?(\d[\d.,]*)|(\d[\d.,]*)\s?([€£¥]|eur(?:os?)?|gbp|jpy|yen|usd|us dollars|cad)(?=\s)/i, (_, a, n, n2, b) => { const c = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', e: 'EUR', g: 'GBP', j: 'JPY', y: 'JPY', u: 'USD', c: 'CAD' }[(a || b)[0].toLowerCase()]; if (c !== home()) abroad = c; return ` ${n || n2}$ `; });
   const nums = [...s.matchAll(/\s([+-])?\s?(\$)?\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,2}(?: \d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?|\.\d{1,2})\s?(\$)?(?=\s)/g)];
   if (!nums.length) nums.push(...s.matchAll(/([+-])?(\$)?(\d+(?:[.,]\d{1,2})?)()(?=\s)/g)); // joined to a word: "coffee5.50"
   const pick = nums.find(m => m[1] === '+' || m[2] || m[4]) || nums.find(m => /[.,]/.test(m[3])) || nums[nums.length - 1];
-  if (pick) { amount = figure(pick[3]); plus = pick[1] === '+'; s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length); }
-  const desc = s.replace(/\s+/g, ' ').trim();
-  const type = plus || EARNED.test(desc) ? 'income' : 'expense', account = accountSaid(desc, type);
-  return { date, amount, desc: desc && desc[0].toUpperCase() + desc.slice(1), type, category: guessCategory(desc, type), ...(every ? { every } : {}), ...(account ? { account } : {}) };
+  if (pick) { amount = Math.round(figure(pick[3]) / ways * 100) / 100; plus = pick[1] === '+'; s = s.slice(0, pick.index) + ' ' + s.slice(pick.index + pick[0].length); }
+  const desc = s.replace(/\s+/g, ' ').trim(), move = !plus && moveSaid(desc);
+  if (move) return { date, amount, type: 'transfer', category: '', ...move };
+  const type = plus || EARNED.test(desc) || sentBack(desc) ? 'income' : 'expense', account = accountSaid(desc, type);
+  const kept = account && desc.replace(/ from (my )?savings?( account)?$/i, ''), name_ = kept || desc;
+  return { ...(abroad ? { abroad } : {}), date, amount, desc: name_ && name_[0].toUpperCase() + name_.slice(1), type, category: guessCategory(name_, type), ...(every ? { every } : {}), ...(account ? { account } : {}) };
 }
+/* "bought 5 xeqt at 44.80": a trade, when the name is a ticker the app knows or is written like one */
+function tradeSaid(s) {
+  const m = s.match(/\s(bought|buy|sold|sell)\s(\d+(?:\.\d+)?)\s(shares? (?:of )?|units? (?:of )?)?([a-z][a-z0-9.-]{0,9})\s(?:at|@|for)\s?\$?(\d+(?:[.,]\d+)?)(?: (?:each|a share|per share))?(?=\s)/i); if (!m) return;
+  const [all, side, n, shares, said, at] = m, up = said.toUpperCase(), known = [...db.holdings.map(h => h.symbol), ...db.watch, ...boardFor(region()).map(b => b[0])].filter(x => !/[=^]/.test(x)), hit = known.find(x => x === up) || known.find(x => x.replace(/\.(TO|V|NE|CN)$|-(CAD|USD)$/, '') === up);
+  if (!hit && !shares && said !== up || !(+n > 0)) return;
+  return { type: /^s/i.test(side) ? 'sell' : 'buy', shares: +n, symbol: hit || '', name: up, price: +at.replace(',', '.'), rest: s.replace(all, ' ') };
+}
+/* "moved 200 to savings", "paid off visa 450": your own money changing accounts, which is not spending. Only when both accounts are clear */
+export const everyday = () => db.accounts.find(a => a.kind === 'cash' && !/saving/i.test(a.name)) || db.accounts.find(a => a.kind === 'cash');
+function moveSaid(desc) {
+  const said = ' ' + desc.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '; if (/ e ?transfer| etransfer| interac /.test(said)) return;
+  const plain = a => a.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), only = l => l.length === 1 ? l[0] : undefined;
+  const find = w => { w = w.replace(/^(my|the|our) /, '').replace(/ (account|card)$/, '').replace(/^master card$/, 'mastercard').trim(); if (!w) return;
+    return only(db.accounts.filter(a => plain(a) === w)) || only(db.accounts.filter(a => (' ' + plain(a) + ' ').includes(' ' + w + ' ')))
+      || (/^savings?$/.test(w) ? only(db.accounts.filter(a => a.kind === 'cash' && /saving/i.test(a.name))) : /^(credit|visa|mastercard|amex)$/.test(w) ? cardFor(w) : /^(chequing|checking|chequings|bank|debit)$/.test(w) ? everyday() : undefined); };
+  const from = said.match(/ (?:from|out of) (.+?)(?= to | into | for | on | $)/)?.[1], to = said.match(/ (?:to|into|in|on|towards?) (.+?)(?= from | out of | for | $)/)?.[1];
+  const moving = / (moved?|moving|transfer(?:red|ring)?|put|sent|deposit(?:ed)?|saved?) /.test(said), paying = / (paid|pay|paying|payment) /.test(said);
+  let a, b;
+  if (moving || / (to|into) (my )?savings /.test(said)) { b = to && find(to); a = from ? find(from) : everyday(); if (!b && from && a) b = a === everyday() ? undefined : everyday(); if (!to && !from) return; }
+  else if (paying && !/ for /.test(said)) { const strip = s => s.replace(/ (?:from|out of) .+/, ' ').replace(/ (paid|pay|paying|payment|off|down|bill|balance|to|on) /g, ' ').replace(/ (paid|pay|paying|payment|off|down|bill|balance|to|on) /g, ' ').trim(), card = to && find(to) || find(strip(said)); if (card?.kind === 'debt' && !/loan|mortgage/i.test(card.name)) { b = card; a = from && find(from) || everyday(); } }
+  else if (from && / (took|withdrew|out) /.test(said)) { a = find(from); b = everyday(); }
+  if (!a || !b || a === b) return;
+  return { account: a.id, to: b.id, desc: b.kind === 'debt' ? b.name + ' payment' : `${a.name} to ${b.name}` };
+}
+const cardFor = word => { const name = a => a.name.toLowerCase().replace(/master card/, 'mastercard'), cards = db.accounts.filter(a => a.kind === 'debt' && !/loan|mortgage|line of credit/.test(name(a))), brand = BRANDS.includes(word) && word, l = brand && cards.some(a => name(a).includes(brand)) ? cards.filter(a => name(a).includes(brand)) : cards.filter(a => !brand || !BRANDS.some(b => b !== brand && name(a).includes(b))); return l.length === 1 ? l[0] : undefined; };
 /* "gas 60 visa": the account a common word points to, only when exactly one fits. Otherwise the usual account stays */
 const BRANDS = ['visa', 'mastercard', 'amex'];
 function accountSaid(desc, type) {
+  if (type === 'expense' && / from (my )?savings?( account)?$/i.test(desc)) { const l = db.accounts.filter(a => a.kind === 'cash' && /saving/i.test(a.name)); return l.length === 1 ? l[0].id : undefined; }
   const word = desc.match(/\b(visa|master ?card|amex|credit|debit|savings)\b/i)?.[1].toLowerCase().replace(' ', '');
   if (!word || /\b(payment|transfer|pay off|to savings|from savings|credit union)\b/i.test(desc)) return;
   const card = word !== 'debit' && word !== 'savings';
@@ -241,7 +291,7 @@ function clean(d) {
   d.tx = rows(d.tx, t => {
     if (!str(t.id) || !isDate(t.date) || !['expense', 'income', 'transfer', 'adjust'].includes(t.type) || !num(t.amount) || !str(t.account) || (t.type === 'transfer' && !str(t.to))) return false;
     t.amount = +t.amount; text(t, 'desc'); text(t, 'notes'); text(t, 'category', t.type === 'expense' ? 'Other' : t.type === 'income' ? 'Other income' : '');
-    optional(t, 'start', Number.isFinite); optional(t, 'due', isDate);
+    optional(t, 'start', Number.isFinite); optional(t, 'place', x => typeof x === 'string'); optional(t, 'due', isDate);
     optional(t, 'read', x => obj(x) && (x.date === '' || isDate(x.date)) && num(x.amount) && typeof x.desc === 'string' && str(x.account));
   });
   d.goals = rows(d.goals, g => {
@@ -562,6 +612,8 @@ function holds(acc) {
     return cents(sum);
   };
 }
+/* moves an account by an amount, at every point its balance was typed */
+export function shiftBalance(acc, by) { acc.opening = cents(acc.opening + by); for (const t of db.tx) if (anchored(t) && t.account === acc.id) t.start = cents(t.start + by); }
 /* today's balance: something dated ahead stays listed but has not happened yet */
 export const balance = (acc, until = today()) => holds(acc)(until);
 export const accountName = id => db.accounts.find(a => a.id === id)?.name || '';
@@ -694,6 +746,7 @@ export function folios() {
 }
 export function renameFolio(from, to, kind) {
   for (const h of db.holdings) if (h.cash) { if ((h.account || '') === from) h.account = to; } else { if ((h.account || '') === from) h.account = to; for (const t of h.trades) if ((t.place || '') === from) t.place = to; }
+  for (const t of db.tx) if (t.holding && t.place === from) t.place = to;
   const f = db.folios.find(x => x.name === from); if (f) Object.assign(f, { name: to, kind }); else if (to) db.folios.push({ id: uid(), name: to, kind });
   const seen = new Set(); db.folios = db.folios.filter(x => !seen.has(x.name) && seen.add(x.name));
 }
@@ -859,15 +912,23 @@ export function dividends(place) {
   const cut = Date.now() - 365 * 864e5, from = iso(new Date(cut)), rows = [], open = valued(place), now = today();
   for (const r of [...open.rows, ...open.closed]) {
     const past = (market.history[r.h.symbol]?.dividends || []).filter(x => x[0] > cut), rate = fx(r.cur || currencyOf(r.h)), shares = r.shares || 0;
-    const typed = place == null ? db.tx.filter(t => t.type === 'income' && t.holding === r.h.symbol && t.date >= from && t.date <= now) : [], used = new Set();
+    const full = db.holdings.find(h => h.id === r.h.id) || r.h, places = [...new Set(full.trades.map(t => t.place || ''))], here = l => place == null ? l : l.filter(x => x.place === place);
+    const typed = db.tx.filter(t => t.type === 'income' && t.holding === r.h.symbol && t.date >= from && t.date <= now), used = new Set(), at_ = t => places.includes(t.place) ? t.place : places.length === 1 ? places[0] : null;
     if (rate == null || !past.length && !typed.length) continue;
     let year = 0, times = 0, last = null;
     for (const [at, each] of past) {
-      const ex = iso(new Date(at)), held = position(r.h, addDays(ex, -1)).shares, own = typed.find(t => !used.has(t) && daysBetween(ex, t.date) >= 0 && daysBetween(ex, t.date) <= 45);
-      if (own) used.add(own); if (!own && !(held > 0)) continue;
-      year += own ? own.amount : held * each * rate; times++; last = own ? own.date : ex;
+      const ex = iso(new Date(at)), by = addDays(ex, -1), due = places.map(p => ({ place: p, sum: position({ ...full, trades: full.trades.filter(t => (t.place || '') === p) }, by).shares * each * rate, on: ex })), all = due.reduce((s, x) => s + x.sum, 0);
+      for (const t of typed) {
+        const gap = daysBetween(ex, t.date); if (used.has(t) || gap < 0 || gap > 45) continue;
+        // recorded without saying where: the account it comes closest to, or every account's together
+        let p = at_(t); if (p == null) { const near = [{ place: null, sum: all }, ...due.filter(x => x.sum > 0)].reduce((a, b) => Math.abs(b.sum - t.amount) < Math.abs(a.sum - t.amount) ? b : a); p = near.place; }
+        const mine = due.filter(x => p == null ? !x.own : x.place === p && !x.own); if (!mine.length) continue; used.add(t);
+        const base = mine.reduce((s, x) => s + x.sum, 0); mine.forEach(x => { x.sum = base ? t.amount * x.sum / base : t.amount / mine.length; x.own = true; x.on = t.date; });
+      }
+      const got = here(due).filter(x => x.sum > 0); if (!got.length) continue;
+      year += got.reduce((s, x) => s + x.sum, 0); times++; last = got.reduce((a, x) => x.on > a ? x.on : a, '');
     }
-    for (const t of typed) if (!used.has(t)) { year += t.amount; times++; if (!last || t.date > last) last = t.date; }
+    for (const t of typed) if (!used.has(t) && (place == null || at_(t) === place)) { year += t.amount; times++; if (!last || t.date > last) last = t.date; }
     const each = past.reduce((s, x) => s + x[1], 0);
     if (times || shares) rows.push({ symbol: r.h.symbol, name: r.name, times, year, going: each * shares * rate, yieldPct: r.price ? each / r.price * 100 : 0, last, shares });
   }
@@ -960,6 +1021,15 @@ function schedule(list, every) {
   }
   return { next: at(paid + 1), day: dom };
 }
+const likeName = (m, key) => !!m && !!key && (` ${m} `.includes(` ${key} `) || ` ${key} `.includes(` ${m} `));
+/* an entry that may be a bill or payday under another name, or early, but is never taken as one without asking */
+export function couldBe(b, t) {
+  if (!b.next || t.type !== b.type || t.due || t.holding || t.date > today() || db.bills.some(o => o.paid?.some(r => r.id === t.id) || o !== b && merchant(o.desc) === merchant(t.desc))) return false;
+  const off = daysBetween(b.next, t.date), close = Math.abs(t.amount - b.amount), named = likeName(merchant(t.desc), merchant(b.desc)), wide = b.every === 'weekly' ? 3 : 8; if (off < -wide || off > 12) return false;
+  return b.type === 'income' ? close <= b.amount * .05 || named : named && close <= b.amount * .35 || t.category === b.category && t.category !== 'Other' && close < .005;
+}
+export const askedOf = b => (b = db.bills.find(x => x.id === b.id)) && db.tx.findLast(t => couldBe(b, t));
+export function paidWith(id, tx) { const b = db.bills.find(x => x.id === id); if (!b) return; reconcile(anchor(b)); moveOn(b, { id: tx }); return b; }
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 export function recurring() {
   const now = today(), found = new Map();
@@ -969,8 +1039,9 @@ export function recurring() {
     reconcile(anchor(b));
     const key = merchant(b.desc), pay = b.type === 'income', early = pay || b.every === 'weekly' ? 3 : 5, late = pay || b.every === 'weekly' ? 3 : 12, twin = db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === key);
     const near = t => Math.abs(t.amount - b.amount) <= b.amount * .05;
-    // pay: by name or by amount. A bill: by name when the amount is anywhere near, or by its kind when the amount is the same
-    const fits = t => { const m = merchant(t.desc); if (pay) return m === key || near(t); return m === key || m.split(' ').includes(key) || key.split(' ').includes(m) ? twin ? near(t) : Math.abs(t.amount - b.amount) <= b.amount * .35 : t.category === b.category && t.category !== 'Other' && Math.abs(t.amount - b.amount) < .005; };
+    // pay: by name or by amount. A bill: by name, when the amount is anywhere near. An entry named after another bill is that one's.
+    // The same kind and amount under another name is only asked about (couldBe): two bills can cost the same
+    const fits = t => { const m = merchant(t.desc); if (m !== key && db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === m)) return false; return pay ? m === key || near(t) : likeName(m, key) && (twin ? near(t) : Math.abs(t.amount - b.amount) <= b.amount * .35); };
     for (let n = 0; n < 60 && b.next <= addDays(now, early); n++) {
       const got = flow.find(t => { const off = daysBetween(b.next, t.date); return t.type === b.type && !t.due && !t.holding && !used.has(t) && !db.bills.some(o => o.paid?.some(r => r.id === t.id)) && t.date <= now && off >= -early && off <= late && fits(t); });
       if (!got) break;

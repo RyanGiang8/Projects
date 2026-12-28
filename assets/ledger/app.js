@@ -153,7 +153,7 @@ function yearFacts(f) {
 function leftLine(l, m, shown) {
   if (!l.limit) return '';
   const only = l.cats.length < 3 ? l.cats.join(' and ') : '', of = shown === m ? '' : ` in ${date(m, 'm')}`; // named only when the rest of the page is about another month
-  const end = date(m + '-' + S.daysIn(m)), n = Math.round(l.left), [lead, rest] = n < 0 ? [`${round(-n)} over`, only ? `your ${only} ${l.cats.length > 1 ? 'limits' : 'limit'}${of}` : `your everyday budget${of || ' this month'}`] : !n ? [`Nothing left ${only ? 'for ' + only : 'to spend'}${of}`, `until ${end}`] : [`${round(n)} left ${only ? 'for ' + only : 'to spend'}${of}`, l.days > 1 ? of ? `about ${round(l.perDay)} a day`.replaceAll(' ', '\u00a0') : html`about ${round(l.perDay)} a day<span class="long"> until ${end}</span>` : of ? '' : 'for the last day of the month'];
+  const end = date(m + '-' + S.daysIn(m)), n = Math.round(l.left), [lead, rest] = n < 0 ? [`${round(-n)} over`, only ? `your ${only} ${l.cats.length > 1 ? 'limits' : 'limit'}${of}` : `your everyday budget${of || ' this month'}`] : !n ? [`Nothing left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, `until ${end}`] : [`${round(n)} left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, l.days > 1 && l.perDay < 1 ? `until ${end}` : l.days > 1 ? of ? `about ${round(l.perDay)} a day`.replaceAll(' ', '\u00a0') : html`about ${round(l.perDay)} a day<span class="long"> until ${end}</span>` : of ? '' : 'for the last day of the month'];
   return html`<a class="h-left" href="#/plan"><span><b class="${n < 0 ? 'down' : ''}">${lead}</b>${n > 0 && l.days > 1 ? ', ' : ' '}${rest}</span>${icon('next')}</a>`;
 }
 function overview() {
@@ -252,7 +252,7 @@ function holdingRow(r) {
 }
 /* one tab for each portfolio, with what it comes to. Everything on the page follows the one picked */
 function folioTabs(m, wait) {
-  const l = S.folios(); if (!l.some(f => f.name)) return html`<div class="f-tabs"><button type="button" class="link" data-act="folio">${icon('plus')}Split into portfolios</button></div>`;
+  const l = S.folios(); if (!l.some(f => f.name)) return html`<div class="f-tabs"><button type="button" class="link" data-act="folio">${icon('plus')}Add a portfolio</button></div>`;
   const tab = (v, name, worth) => html`<button type="button" data-act="place" data-v="${v}" aria-pressed="${String((ui.place ?? '*') === v)}"><span>${name}</span><b>${wait ? '' : m.round(worth)}</b></button>`;
   return html`<div class="f-tabs" role="group" aria-label="Portfolio">${tab('*', 'All', S.valued().value)}${l.map(f => tab(f.name, f.name || 'No account', S.valued(f.name).value))}<button type="button" class="f-new" data-act="folio" aria-label="Add a portfolio">${icon('plus')}</button></div>`;
 }
@@ -354,7 +354,7 @@ async function askPrice(symbol) {
   try { await getQuotes([symbol, '^GSPC']); S.saveMarket(); } catch { failed = true; } // asked beside one that always answers, so "not listed" and "no connection" are told apart
   asked.set(symbol, true);
   if (location.hash !== here || !$('#fig')) return; const q = S.quote(symbol), r = [...S.valued().rows, ...S.valued().closed].find(x => x.h.symbol === symbol);
-  if (!q && !r && !failed && !$('dialog.peek')) { main.innerHTML = html`<div class="wrap page"><div class="v-top v-back"><a class="crumb" href="#/portfolio">${icon('back')}Portfolio</a></div><section class="p-none"><h1>Nothing is listed under ${short(symbol)}.</h1><p>Check the spelling, or look it up by name.</p><button type="button" class="quiet" data-act="watch">Search for a stock</button></section></div>`; return; }
+  if (!q && !r && !failed && !$('dialog.peek')) { main.innerHTML = html`<div class="wrap page"><div class="v-top v-back">${crumb()}</div><section class="p-none"><h1>Nothing is listed under ${short(symbol)}.</h1><p>Check the spelling, or look it up by name.</p><button type="button" class="quiet" data-act="watch">Search for a stock</button></section></div>`; return; }
   $('#fig').innerHTML = figure(symbol, r, q); if (q) { const n = $('.v-name'); if (n) $('h1', n).textContent = q.name || symbol; if (n && !r) $('p', n).firstChild.textContent = `${symbol}${q.exchange ? `, ${q.exchange}` : ''}`; $('#key').innerHTML = keyNumbers(symbol); paintPrice(symbol); }
 }
 const chartBlock = () => html`<div class="v-bar">${pills('chart', [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['5y', '5Y']], ui.chart, 'Price range')}${pills('look', [['simple', 'Simplified'], ['advanced', 'Advanced']], looks, 'Chart style')}</div><div class="k-read" id="k-read" ${looks === 'advanced' ? '' : raw('hidden')}></div><div id="price" class="tall">${ghost.chart(priceHeight())}</div><div class="ma-key" id="ma-key"></div><p class="v-pins" id="pin-hint"></p>`;
@@ -376,7 +376,7 @@ function holding(symbol) {
     : r.basis === 'paid' ? html`You hold ${count}, bought for ${held}.`
     : html`You hold ${count} worth ${held}${r.gain == null ? '' : moved ? html`, <span class="${moved}">${moved} ${m.cash(Math.abs(r.gain))} (${pct(Math.abs(r.gainPct)).replace(/^\+\u2060?/, '')})</span>` : ', the same as you paid'}.`;
   const inside = r ? S.folios().map(f => ({ name: f.name, r: S.valued(f.name).rows.find(x => x.h.symbol === symbol) })).filter(x => x.r) : [], said = n => n || 'no account';
-  main.innerHTML = html`<div class="wrap page"><div class="v-top v-back"><a class="crumb" href="#/portfolio">${icon('back')}Portfolio</a><div class="row">${r ? '' : html`<button type="button" class="quiet" data-act="watchtoggle" data-v="${symbol}">${watching ? 'Stop watching' : 'Watch'}</button>`}${r || !index ? html`<button type="button" class="quiet" data-act="${r ? 'trade' : 'holding'}" data-v="${symbol}" ${r ? '' : raw('aria-label="Add to portfolio"')}>${r ? 'Record a trade' : html`Add<span class="long"> to portfolio</span>`}</button>` : ''}</div></div>
+  main.innerHTML = html`<div class="wrap page"><div class="v-top v-back">${crumb()}<div class="row">${r ? '' : html`<button type="button" class="quiet" data-act="watchtoggle" data-v="${symbol}">${watching ? 'Stop watching' : 'Watch'}</button>`}${r || !index ? html`<button type="button" class="quiet" data-act="${r ? 'trade' : 'holding'}" data-v="${symbol}" ${r ? '' : raw('aria-label="Add to portfolio"')}>${r ? 'Record a trade' : html`Add<span class="long"> to portfolio</span>`}</button>` : ''}</div></div>
     <div class="p-grid ${looks === 'advanced' && listed(symbol) ? 'p-wide' : ''}"><div><section class="p-hero"><div class="v-name"><h1>${q?.name || r?.name || symbol}</h1><p>${symbol === r?.name ? '' : symbol}${q?.exchange ? `, ${q.exchange}` : ''}${topic ? html`. <a href="#/news/topic/${topic}">${TOPICS[topic][0]} news</a>` : ''}</p></div>
         <div id="fig">${figure(symbol, r, q)}</div>
         ${listed(symbol) ? html`${chartBlock()}${invest.tools(symbol)}`
@@ -438,37 +438,47 @@ const TYPES = [['expense', 'Spent'], ['income', 'Received'], ['transfer', 'Moved
 function txDialog(t, fresh) {
   const isNew = !t || fresh; t = { date: S.today(), desc: '', amount: '', type: 'expense', category: 'Other', account: S.db.settings.lastAccount || S.db.accounts[0].id, notes: '', ...t };
   if (t.type === 'adjust') return dialog({ title: 'Balance update', body: html`<p>${S.accountName(t.account)} was corrected by ${signed(t.amount)} on ${date(t.date, 'mdy')}.</p>`, action: 'Keep it', danger: { label: 'Delete', run: () => remove(t.id) }, onSubmit: () => null });
-  const accts = S.db.accounts.map(a => [a.id, a.name]); let every = t.every || '';
+  const accts = S.db.accounts.map(a => [a.id, a.name]); let every = t.every || '', said = '', twice = '';
   dialog({
     title: isNew ? 'Add a transaction' : 'Edit transaction', action: isNew ? 'Add' : 'Save changes', danger: isNew ? null : { label: 'Delete', run: () => remove(t.id) },
-    body: html`${isNew && S.db.sample ? html`<p>Joins the sample numbers. <button type="button" class="link" data-act="setup">Use your own</button></p>` : ''}${isNew && !fresh ? html`<button type="button" class="quiet scan" data-act="import">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</button><label class="typed"><span>Type it how you’d say it</span><input name="typed" autocomplete="off" placeholder="farm boy 82.10 yesterday" autofocus></label>` : ''}
+    body: html`${isNew && S.db.sample ? html`<p>Joins the sample numbers. <button type="button" class="link" data-act="setup">Use your own</button></p>` : ''}${isNew && !fresh ? html`<button type="button" class="quiet scan" data-act="import">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</button><label class="typed"><span>Type it how you’d say it</span><input name="typed" autocomplete="off" placeholder="farm boy 82.10 yesterday" autofocus></label><p class="typed-note" hidden></p><button type="button" class="quiet as-trade" hidden></button>` : ''}
       <fieldset class="seg"><legend class="sr">Kind</legend>${TYPES.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === t.type ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
       <div class="two">${field('Amount', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${t.amount}">`)}${field('Date', html`<input name="date" type="date" value="${t.date}" max="2100-01-01">`)}</div>
       ${field('Description', html`<input name="desc" value="${t.desc}" maxlength="80" autocomplete="off">`)}
       <div class="two"><div data-for="cat">${field('Category', html`<select name="category"></select>`)}</div>${field('Account', html`<select name="account">${options(accts, t.account)}</select>`)}<div data-for="to">${field('To', html`<select name="to">${options(accts, t.to || accts[1]?.[0])}</select>`)}</div></div>
+      ${isNew && !fresh ? html`<label class="check rep" hidden><input type="checkbox" name="repeats" checked><span></span></label>` : ''}
       ${t.notes ? '' : html`<button type="button" class="link add-note">Add a note</button>`}<div class="note" ${t.notes ? '' : raw('hidden')}>${field('Note', html`<input name="notes" value="${t.notes || ''}" maxlength="200">`)}</div>`,
     ready: f => {
       const more = $('.add-note', f); if (more) more.onclick = () => { $('.note', f).hidden = false; more.remove(); f.elements.notes.focus(); };
-      let picked = !isNew || fresh; const kind = () => f.elements.type.value;
+      let chosen = false, picked = !isNew || fresh, dated = false; const kind = () => f.elements.type.value; f.elements.date.addEventListener('change', () => { dated = true; });
+      const usual = way => way === 'income' && S.db.accounts.find(a => a.id === t.account)?.kind === 'debt' ? S.everyday()?.id || t.account : t.account; // pay doesn't land on a card
       const sync = cat => { const k = kind(); $('[data-for=cat]', f).hidden = k === 'transfer'; $('[data-for=to]', f).hidden = k !== 'transfer'; const l = k === 'income' ? S.INCOME_CATS : S.SPEND_CATS; f.elements.category.innerHTML = html`${options(l.includes(cat) || !cat ? l : [...l, cat], cat)}`; };
       sync(t.category);
-      f.querySelectorAll('[name=type]').forEach(r => r.addEventListener('change', () => sync(kind() === 'transfer' ? '' : S.guessCategory(f.elements.desc.value, kind()))));
+      f.querySelectorAll('[name=type]').forEach(r => r.addEventListener('change', () => { if (isNew && !fresh && !chosen && !said) f.elements.account.value = usual(kind()); sync(kind() === 'transfer' ? '' : S.guessCategory(f.elements.desc.value, kind())); }));
       f.elements.category.addEventListener('change', () => { picked = true; });
       f.elements.desc.addEventListener('input', e => { if (!picked && kind() !== 'transfer') f.elements.category.value = S.guessCategory(e.target.value, kind()); });
-      let chosen = false; f.elements.account.addEventListener('change', () => { chosen = true; });
-      f.elements.typed?.addEventListener('input', e => { const p = S.parseEntry(e.target.value); every = p.every || ''; if (!chosen) f.elements.account.value = p.account || t.account; f.elements.amount.value = p.amount ?? ''; f.elements.date.value = p.date; f.elements.desc.value = p.desc; f.elements.type.value = p.type; sync(p.category); f.elements.category.value = p.category; });
+      f.elements.account.addEventListener('change', () => { chosen = true; said = ''; });
+      /* an amount said in another currency is turned into the home one at today's rate, and says so */
+      const abroad = p => { const n = $('.typed-note', f); if (!n) return; n.hidden = !p.abroad; if (!p.abroad || p.amount == null) return; const put = () => { const r = S.fx(p.abroad); if (r) p.amount = Math.round(p.amount * r * 100) / 100; n.textContent = r ? `Turned into ${MONEY[S.home()]} at today’s rate.` : 'The exchange rate isn’t in yet, so enter what it cost you.'; if (!r) p.amount = null; return r; };
+        if (S.fx(p.abroad)) return put(); const was = f.elements.typed.value, full = p.amount; put(); getQuotes([S.rateSymbol(p.abroad)]).then(() => { if (!f.isConnected || f.elements.typed.value !== was) return; p.amount = full; if (put()) f.elements.amount.value = p.amount.toFixed(2); }, () => {}); };
+      f.elements.typed?.addEventListener('input', e => { const p = S.parseEntry(e.target.value); abroad(p); every = p.every || ''; if (!chosen || p.type === 'transfer') { f.elements.account.value = p.account || usual(p.type); said = p.account || ''; } const tr = $('.as-trade', f); if (tr) { tr.hidden = !p.trade; if (p.trade) { tr.textContent = 'Record it in Invest instead'; tr.onclick = () => tradeDialog(p.trade.symbol || undefined, null, { ...p.trade, date: p.date }); } } if (p.to) f.elements.to.value = p.to; const rep = $('.rep', f), known = every && S.db.bills.some(b => S.merchant(b.desc) === S.merchant(p.desc)); if (rep) { rep.hidden = !every || known || p.type === 'transfer'; rep.lastElementChild.textContent = { weekly: 'Repeats every week', biweekly: 'Repeats every two weeks', monthly: 'Repeats every month', yearly: 'Repeats every year' }[every] || ''; } f.elements.amount.value = p.amount == null ? '' : p.amount % 1 ? p.amount.toFixed(2) : p.amount; if (!dated) f.elements.date.value = p.date; f.elements.desc.value = p.desc; f.elements.type.value = p.type; sync(p.category); f.elements.category.value = p.category; });
     },
     onSubmit: v => {
       const amount = Math.round(+v.amount * 100) / 100; if (!(amount > 0)) return ['Enter an amount above zero.', 'amount']; if (!v.date) return ['Pick a date.', 'date']; if (v.type === 'transfer' && v.account === v.to) return ['Pick two different accounts to move money between.', 'to'];
-      const n = { id: isNew ? S.uid() : t.id, date: v.date, desc: v.desc.trim() || (v.type === 'transfer' ? 'Transfer' : v.category), amount, type: v.type, category: v.type === 'transfer' ? '' : v.category, account: v.account, notes: v.notes.trim(), ...(v.type === 'transfer' ? { to: v.to } : {}), ...(t.due ? { due: t.due } : {}), ...(!isNew && t.read ? { read: t.read } : {}), ...(t.holding && v.type === 'income' ? { holding: t.holding } : {}) };
+      const key = [v.type, amount, v.date, S.merchant(v.desc)].join(), same = isNew && !t.billId && v.desc.trim() && twice !== key && S.db.tx.find(x => x.type === v.type && x.amount === amount && x.date === v.date && S.merchant(x.desc) === S.merchant(v.desc));
+      const back = S.addMonths(S.today(), -60), far = isNew && v.date < back && twice !== v.date + key; if (far) { twice = v.date + key; return [`That is ${date(v.date, 'mdy')}. Press Add again if the year is right.`, 'date']; }
+      if (same && twice !== v.date + key) { twice = key; return [`You already have ${same.desc}, ${cash(amount)} on ${date(v.date, 'md')}. Press Add again if this is another one.`, 'desc']; }
+      const n = { id: isNew ? S.uid() : t.id, date: v.date, desc: v.desc.trim() || (v.type === 'transfer' ? 'Transfer' : v.category), amount, type: v.type, category: v.type === 'transfer' ? '' : v.category, account: v.account, notes: v.notes.trim(), ...(v.type === 'transfer' ? { to: v.to } : {}), ...(t.due ? { due: t.due } : {}), ...(!isNew && t.read ? { read: t.read } : {}), ...(t.holding && v.type === 'income' ? { holding: t.holding, ...(t.place != null ? { place: t.place } : {}) } : {}) };
       const i = isNew ? -1 : S.db.tx.findIndex(x => x.id === t.id);
       if (!isNew && (i < 0 || S.removedElsewhere(d => d.tx.some(x => x.id === t.id)))) return void toast('That one was deleted in another tab.');
-      if (n.type !== 'transfer') S.learn(n); S.db.settings.lastAccount = n.account;
-      if (isNew) S.db.tx.push(n); else S.db.tx[i] = n;
+      if (n.type !== 'transfer') { S.learn(n); if (said !== n.account) S.db.settings.lastAccount = n.account; } // an account named once in passing isn't the new usual one
+      const bills = isNew && structuredClone(S.db.bills), had = S.db.tx[i]; if (isNew) S.db.tx.push(n); else S.db.tx[i] = n;
       if (t.billId) { const b = S.db.bills.find(x => x.id === t.billId); if (b) S.settle(b); }
-      if (isNew) S.recurring(); const settled = isNew && !t.billId && S.db.bills.find(b => b.paid?.some(x => x.id === n.id)), again_ = isNew && every && !settled && n.type !== 'transfer' && !S.db.bills.some(b => S.merchant(b.desc) === S.merchant(n.desc));
+      const repeats = v.repeats && $('dialog[open] .rep')?.hidden === false && n.type !== 'transfer'; if (repeats) S.db.bills.push({ id: S.uid(), type: n.type, desc: n.desc, amount: n.amount, every, next: S.upcoming(S.nextDate(n.date, every), every), category: n.category, account: n.account });
+      if (isNew) S.recurring(); const settled = isNew && !t.billId && S.db.bills.find(b => b.paid?.some(x => x.id === n.id)), again_ = isNew && every && !repeats && !settled && n.type !== 'transfer' && !S.db.bills.some(b => S.merchant(b.desc) === S.merchant(n.desc));
+      const may = isNew && !t.billId && !settled && !repeats && S.db.bills.find(b => S.couldBe(b, n)), take = may && [`That was my ${may.type === 'income' ? date(may.next) + ' pay' : may.desc}`, () => { const was = structuredClone(S.db.bills); S.paidWith(may.id, n.id); commit(`${may.desc} marked ${may.type === 'income' ? 'received' : 'paid'}. Next is ${date(S.db.bills.find(b => b.id === may.id).next)}`, () => { S.db.bills = was; commit(); }); }];
       const went = isNew ? landed([n]) : { where: '' }, lim = n.type === 'expense' && S.monthOf(n.date) === S.monthOf(S.today()) && S.budgets(S.monthOf(S.today())).find(b => b.cat === n.category && b.limit), rest = lim && lim.limit - lim.spent, tell = !lim ? '' : rest >= 0 ? `. ${round(rest)} left for ${n.category}` : `. ${n.category} is ${round(-rest)} over its limit`;
-      commit((isNew ? `Added ${n.desc}, ${cash(n.amount)}${went.where}${settled ? `. That settles your ${settled.desc} ${settled.type === 'income' ? 'payday' : 'bill'}` : ''}${tell}` : 'Changes saved') + (n.date > S.today() ? `. It counts from ${date(n.date, 'mdy')}.` : ''), undefined, false, again_ ? [n.type === 'income' ? 'Repeat it as pay' : 'Repeat it as a bill', () => billDialog(null, { type: n.type, desc: n.desc, amount: n.amount, every, category: n.category, account: n.account, next: S.upcoming(S.nextDate(n.date, every), every) })] : went.show);
+      commit((isNew ? `Added ${n.desc}, ${cash(n.amount)}${went.where}${repeats ? `. It’s in Plan ${{ weekly: 'every week', biweekly: 'every two weeks', monthly: 'every month', yearly: 'every year' }[every]} from now on` : settled ? `. That settles your ${settled.desc} ${settled.type === 'income' ? 'payday' : 'bill'}` : ''}${tell}` : 'Changes saved') + (n.date > S.today() ? `. It counts from ${date(n.date, 'mdy')}.` : ''), isNew ? () => { S.db.tx = S.db.tx.filter(x => x.id !== n.id); S.db.bills = bills; commit(); } : () => { const k = S.db.tx.findIndex(x => x.id === n.id); if (k >= 0) S.db.tx[k] = had; commit(); }, isNew && 7000, take ? take : again_ ? [n.type === 'income' ? 'Repeat it as pay' : 'Repeat it as a bill', () => billDialog(null, { type: n.type, desc: n.desc, amount: n.amount, every, category: n.category, account: n.account, next: S.upcoming(S.nextDate(n.date, every), every) })] : went.show);
     }
   });
 }
@@ -580,7 +590,7 @@ function billDialog(id, start) {
 function symbolSearch(f, onPick, custom) {
   const input = f.elements.find, box = $('.found', f); let timer, n = 0;
   input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(), me = ++n; if (q.length < 1) { box.replaceChildren(); return; }
-    timer = setTimeout(async () => { let r = null; try { r = (await api('search', { q })).results; } catch { /* message below */ } if (me !== n) return; if (custom) r = r?.filter(x => !/^(INDEX|CURRENCY)$/.test(x.type)); // those cannot be owned
+    timer = setTimeout(async () => { let r = null; try { r = (await api('search', { q, ...(S.region() === 'us' ? {} : { near: 'ca' }) })).results; } catch { /* message below */ } if (me !== n) return; if (custom) r = r?.filter(x => !/^(INDEX|CURRENCY)$/.test(x.type)); // those cannot be owned
       const own = custom && q.length > 2 ? { symbol: q.toUpperCase(), name: q, custom: true } : null;
       box.innerHTML = html`${r?.length ? r.map(x => html`<button type="button" data-s="${x.symbol}"><b>${x.symbol}</b><span>${x.name}</span><small>${x.exchange || ''}</small></button>`) : html`<p class="empty">${r ? 'No match. Try the company name.' : 'Search is unavailable right now.'}</p>`}${own ? html`<button type="button" class="own"><b>Not listed</b><span>Add “${q}” and set its price yourself</span></button>` : ''}`;
       box.querySelectorAll('button').forEach((b, i) => { b.onclick = e => { const x = r?.[i] || own; onPick(x); input.value = x.custom ? x.name : `${x.symbol}, ${x.name}`; box.replaceChildren(); if (!e.detail) (f.elements.shares || $('footer .solid', f))?.focus(); }; }); }, 250); });
@@ -596,16 +606,16 @@ const placeReady = f => { const s = f.elements.place, own = f.elements.newplace.
 /* a portfolio set up, renamed or taken away. Its holdings go along with it */
 function folioDialog(name) {
   const f0 = name == null ? null : S.folios().find(f => f.name === name), back = () => { const h = structuredClone(S.db.holdings), l = structuredClone(S.db.folios), at = ui.place; return () => { S.db.holdings = h; S.db.folios = l; ui.place = at; commit(); }; };
-  const kinds = kindsIn(S.region()), extra = f0?.kind && !kinds.includes(f0.kind) ? [f0.kind] : [];
+  const kinds = kindsIn(S.region()), extra = f0?.kind && !kinds.includes(f0.kind) ? [f0.kind] : [], loose = f0 ? [] : S.db.holdings.filter(h => h.trades.some(t => !t.place));
   dialog({
     title: f0 ? f0.name || 'No account' : 'Add a portfolio', action: f0 ? 'Save' : 'Add portfolio',
     danger: f0?.empty ? { label: 'Remove', run: () => { const undo = back(); S.db.folios = S.db.folios.filter(f => f.name !== name); if (ui.place === name) ui.place = null; commit(`${name} removed`, undo); } } : null,
-    body: html`${field('Kind of account', html`<select name="kind" ${f0 ? '' : raw('autofocus')}>${options([['', 'Choose one'], ...[...extra, ...kinds].map(k => [k, KINDS[k].name])], f0?.kind || '')}</select>`)}${field('Name', html`<input name="name" maxlength="30" autocomplete="off" value="${f0?.name || ''}" placeholder="${S.region() === 'us' ? 'Roth IRA' : 'TFSA'}">`)}`,
+    body: html`${field('Kind of account', html`<select name="kind" ${f0 ? '' : raw('autofocus')}>${options([['', 'Choose one'], ...[...extra, ...kinds].map(k => [k, KINDS[k].name])], f0?.kind || '')}</select>`)}${field('Name', html`<input name="name" maxlength="30" autocomplete="off" value="${f0?.name || ''}" placeholder="${S.region() === 'us' ? 'Roth IRA' : 'TFSA'}">`)}${loose.length ? html`<fieldset class="x-move"><legend>Move these into it</legend>${loose.map(h => html`<label class="check"><input type="checkbox" name="mv-${h.id}"><span>${h.cash ? 'Cash' : short(h.symbol)}<small>${h.cash ? '' : h.name}</small></span></label>`)}</fieldset>` : ''}`,
     ready: f => { const k = f.elements.kind, n = f.elements.name; let auto = !n.value; const say = () => { if (auto) n.value = KINDS[k.value]?.name || ''; }; n.addEventListener('input', () => { auto = !n.value; }); k.addEventListener('change', say); say(); },
     onSubmit: v => {
       const to = v.name.trim(); if (!to) return ['Give it a name.', 'name'];
       const same = S.folios().find(f => f.name && f.name.toLowerCase() === to.toLowerCase()), undo = back();
-      if (!f0) { if (same) return ['You already have one with that name.', 'name']; S.db.folios.push({ id: S.uid(), name: to, kind: v.kind }); ui.place = to; return commit(`${to} added`, undo); }
+      if (!f0) { if (same) return ['You already have one with that name.', 'name']; S.db.folios.push({ id: S.uid(), name: to, kind: v.kind }); const go = loose.filter(h => v['mv-' + h.id]); go.forEach(h => h.trades.forEach(t => { if (!t.place) t.place = to; })); ui.place = to; return commit(`${to} added${go.length ? `, with ${go.length === 1 ? 'one holding' : go.length + ' holdings'}` : ''}`, undo); }
       if (same && same.name !== name && name) return ['You already have one with that name.', 'name'];
       const into = same && same.name !== name ? same.name : to; S.renameFolio(name, into, v.kind); if (ui.place === name) ui.place = into; commit('Portfolio saved', undo);
     }
@@ -637,10 +647,14 @@ function cashDialog(id) {
 const placeNow = h => [...h.trades].sort((a, b) => a.date < b.date ? 1 : -1).map(t => t.place || '').find((p, _, l) => S.position({ ...h, trades: h.trades.filter(t => (t.place || '') === p) }).shares > 0 || l.length === 1) ?? h.trades.at(-1)?.place ?? '';
 /* a trade can be paid from, or into, an account you hold money in */
 const moneyAccounts = kept => S.db.accounts.filter(a => a.kind !== 'debt' || a.id === kept).map(a => [a.id, a.name]); // a link already made stays offered
-function tradeDialog(symbol, id) {
+/* a stock can be opened from several places: the link back names the one it was */
+const CAME = { research: 'Research', news: 'News', overview: 'Home' }; let came = '';
+addEventListener('hashchange', e => { const a = new URL(e.oldURL).hash.split('/'), b = location.hash.split('/'); if (b[1] === 'portfolio' && b[2] && !(a[1] === 'portfolio' && a[2])) came = CAME[a[1] || 'overview'] ? (a[1] || 'overview') : ''; }, true);
+const crumb = () => html`<a class="crumb" href="#/${came || 'portfolio'}">${icon('back')}${CAME[came] || 'Portfolio'}</a>`;
+function tradeDialog(symbol, id, start) {
   const h = S.db.holdings.find(x => x.symbol === symbol), t = h?.trades.find(x => x.id === id); let hit = null;
   const into = moneyAccounts(t?.money), has = v => into.some(x => x[0] === v), used = has(S.db.settings.moneyAccount) ? S.db.settings.moneyAccount : '';
-  const paying = t ? t.money || '' : used, receiving = used || (has(S.db.settings.lastAccount) ? S.db.settings.lastAccount : into[0]?.[0]), dividends = !!h && !t && into.length > 0;
+  const paying = t ? t.money || '' : h ? used : '', receiving = used || (has(S.db.settings.lastAccount) ? S.db.settings.lastAccount : into[0]?.[0]), dividends = !!h && !t && into.length > 0, places = h ? [...new Set(h.trades.map(x => x.place || ''))] : [];
   const kinds = [['buy', 'Bought'], ['sell', 'Sold'], ...(dividends ? [['dividend', 'Dividend']] : [])];
   /* the rate of past days, asked as soon as the date is chosen so it is normally there on saving */
   const dayRates = new Map();
@@ -663,6 +677,8 @@ function tradeDialog(symbol, id) {
     return { typed: { cur: c, price: +v.price, fee: +v.fee || 0, ...(c === S.home() ? {} : S.toHome()), ...(c === S.home() ? {} : same ? { fx: same } : past > 0 ? { fx: past * (c === 'GBp' ? 0.01 : 1) } : { fx: S.fx(c), ...(day < S.today() ? { about: true } : {}) }), done: true } };
   };
   const draft = (v, day, cur) => { const own = rateFor(day, cur, !!v.money || !!v.pcur && v.pcur !== cur), as = typedAs(v, day, cur); return { ...draft_(v, day), ...own, ...as, ...(as.typed && S.typedPrice(as.typed, cur, own.fx) || {}) }; };
+  /* the total can be typed in place of the price, which is then worked out from it */
+  let byTotal = false; const figures = v => byTotal && +v.price > 0 && +v.shares > 0 ? { ...v, price: String(+(+v.price / +v.shares).toPrecision(9)) } : v;
   const draft_ = (v, day) => ({ id: t?.id || S.uid(), type: v.type || 'buy', shares: +v.shares, price: +v.price, fee: +v.fee || 0, date: day, ...(t?.opening && t.date === day ? { opening: true } : {}), ...(t?.split && t.date === day ? { split: t.split } : {}), ...(t?.nosplit && t.date === day ? { nosplit: t.nosplit } : {}), ...(v.money ? { money: v.money } : {}), place: placeIn(v) });
   /* what Activity already has that looks like this money, as last shown in the form */
   const shown = { trade: '', dividend: '' }; let onChange = () => {};
@@ -673,21 +689,23 @@ function tradeDialog(symbol, id) {
     shown[kind] = entry?.id || '';
     if (entry) box.querySelector('span').textContent = `Activity already has ${cash(entry.amount)} on ${date(entry.date)} in ${S.accountName(account)}, “${entry.desc}”. ${says}`;
   };
+  const fee = field('Fee', html`<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" value="${t?.typed?.fee ?? (t?.fee || '')}" placeholder="0.00">`);
   dialog({
     title: t ? 'Edit trade' : h ? 'Record a trade' : 'Add a holding', action: t ? 'Save changes' : h ? 'Record trade' : 'Add holding',
     danger: t && h.trades.length > 1 ? { label: 'Delete', run: () => { if (S.oversold(h.trades.filter(x => x !== t)) && !S.oversold(h.trades)) return toast('A later sale needs these shares. Delete that sale first.'); drop(() => h.trades, t, 'Trade deleted'); } } : null,
-    body: html`${h ? html`<p class="sub">${symbol}, ${h.name}</p><fieldset class="seg"><legend class="sr">Kind</legend>${kinds.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t?.type || 'buy') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>` : html`${symbol ? '' : ownKind('stock')}${finder}`}
-      <div data-for="trade"><div class="two">${field('Shares or units', html`<input name="shares" type="number" step="any" min="0" inputmode="decimal" value="${t?.shares ?? ''}">`)}${field(h ? 'Price each' : 'Price you paid each', html`<input name="price" type="number" step="any" min="0" inputmode="decimal" value="${t?.typed?.price ?? t?.price ?? ''}">`, html`<span id="cur"></span>`)}</div>
-        <div class="two">${field('Currency', html`<select name="pcur">${options(moneys(h && S.currencyOf(h), S.home()), t?.typed?.cur || h && S.currencyOf(h) || S.home())}</select>`)}${field('Fee', html`<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" value="${t?.typed?.fee ?? (t?.fee || '')}" placeholder="0.00">`)}</div></div>
+    body: html`${h ? html`<p class="sub">${symbol}, ${h.name}</p><fieldset class="seg"><legend class="sr">Kind</legend>${kinds.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t?.type || start?.type || 'buy') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>` : html`${symbol ? '' : ownKind('stock')}${finder}`}
+      <div data-for="trade"><div class="two">${field('Shares or units', html`<input name="shares" type="number" step="any" min="0" inputmode="decimal" value="${t?.shares ?? start?.shares ?? ''}">`)}${field(h ? 'Price each' : 'Price you paid each', html`<input name="price" type="number" step="any" min="0" inputmode="decimal" value="${t?.typed?.price ?? t?.price ?? start?.price ?? ''}">`, html`<span id="cur"></span><button type="button" class="link" id="use-now" hidden></button>`)}</div>${t ? '' : html`<button type="button" class="link by-total">Enter the total you paid instead</button>`}
+        <div class="${h ? 'two' : ''}">${field('Currency', html`<select name="pcur">${options(moneys(h && S.currencyOf(h), S.home()), t?.typed?.cur || h && S.currencyOf(h) || S.home())}</select>`)}${h ? fee : ''}</div></div>
       ${dividends ? html`<div data-for="dividend" hidden>${field('Amount received ($)', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal">`, `In ${MONEY[S.home()]}, as it reached the account.`)}</div>` : ''}
-      <div class="two">${field(h ? 'Date' : 'Date you bought', html`<input name="date" type="date" value="${t?.date || S.today()}" max="${S.today()}">`)}</div><div data-for="trade">${placeField(t ? t.place || '' : ui.place ?? (h ? placeNow(h) : ''))}</div>
-      ${into.length ? html`<div data-for="trade">${field('Paid from', html`<select name="money">${options([['', 'None, no balance changes'], ...into], paying)}</select>`, html`<span id="money-note"></span>`)}<label class="check" data-same="trade" hidden><input type="checkbox" name="counted"> <span></span></label></div>` : ''}
+      <div class="two">${field(h ? 'Date' : 'Date you bought', html`<input name="date" type="date" value="${t?.date || start?.date || S.today()}" max="${S.today()}">`)}</div>${dividends && places.length > 1 ? html`<div data-for="dividend" hidden>${field('Held in', html`<select name="at">${options(places.map(p => [p, p || 'No account']), places.includes(ui.place) ? ui.place : placeNow(h))}</select>`)}</div>` : ''}<div data-for="trade">${placeField(t ? t.place || '' : start?.place ?? ui.place ?? (h ? placeNow(h) : S.folios().some(x => x.name === S.db.settings.lastPlace) ? S.db.settings.lastPlace : S.folios().length === 1 ? S.folios()[0].name : ''))}</div>
+      ${h ? '' : html`<button type="button" class="link add-note more-pay">Add a fee${into.length ? ' or take it from an account' : ''}</button>`}<div class="more-box" ${h ? '' : raw('hidden')}>${h ? '' : fee}${into.length ? html`<div data-for="trade">${field('Paid from', html`<select name="money">${options([['', 'None, no balance changes'], ...into], paying)}</select>`, html`<span id="money-note"></span>`)}<label class="check" data-same="trade" hidden><input type="checkbox" name="counted"> <span></span></label></div>` : ''}</div>
       ${dividends ? html`<div data-for="dividend" hidden>${field('Paid into', html`<select name="into">${options(into, receiving)}</select>`)}<label class="check" data-same="dividend" hidden><input type="checkbox" name="samediv"> <span></span></label></div>` : ''}`,
     ready: f => {
       placeReady(f); f.elements.what?.forEach(x => x.addEventListener('change', () => { if (x.value === 'cash' && x.checked) cashDialog(); }));
       const kind = () => f.elements.type?.value || 'buy', pcur = f.elements.pcur; let chosen = !!t;
       /* the currency starts as the one it trades in, until another is picked */
-      const trades = c => { if (!c || chosen) return; if (![...pcur.options].some(o => o.value === c)) pcur.append(new Option(moneys(c)[0][1], c)); pcur.value = c; };
+      const trades = c => { if (!c || chosen || !start && f.elements.price.value) return; // a price already typed keeps the currency it was typed in
+        if (![...pcur.options].some(o => o.value === c)) pcur.append(new Option(moneys(c)[0][1], c)); pcur.value = c; };
       pcur.addEventListener('change', () => { chosen = true; const c = pcur.value; if (c !== S.home() && !S.fx(c)) getQuotes([S.rateSymbol(c)]).then(() => { if (f.isConnected) sync(); }, () => {}); });
       const say = (v, day, cur) => {
         const q = S.quote(h ? symbol : v.symbol), now = q?.price ? `Now ${price(q.price, q.currency)}${/^(CAD|USD)$/.test(q.currency) ? ' ' + q.currency : ''}` : '', c = pcur.value; if (!cur || c === cur || !(+v.price > 0)) return now;
@@ -699,10 +717,13 @@ function tradeDialog(symbol, id) {
         if (!t && h) f.querySelector('footer .solid').textContent = got ? 'Add dividend' : 'Record trade';
         const money = f.elements.money, w = Object.fromEntries(new FormData(f)), on = w.date || S.today(), its = currency(h ? symbol : w.symbol, w.pcur);
         for (const c of new Set([its, w.pcur])) if (c && c !== S.home() && on < S.today() && (its !== S.home() || w.pcur !== its)) askRate(c, on);
-        $('#cur', f).textContent = say(w, on, its); if (!money) return;
+        const q_ = S.quote(h ? symbol : w.symbol), offerNow = !t && !got && q_?.price > 0 && w.price === '' && on === S.today() && (w.pcur || its) === q_.currency && !byTotal, use = $('#use-now', f);
+        use.hidden = !offerNow; if (offerNow) { use.textContent = `Use the latest price, ${price(q_.price, q_.currency)}`; use.onclick = () => { f.elements.price.value = +q_.price.toPrecision(7); sync(); f.elements.price.dispatchEvent(new Event('input', { bubbles: true })); }; }
+        $('#cur', f).textContent = offerNow ? '' : say(figures(w), on, its); if (!money) return;
         money.closest('label').querySelector('span').textContent = k === 'sell' ? 'Paid into' : 'Paid from';
-        const v = Object.fromEntries(new FormData(f)), acc = money.value, day = v.date || S.today(), cur = its;
-        $('#money-note', f).textContent = !acc ? '' : S.typedSince(acc, day) ? `The balance of ${S.accountName(acc)} was typed after that date, so it already includes this and stays as it is.` : pcur.value !== S.home() ? `Moves the amount in ${MONEY[S.home()]} at that day’s rate.` : '';
+        const v = figures(Object.fromEntries(new FormData(f))), acc = money.value, day = v.date || S.today(), cur = its;
+        const made = acc && +v.shares > 0 && +v.price > 0 && cur ? draft(v, day, cur) : null, moved = made && (cur === S.home() ? 1 : made.fx) * (made.shares * made.price + (k === 'sell' ? -1 : 1) * (made.fee || 0)), left = moved > 0 && !(t && t.money === acc) ? S.balance(S.db.accounts.find(a => a.id === acc)) + (k === 'sell' ? moved : -moved) : null;
+        $('#money-note', f).textContent = !acc ? '' : !S.typedSince(acc, day) && left != null && !got ? `${S.accountName(acc)} will be at ${cash(left)}${left < 0 ? ', below zero' : ''}.` : S.typedSince(acc, day) ? `The balance of ${S.accountName(acc)} was typed after that date, so it already includes this and stays as it is.` : pcur.value !== S.home() ? `Moves the amount in ${MONEY[S.home()]} at that day’s rate.` : '';
         offer(f, 'trade', !got && acc && +v.shares > 0 && v.price !== '' && cur ? S.entryFor(draft(v, day, cur), cur) : null, acc, 'Don’t count it again.');
         if (dividends) offer(f, 'dividend', got && +v.amount > 0 ? S.dividendEntry(Math.round(+v.amount * 100) / 100, day, v.into) : null, v.into, 'That is this dividend, so don’t add it again.');
       };
@@ -712,31 +733,35 @@ function tradeDialog(symbol, id) {
         try { dayRates.set(key, (await api('fx', { pair, dates: day })).rates[day] || 0); } catch { dayRates.delete(key); }
         if (f.isConnected && dayRates.get(key)) sync();
       };
+      const swap = $('.by-total', f); if (swap) swap.onclick = () => { byTotal = !byTotal; f.elements.price.closest('label').querySelector('span').textContent = byTotal ? (kind() === 'sell' ? 'Total you received' : 'Total you paid') : h ? 'Price each' : 'Price you paid each'; swap.textContent = byTotal ? 'Enter the price each instead' : 'Enter the total you paid instead'; f.elements.price.value = ''; sync(); f.elements.price.focus(); };
+      const morePay = $('.more-pay', f); if (morePay) morePay.onclick = () => { $('.more-box', f).hidden = false; morePay.remove(); f.elements.fee.focus(); };
       f.addEventListener('input', e => { if (e.target.matches('[name=shares],[name=price],[name=fee],[name=amount]')) sync(); });
       onChange = sync; f.addEventListener('change', sync); sync();
       if (!h) {
         symbolSearch(f, async r => { hit = r; f.elements.symbol.value = r.symbol; if (r.custom) return sync(); try { await getQuotes([r.symbol]); const c = S.quote(r.symbol)?.currency; if (S.rateSymbol(c)) await getQuotes([S.rateSymbol(c)]); } catch { /* price stays blank */ } const q = S.quote(r.symbol); if (q && f.isConnected) { trades(q.currency); sync(); } }, true);
-        if (symbol) { f.elements.find.value = symbol; f.elements.symbol.value = symbol; trades(S.quote(symbol)?.currency); sync(); }
+        const again = document.createElement('button'); again.className = 'quiet'; again.textContent = 'Add and enter another'; again.onclick = () => { f.again = true; }; $('footer .solid', f).before(again); $('footer .solid', f).addEventListener('click', () => { f.again = false; }); $('footer', f).classList.add('three');
+        if (start?.name && !symbol) { f.elements.find.value = start.name; setTimeout(() => f.elements.find.dispatchEvent(new Event('input', { bubbles: true }))); }
+        if (symbol) { f.elements.find.value = symbol; f.elements.symbol.value = symbol; trades(S.quote(symbol)?.currency); sync(); if (!S.quote(symbol)) getQuotes([symbol]).then(() => { if (f.isConnected) { trades(S.quote(symbol)?.currency); sync(); } }, () => {}); }
         f.elements.find.addEventListener('input', () => { f.elements.symbol.value = ''; });
       }
     },
-    onSubmit: v => {
-      const s = h ? symbol : v.symbol; if (!s) return ['Pick a stock, fund or coin from the list. If it isn’t there, choose Not listed.', 'find'];
+    onSubmit: (v, f) => {
+      v = figures(v); const s = h ? symbol : v.symbol; if (!s) return ['Pick a stock, fund or coin from the list. If it isn’t there, choose Not listed.', 'find'];
       const day = v.date || S.today(), gone = () => void toast('That one was deleted in another tab.');
       if (h && (!S.db.holdings.includes(h) || S.removedElsewhere(d => d.holdings.some(x => x.id === h.id)))) return gone();
       if (t && (!h.trades.includes(t) || S.removedElsewhere(d => d.holdings.some(x => x.trades.some(o => o.id === t.id))))) return gone();
       if (v.type === 'dividend') {
         const amount = Math.round(+v.amount * 100) / 100; if (!(amount > 0)) return ['Enter the amount you received.', 'amount']; if (day > S.today()) return ['Pick today or an earlier date.', 'date'];
-        const got = { id: S.uid(), date: day, desc: `Dividend, ${short(symbol)}`, amount, type: 'income', category: 'Investment income', account: v.into, notes: '', holding: symbol };
+        const got = { id: S.uid(), date: day, desc: `Dividend, ${short(symbol)}`, amount, type: 'income', category: 'Investment income', account: v.into, notes: '', holding: symbol, ...(places.length > 1 ? { place: v.at || '' } : {}) };
         const same = S.dividendEntry(amount, day, v.into);
         if (same && shown.dividend !== same.id) { onChange(); return ['Activity may already have this dividend. See the choice under Paid into, then add it.', 'into']; }
         if (same && v.samediv) {
-          const was = { holding: same.holding, category: same.category }; Object.assign(same, { holding: symbol, category: 'Investment income' });
-          return commit(`Marked as the ${short(symbol)} dividend. Nothing added`, () => { const x = S.db.tx.find(o => o.id === same.id); if (x) { x.category = was.category; delete x.holding; } commit(); });
+          const was = { holding: same.holding, category: same.category }; Object.assign(same, { holding: symbol, category: 'Investment income', ...(places.length > 1 ? { place: v.at || '' } : {}) });
+          return commit(`Marked as the ${short(symbol)} dividend. Nothing added`, () => { const x = S.db.tx.find(o => o.id === same.id); if (x) { x.category = was.category; delete x.holding; delete x.place; } commit(); });
         }
         S.db.tx.push(got); return commit(`Dividend added to ${S.accountName(v.into)}`, () => { S.db.tx = S.db.tx.filter(x => x.id !== got.id); commit(); });
       }
-      if (!(+v.shares > 0)) return ['Enter how many shares or units.', 'shares']; if (!(+v.price >= 0) || v.price === '') return ['Enter the price for each one.', 'price'];
+      if (!(+v.shares > 0)) return ['Enter how many shares or units.', 'shares']; if (!(+v.price >= 0) || v.price === '') return [byTotal ? 'Enter the total.' : 'Enter the price for each one.', 'price'];
       if (v.place === NEW && !placeIn(v)) return ['Give the account a name.', 'newplace']; if (+v.fee < 0) return ['A fee can’t be negative.', 'fee']; if (day > S.today()) return ['Pick today or an earlier date.', 'date'];
       const own = h || S.db.holdings.find(x => x.symbol === s), cur = currency(s, v.pcur) || own?.currency || '';
       if (cur && v.pcur && v.pcur !== cur && (!S.fx(v.pcur) || !S.fx(cur))) { refresh(); return ['The exchange rate hasn’t loaded yet. Try again in a moment.', 'pcur']; }
@@ -749,7 +774,7 @@ function tradeDialog(symbol, id) {
       const same = v.money ? S.entryFor(n, cur) : null;
       if (same && shown.trade !== same.id) { onChange(); return ['Activity may already have this money. See the choice under the account, then save.', 'money']; }
       if (same && v.counted) n.seen = same.id;
-      if (v.money !== undefined) S.db.settings.moneyAccount = v.money;
+      if (v.money !== undefined && (h || v.money)) S.db.settings.moneyAccount = v.money; if (!h) S.db.settings.lastPlace = n.place || '';
       if (own) { if (t) own.trades[own.trades.indexOf(t)] = n; else own.trades.push(n); } else S.db.holdings.push({ id: S.uid(), symbol: s, name: hit?.name || s, sector: hit?.sector || '', type: '', currency: cur || v.pcur || S.home(), account: n.place, manual: hit?.custom ? n.price : null, custom: !!hit?.custom, trades: [n] });
       const watched = S.db.watch.indexOf(s); S.db.watch = S.db.watch.filter(x => x !== s);
       const undo = () => {
@@ -761,6 +786,7 @@ function tradeDialog(symbol, id) {
       };
       const said = t ? 'Changes saved' : 'Trade recorded', stood = v.money && n.fxAbout && !n.seen; // today’s rate moved the account
       commit(stood ? `${said}. The rate for ${date(day)} couldn’t be had, so today’s is used for now` : said, undo, stood && 9000); refresh(); fillRates();
+      if (f.again) setTimeout(() => tradeDialog(undefined, null, { place: n.place || '', date: day }), 0);
     }
   });
 }
@@ -803,8 +829,8 @@ function regionDialog() {
     onSubmit: v => {
       const old = structuredClone(S.db), moved = v.home !== was, k = moved && v.turn === 'turn' && own ? S.fx(v.home) : null; if (moved && own && v.turn === 'turn' && !k) return ['The exchange rate hasn’t loaded yet. Try again in a moment, or keep the same numbers.', 'home'];
       if (S.db.sample) { const next = S.sample(v.region); next.settings = { ...S.db.settings, ...next.settings }; S.carry(S.joined(S.db), next); S.replaceAll(next); }
-      if (k) S.convertHome(1 / k);
-      const s = S.db.settings; s.region = v.region; s.home = v.home; if (moved) delete s.valueIn;
+      const had = k ? S.db.accounts.map(a => S.balance(a)) : []; if (k) S.convertHome(1 / k);
+      const s = S.db.settings; s.region = v.region; s.home = v.home; S.db.accounts.forEach((a, i) => { if (!k || had[i] == null) return; const off = Math.round((had[i] / k - S.balance(a)) * 100) / 100; if (off) S.shiftBalance(a, off); }); // shares paid for from an account keep their own day's rate, so the balance itself is what is matched if (moved) delete s.valueIn;
       const redo = () => { ui.place = null; ui.month = ui.when = null; ui.year = ''; news.clear(); news.forget(); localStorage.removeItem('mb_first'); banner(); };
       redo(); commit(`Set to ${REGIONS[v.region]}, in ${MONEY[v.home]}`, () => { S.replaceAll(old); redo(); commit(); refresh(); }, true); paintBoard(null); refresh();
     }

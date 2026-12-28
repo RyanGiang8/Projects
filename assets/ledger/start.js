@@ -10,7 +10,7 @@ export function steps() {
     { id: 'accounts', name: 'Add your accounts', done: mine && (S.db.accounts.length > 1 || S.db.accounts.some(a => a.opening || S.balance(a))) },
     { id: 'spending', name: 'Bring in your spending', done: mine && tx.length > 0 },
     { id: 'budgets', name: 'Set your limits', done: mine && Object.keys(S.db.budgets).length > 0 },
-    { id: 'plan', name: 'Add your bills and a goal', done: mine && (S.db.bills.length > 0 || S.recurring().length > 0) && S.db.goals.length > 0 },
+    { id: 'plan', name: 'Add your bills', done: mine && (S.db.bills.length > 0 || S.recurring().length > 0) },
     { id: 'invest', name: 'Follow your investments', optional: true, done: mine && (S.db.holdings.length > 0 || S.db.watch.length > 0) }
   ];
 }
@@ -30,7 +30,7 @@ export default function (ctx) {
     spending: () => html`<div class="ways2"><div><h3>From your bank, all at once</h3><ol><li>Download a statement or a CSV from your bank, or take a screenshot of your bank’s app. A photo of a receipt works too.</li><li>Upload it here. Files are read on this device and never leave it.</li><li>Look over every line before it’s added.</li></ol><button type="button" class="solid" data-act="import">Upload a file</button></div>
       <div><h3>One at a time, as you spend</h3><p>Type it the way you’d say it. Try one:</p><label class="typed"><span class="sr">Try typing a purchase</span><input id="try" autocomplete="off" placeholder="farm boy 82.10 yesterday"></label><p id="try-out" class="try-out" aria-live="polite">The amount, date and category get filled in for you.</p></div></div>`,
     budgets: () => html`<p>A limit is what you want to spend in a category each month. Once you have some history, limits can be suggested from what you usually spend.</p><div class="row">${Object.keys(S.suggested()).length ? html`<button type="button" class="solid" data-act="autobudget">Suggest my limits</button>` : ''}<a class="quiet" href="#/plan">Set them myself</a></div>`,
-    plan: () => html`<p>Bills show up on a calendar so you know what’s due before payday. A goal tells you how much to set aside each month.</p><div class="row"><button type="button" class="solid" data-act="bill">Add a bill</button><button type="button" class="quiet" data-act="goal">Add a goal</button></div>`,
+    plan: () => html`<p>Bills show up on a calendar so you know what’s due before payday. Add a goal too if you’re saving for something.</p><div class="row"><button type="button" class="solid" data-act="bill">Add a bill</button><button type="button" class="quiet" data-act="goal">Add a goal</button></div>`,
     invest: () => html`<p>Search for a stock, fund or coin and enter what you paid. Prices, dividends and news follow on their own. If you don’t invest yet, skip this.</p><div class="row"><button type="button" class="solid" data-act="holding">Add a holding</button><button type="button" class="quiet" data-act="watch">Just watch one</button></div>`
   };
   /* the four questions setup() asks, in its order */
@@ -83,13 +83,13 @@ export default function (ctx) {
         if (at === 1 && +v.pay > 0 && !v.payday) return ['Pick your next payday, or clear the pay amount.', 'payday'];
         if (at === 2) for (let i = 0; i < 4; i++) if (+v['a' + i] > 0 && !v['n' + i]) return [`Add the next due date for ${v['b' + i].trim() || 'this bill'}, or clear its amount.`, 'n' + i];
         if (at < LAST) { f.go(at + 1); return ''; }
-        if (!Object.keys(v).some(k => /^(main|save|card|loan|pay|a\d|l-.+)$/.test(k) && +v[k] > 0)) { f.go(0); return ['Enter at least one number, or press Cancel.', 'main']; }
+        if (!Object.keys(v).some(k => /^(main|save|card|loan|pay|a\d|l-.+)$/.test(k) && +v[k] > 0)) v.empty = true; // nothing typed is a clean start, not a mistake
         const old = S.db, was = S.region(), d = S.blank(v.region, v.region === 'us' ? 'USD' : v.region === 'ca' ? 'CAD' : S.home()), n = k => Math.round((+v[k] || 0) * 100) / 100; d.settings.theme = old.settings.theme;
         d.accounts[0].opening = n('main'); if (n('save')) d.accounts.push({ id: 'save', name: 'Savings', kind: 'cash', opening: n('save') }); if (n('card')) d.accounts.push({ id: 'card', name: 'Credit card', kind: 'debt', opening: -n('card') }); if (n('loan')) d.accounts.push({ id: 'loan', name: 'Loan', kind: 'debt', opening: -n('loan') });
         if (n('pay') && v.payday) d.bills.push({ id: S.uid(), type: 'income', desc: 'Pay', amount: n('pay'), every: v.every, next: S.upcoming(v.payday, v.every), category: 'Salary', account: 'main' });
         for (let i = 0; i < 4; i++) if (n('a' + i) && v['n' + i]) { const desc = v['b' + i].trim() || 'Bill'; d.bills.push({ id: S.uid(), type: 'expense', desc, amount: n('a' + i), every: 'monthly', next: S.upcoming(v['n' + i], 'monthly'), category: S.guessCategory(desc), account: 'main' }); }
         for (const k in v) if (k.startsWith('l-') && n(k)) d.budgets[k.slice(2)] = n(k);
-        const added = S.carry(S.joined(old), d), said = `Your numbers are in${added ? `, with the ${added === 1 ? 'one entry' : added + ' entries'} you added` : ''}`, kept = S.replaceAll(d); ui.month = ui.when = ui.sel = null; ui.year = ''; ui.step = null; ctx.banner(); if (v.region !== was) ctx.moved();
+        const added = S.carry(S.joined(old), d), said = `${v.empty ? 'Ready for your first entry' : 'Your numbers are in'}${added ? `, with the ${added === 1 ? 'one entry' : added + ' entries'} you added` : ''}`, kept = S.replaceAll(d); ui.month = ui.when = ui.sel = null; ui.year = ''; ui.step = null; ctx.banner(); if (v.region !== was) ctx.moved();
         if (location.hash === '#/start') ctx.commit(kept && said, undo); else { visit('#/start'); if (kept) ctx.toast(said, undo); }
         function undo() { S.replaceAll(old); if (v.region !== was) ctx.moved(); ui.when = ui.month = null; ui.year = ''; ctx.banner(); ctx.commit(); }
       }

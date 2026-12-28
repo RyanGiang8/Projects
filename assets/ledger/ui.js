@@ -32,7 +32,7 @@ export const date = (d, k = 'md') => F[k].format(typeof d === 'string' ? new Dat
 /* stay: true keeps it until it is closed or another one replaces it, for undoing something big; a number is how many ms it stays */
 export function toast(text, undo, stay, more) {
   $('.toast:not(#unsaved)')?.remove();
-  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.append(text);
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); const say = document.createElement('span'); say.append(text); t.append(say); if (undo && more) t.classList.add('duo');
   const button = (label, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { t.remove(); run?.(); }; t.append(b); };
   if (more) button(...more);
   if (undo) button('Undo', undo);
@@ -84,7 +84,8 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
   const fail = (m, name) => {
     const e = $('.error', d); e.textContent = m; e.hidden = !m; e.style.bottom = ($('footer', form)?.offsetHeight || 0) + 'px'; // stays in sight, just above the buttons
     form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
-    const bad = name && form.elements[name]; if (bad) { bad.setAttribute('aria-invalid', 'true'); bad.focus(); }
+    const bad = name && form.elements[name], row = bad?.closest?.('.dlg-body') && [...$('.dlg-body', d).children].find(x => x.contains(bad)); e.classList.toggle('near', !!(m && row)); if (m && row) row.after(e); else if (e.parentNode !== form) $('.dlg-body', d).after(e); // right under what needs fixing
+    if (bad) { bad.setAttribute('aria-invalid', 'true'); bad.focus(); }
   };
   // the backdrop closes only on a press and release that both land on it, and never over typed changes
   let outside = false, dirty = false;
