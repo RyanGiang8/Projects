@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hillworthy: ski hills in Canada and northern New York, graded for your day</title>
-<meta name="description" content="Pick a day. Hillworthy grades 50 ski hills across Canada and northern New York for it, shows each one in 3D, and adds up what the trip will really cost. Free, no account.">
-<meta name="theme-color" content="#E8EEF2">
+<meta name="description" content="Hillworthy finds the best of 50 ski hills in Canada and northern New York for your day, shows it in 3D, and adds up the cost. Free, no account.">
+<meta name="theme-color" content="#445D8A">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/ski/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/ski/site/icon-180.png">
@@ -13,92 +13,68 @@
 /* Same day or night colours the person chose in the app. */
 (function(){var t='system';try{t=(JSON.parse(localStorage.getItem('corduroy.v1'))||{}).theme||t}catch(e){}
 var n=t==='night'||(t!=='day'&&matchMedia('(prefers-color-scheme: dark)').matches),d=document.documentElement;d.dataset.theme=n?'night':'day';d.classList.add('js');
-if(n)document.querySelector('meta[name="theme-color"]').content='#111E30'})();
+if(n)document.querySelector('meta[name="theme-color"]').content='#1A2539'})();
 </script>
-  <script type="module" crossorigin src="/ski/assets/about-QvIO-iMT.js"></script>
-  <link rel="modulepreload" crossorigin href="/ski/assets/ui-nXQKrlj1.js">
-  <link rel="stylesheet" crossorigin href="/ski/assets/ui-CBxgYdo5.css">
-  <link rel="stylesheet" crossorigin href="/ski/assets/about-QoI225hH.css">
+  <link rel="stylesheet" crossorigin href="/ski/assets/about-BPYkPC9y.css">
+  <link rel="stylesheet" crossorigin href="/ski/assets/ui-DYwlGt41.css">
 </head>
 <body class="site">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="s-top">
   <a class="s-brand" href="/ski/" aria-label="Hillworthy, open the app"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M1 20L11 3l10 17z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M7.5 20l3.5-11M11 20V9M14.500 20L11 9" stroke="currentColor" stroke-width="1.25" fill="none"/></svg>Hillworthy</a>
-  <a class="link" href="#hills">The hills</a>
 </header>
 
 <main id="main" tabindex="-1">
   <section class="hero" aria-labelledby="h">
-    <div class="hero-art" data-hero>
-      <picture class="day-only"><source media="(max-width: 767px)" srcset="/ski/site/fernie-day-tall.webp" width="780" height="1200"><img src="/ski/site/fernie-day.webp" width="1600" height="900" alt="Fernie Alpine Resort in 3D on a clear morning, with every run drawn on the snow" loading="lazy" fetchpriority="high"></picture>
-      <picture class="night-only"><source media="(max-width: 767px)" srcset="/ski/site/fernie-night-tall.webp" width="780" height="1200"><img src="/ski/site/fernie-night.webp" width="1600" height="900" alt="Fernie Alpine Resort in 3D by moonlight, with every run drawn on the snow" loading="lazy" fetchpriority="high"></picture>
+    <div class="hero-art">
+      <picture class="day-only"><source media="(max-width: 767px)" srcset="/ski/art/fernie-tall-day.webp" width="720" height="1280"><img src="/ski/art/fernie-wide-day.webp" width="1600" height="900" alt="Fernie Alpine Resort in 3D at sunrise, with every run drawn on the snow" loading="lazy" fetchpriority="high"></picture>
+      <picture class="night-only"><source media="(max-width: 767px)" srcset="/ski/art/fernie-tall-night.webp" width="720" height="1280"><img src="/ski/art/fernie-wide-night.webp" width="1600" height="900" alt="Fernie Alpine Resort in 3D at night, with every run drawn on the snow" loading="lazy" fetchpriority="high"></picture>
     </div>
     <div class="hero-copy">
       <h1 id="h">Is this weekend worth it?</h1>
-      <p>Pick a day. Hillworthy grades 50 ski hills for it, shows you each mountain, and adds up the real cost.</p>
-      <a class="btn primary" href="/ski/">Pick a day</a>
+      <p>Hillworthy finds the best of 50 ski hills for your day, says why, and adds up the cost.</p>
+      <a class="btn" href="/ski/">See the best hill</a>
     </div>
-    <p class="hero-note small">Fernie, BC, <span class="day-only">on a January morning</span><span class="night-only">on a January night</span></p>
   </section>
 
   <section class="grades" aria-labelledby="g">
     <div class="copy">
       <h2 id="g">A straight answer for the day you pick</h2>
-      <p>Say when, where you're leaving from and who's coming. Each grade weighs the snow, the wind, the cold, how well you'll see, and how many runs suit your group.</p>
+      <p>Each grade weighs the snow, the wind, the cold and how many runs suit your group.</p>
       <dl>
-        <div><dt><span class="tile great">Great</span></dt><dd>Drop your plans. Only given when the hill itself has reported what's open.</dd></div>
+        <div><dt><span class="tile great">Great</span></dt><dd>Drop your plans. Only when the hill itself has said what's open.</dd></div>
         <div><dt><span class="tile good">Good</span></dt><dd>A solid day out.</dd></div>
-        <div><dt><span class="tile fair">Fair</span></dt><dd>Fine if it's close, or if you just need to ski.</dd></div>
+        <div><dt><span class="tile fair">Fair</span></dt><dd>Fine if it's close.</dd></div>
         <div><dt><span class="tile skip">Skip</span></dt><dd>Save your money.</dd></div>
       </dl>
     </div>
-    <figure><picture class="day-only"><source media="(max-width: 767px)" srcset="/ski/site/go-day-phone.webp" width="780" height="1200"><img src="/ski/site/go-day.webp" width="1440" height="900" alt="The Go screen, with hills ranked beside a relief map" loading="lazy"></picture><picture class="night-only"><source media="(max-width: 767px)" srcset="/ski/site/go-night-phone.webp" width="780" height="1200"><img src="/ski/site/go-night.webp" width="1440" height="900" alt="The Go screen, with hills ranked beside a relief map" loading="lazy"></picture></figure>
-  </section>
-
-  <section class="fly" aria-labelledby="f">
-    <div class="fly-art" data-fly>
-      <img src="/ski/site/fly.webp" width="1280" height="720" alt="The view partway down The Wilmington Trail at Whiteface" loading="lazy">
-      <button class="btn" type="button" hidden>Fly this run</button>
-    </div>
-    <div class="copy">
-      <h2 id="f">See the mountain before you drive to it</h2>
-      <p>Every hill is built from real terrain, with its trees and mapped runs. Turn it, check how steep it gets, find the flat spots on a board, or fly down a run from top to bottom.</p>
-      <p class="small quiet">The Wilmington Trail, Whiteface. Snow and trees are illustrative.</p>
-    </div>
-  </section>
-
-  <section class="cost" aria-labelledby="c">
-    <figure><picture class="day-only"><source media="(max-width: 767px)" srcset="/ski/site/trip-day-phone.webp" width="780" height="1200"><img src="/ski/site/trip-day.webp" width="1440" height="900" alt="The Trip screen, with each cost on its own line and a total for each person" loading="lazy"></picture><picture class="night-only"><source media="(max-width: 767px)" srcset="/ski/site/trip-night-phone.webp" width="780" height="1200"><img src="/ski/site/trip-night.webp" width="1440" height="900" alt="The Trip screen, with each cost on its own line and a total for each person" loading="lazy"></picture></figure>
-    <div class="copy">
-      <h2 id="c">Know the whole bill, not just the ticket</h2>
-      <p>Tickets, passes, rentals, gas or flights, a bed and lunch, along with the parts that are easy to miss. Every number says where it came from. Type over any of them.</p>
-      <p>It counts your hours too, so you can see time on snow against time in the car.</p>
-    </div>
+    <figure><picture class="day-only"><source media="(max-width: 767px)" srcset="/ski/site/go-day-phone.webp" width="780" height="1200"><img src="/ski/site/go-day.webp" width="1440" height="900" alt="The opening screen, with the best hill for tomorrow over its mountain at sunrise" loading="lazy"></picture><picture class="night-only"><source media="(max-width: 767px)" srcset="/ski/site/go-night-phone.webp" width="780" height="1200"><img src="/ski/site/go-night.webp" width="1440" height="900" alt="The opening screen, with the best hill for tomorrow over its mountain at sunrise" loading="lazy"></picture></figure>
   </section>
 
   <section class="limits" aria-labelledby="l">
     <h2 id="l">What it can't tell you</h2>
     <ul>
-      <li><strong>Which runs are open, everywhere.</strong> 22 of 50 hills share a report we can read. The rest say "Not reported" and link to the hill.</li>
-      <li><strong>Exactly how much snow fell.</strong> Snow marked "model" is a forecast, and it can be well off. Snow marked "reported" comes from the hill.</li>
-      <li><strong>Exactly what you'll pay.</strong> Ticket prices change by day, and gas, food, beds and flights are estimates until you type your own.</li>
-      <li><strong>Whether it's safe.</strong> It's for planning, not for finding your way. Signs, ropes and ski patrol always come first.</li>
+      <li><strong>Which runs are open, everywhere.</strong> 22 of 50 hills share a report we can read. The rest link to the hill.</li>
+      <li><strong>Exactly how much snow fell.</strong> Forecasts can be well off. Figures from the hill show the time it posted them.</li>
+      <li><strong>Exactly what you'll pay.</strong> Ticket prices change by day. Gas, food and beds are estimates until you type your own.</li>
+      <li><strong>Whether it's safe.</strong> It's for planning, not finding your way. Follow signs and ski patrol.</li>
     </ul>
   </section>
 
   <section class="hills" id="hills" aria-labelledby="w">
-    <h2 id="w">50 hills so far</h2>
+    <details class="more"><summary><h2 id="w">All 50 hills</h2></summary>
     <div class="prov"><h3>British Columbia</h3><ul><li><a href="/ski/#/mountain/apex">Apex Mountain</a></li><li><a href="/ski/#/mountain/bigwhite">Big White</a></li><li><a href="/ski/#/mountain/cypress">Cypress Mountain</a></li><li><a href="/ski/#/mountain/fernie">Fernie Alpine Resort</a></li><li><a href="/ski/#/mountain/grouse">Grouse Mountain</a></li><li><a href="/ski/#/mountain/kickinghorse">Kicking Horse</a></li><li><a href="/ski/#/mountain/kimberley">Kimberley Alpine Resort</a></li><li><a href="/ski/#/mountain/manning">Manning Park</a></li><li><a href="/ski/#/mountain/mtwashington">Mount Washington</a></li><li><a href="/ski/#/mountain/seymour">Mt Seymour</a></li><li><a href="/ski/#/mountain/panorama">Panorama</a></li><li><a href="/ski/#/mountain/red">RED Mountain</a></li><li><a href="/ski/#/mountain/revelstoke">Revelstoke</a></li><li><a href="/ski/#/mountain/sasquatch">Sasquatch Mountain</a></li><li><a href="/ski/#/mountain/silverstar">SilverStar</a></li><li><a href="/ski/#/mountain/sunpeaks">Sun Peaks</a></li><li><a href="/ski/#/mountain/whistler">Whistler Blackcomb</a></li><li><a href="/ski/#/mountain/whitewater">Whitewater</a></li></ul></div><div class="prov"><h3>Alberta</h3><ul><li><a href="/ski/#/mountain/sunshine">Banff Sunshine</a></li><li><a href="/ski/#/mountain/castle">Castle Mountain</a></li><li><a href="/ski/#/mountain/lakelouise">Lake Louise</a></li><li><a href="/ski/#/mountain/marmot">Marmot Basin</a></li><li><a href="/ski/#/mountain/norquay">Mt Norquay</a></li><li><a href="/ski/#/mountain/nakiska">Nakiska</a></li></ul></div><div class="prov"><h3>Ontario</h3><ul><li><a href="/ski/#/mountain/bluemountain">Blue Mountain</a></li><li><a href="/ski/#/mountain/calabogie">Calabogie Peaks</a></li><li><a href="/ski/#/mountain/pakenham">Mount Pakenham</a></li></ul></div><div class="prov"><h3>Quebec</h3><ul><li><a href="/ski/#/mountain/bromont">Bromont</a></li><li><a href="/ski/#/mountain/campfortune">Camp Fortune</a></li><li><a href="/ski/#/mountain/vorlage">Centre Vorlage</a></li><li><a href="/ski/#/mountain/lemassif">Le Massif de Charlevoix</a></li><li><a href="/ski/#/mountain/orford">Mont Orford</a></li><li><a href="/ski/#/mountain/sutton">Mont Sutton</a></li><li><a href="/ski/#/mountain/tremblant">Mont Tremblant</a></li><li><a href="/ski/#/mountain/montsainteanne">Mont-Sainte-Anne</a></li><li><a href="/ski/#/mountain/owlshead">Owl's Head</a></li><li><a href="/ski/#/mountain/montblanc">Ski Mont Blanc</a></li><li><a href="/ski/#/mountain/edelweiss">Sommet Edelweiss</a></li><li><a href="/ski/#/mountain/saintsauveur">Sommet Saint-Sauveur</a></li><li><a href="/ski/#/mountain/stoneham">Stoneham</a></li></ul></div><div class="prov"><h3>New Brunswick</h3><ul><li><a href="/ski/#/mountain/crabbe">Crabbe Mountain</a></li><li><a href="/ski/#/mountain/poley">Poley Mountain</a></li></ul></div><div class="prov"><h3>Nova Scotia</h3><ul><li><a href="/ski/#/mountain/martock">Ski Martock</a></li><li><a href="/ski/#/mountain/wentworth">Ski Wentworth</a></li></ul></div><div class="prov"><h3>Newfoundland</h3><ul><li><a href="/ski/#/mountain/marble">Marble Mountain</a></li></ul></div><div class="prov"><h3>Northern New York</h3><ul><li><a href="/ski/#/mountain/gore">Gore Mountain</a></li><li><a href="/ski/#/mountain/mccauley">McCauley Mountain</a></li><li><a href="/ski/#/mountain/titus">Titus Mountain</a></li><li><a href="/ski/#/mountain/westmountain">West Mountain</a></li><li><a href="/ski/#/mountain/whiteface">Whiteface</a></li></ul></div>
+    </details>
   </section>
 
   <section class="end">
-    <a class="btn primary" href="/ski/">Pick a day</a>
+    <a class="btn primary" href="/ski/">See the best hill</a>
     <p class="quiet">Free. No account. Your plans stay in your browser.</p>
   </section>
 </main>
 <footer class="s-foot small quiet">
   <span>Independent, not affiliated with any resort.</span>
-  <a href="/ski/#/go?about=1">About the data</a>
+  <a href="/ski/#/go?about=1">Where the numbers come from</a>
   <span>Made by <a href="https://ryangiang.com">Ryan Giang</a> in Ottawa</span>
 </footer>
 </body>

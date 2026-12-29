@@ -135,7 +135,7 @@
       ]
     },
     {
-      "source": "/ski/(data|site)/(.*)",
+      "source": "/ski/(data|site|art)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
