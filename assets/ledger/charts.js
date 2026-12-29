@@ -1,5 +1,5 @@
 /* My Budget: hand-drawn charts. No library. */
-import { html, axis, cash, round, date, $ } from './ui.js';
+import { html, axis, cash, round, date, icon, $ } from './ui.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (n, a = {}, parent) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent?.append(e); return e; };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -54,10 +54,17 @@ function allot(items, count) { // whole lines per item, largest remainder, never
   while (left < 0) { const o = a.reduce((m, p) => p.n > m.n ? p : m); if (o.n < 2) break; o.n--; left++; }
   return a.map(o => o.n);
 }
+/* the one picked stands in front; the rest fade together as one picture, so their crossings don't show through */
+function strands(g, lines, of, hot, one, w, h) {
+  if (!hot) return lines.forEach(one);
+  lines.filter(l => of(l) !== hot).forEach(one);
+  g.globalCompositeOperation = 'destination-out'; g.globalAlpha = .84; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over';
+  lines.filter(l => of(l) === hot).forEach(one);
+}
 /* run: how far along its opening the picture is. It is kept by the caller, so a redraw in the middle carries on instead of starting over. pour: the threads stream in; otherwise only the wave runs through them */
-export function flow(node, { sources, dests, run, onHover, onUnit }) {
+export function flow(node, { sources: every, dests, groups = [], run, onHover, onUnit }) {
   const total = Math.max(1, dests.reduce((s, d) => s + d.amount, 0));
-  let hot = null, raf = 0;
+  let hot = null, raf = 0, shown = '';
   const draw = width => {
     cancelAnimationFrame(raf); node.classList.remove('drawing');
     const large = grown > 1.05 && width < 560 * grown, wide = Math.max(1, Math.min(grown, width / 560)); let need = null;
@@ -66,11 +73,16 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
       node.innerHTML = html`${dests.map(d => html`<span class="flow-dest"><i></i><span>${d.name}</span><b>${cash(d.amount)}</b></span>`)}`;
       const l = [...node.children]; need = { w: Math.ceil(Math.max(...l.map(e => e.offsetWidth))), h: Math.ceil(Math.max(...l.map(e => e.offsetHeight))) };
     }
-    const small = large || width < 640, unit = noteFor(total, small ? 110 : 250), N = Math.max(dests.length, sources.length, Math.round(total / unit));
-    const right = allot(dests, N), left = allot(sources, right.reduce((a, b) => a + b, 0)); onUnit?.(unit);
+    const lots = !large && width < 560 && groups.length > 0; // on a phone the threads land in a handful of groups, so they get the room; pick one to see what is in it
+    const sources = lots && every.length > 2 ? [every[0], { name: 'Everything else', amount: every.slice(1).reduce((s, x) => s + x.amount, 0) }] : every; // two at most on a phone, one above the threads and one below
+    const D = lots ? groups.map(x => ({ id: x.id, name: x.name, group: x.id, items: dests.filter(d => d.group === x.id) })).filter(x => x.items.length).map(x => ({ ...x, color: x.items[0].color, amount: x.items.reduce((s, d) => s + d.amount, 0) })) : dests;
+    const label = d => html`<i style="background:${d.color}"></i><span>${d.name}</span><b>${cash(d.amount)}${lots ? icon(d.items[1] ? 'down' : 'next') : ''}</b>`; node.classList.toggle('lots', lots);
+    if (lots) { node.innerHTML = D.map(d => `<span class="flow-dest">${label(d)}</span>`).join(''); const l = [...node.children]; need = { w: Math.ceil(Math.max(...l.map(e => e.getBoundingClientRect().width))) + 1, h: Math.ceil(Math.max(...l.map(e => e.offsetHeight))) + 6 }; }
+    const small = large || width < 640, unit = noteFor(total, small ? 110 : 250), N = Math.max(D.length, sources.length, Math.round(total / unit));
+    const right = allot(D, N), left = allot(sources, right.reduce((a, b) => a + b, 0)); onUnit?.(unit);
     const gap = small ? 2.4 : 1.36, padL = small ? 0 : 158 * wide, padR = need ? Math.min(width - 60, need.w + 14) : small ? 188 : 236 * wide, minH = need ? need.h + 12 : small ? 36 : 27 * wide;
     let y = 6, prev = null;
-    const slots = dests.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 10; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
+    const slots = D.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 10; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
     const srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1), H = Math.ceil(Math.max(y + 6, large ? 0 : small ? slots.length < 4 ? srcH + 92 : 0 : 48)), low = (H - y - 6) / 2;
     if (low > 1) slots.forEach(o => { o.top += low; o.mid += low; });
     let sy = (H - srcH) / 2;
@@ -90,22 +102,23 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
     });
     const drawing = html`<canvas aria-hidden="true"></canvas>
       ${large ? '' : src.map((o, i) => html`<div class="flow-src" style="top:${!small ? o.mid : i && i === src.length - 1 ? o.top + o.h + 5 : o.top - 45}px"><b>${cash(o.s.amount)}</b><span>${o.s.name}</span></div>`)}
-      ${slots.map(o => html`<a class="flow-dest" href="${o.d.href}" data-id="${o.d.id}" style="top:${o.top}px;height:${o.h}px;width:${padR - 10}px"><i style="background:${o.d.color}"></i><span>${o.d.name}</span><b>${cash(o.d.amount)}</b></a>`)}`;
+      ${slots.map(o => lots && !o.d.items[1] ? html`<a class="flow-dest" href="${o.d.items[0].href}" data-id="${o.d.id}" style="top:${o.top}px;height:${o.h}px;width:${padR - 10}px">${label(o.d)}</a>` : lots ? html`<button type="button" class="flow-dest" data-id="${o.d.id}" aria-expanded="false" aria-controls="flow-cats" style="top:${o.top}px;height:${o.h}px;width:${padR - 10}px">${label(o.d)}</button>` : html`<a class="flow-dest" href="${o.d.href}" data-id="${o.d.id}" style="top:${o.top}px;height:${o.h}px;width:${padR - 10}px"><i style="background:${o.d.color}"></i><span>${o.d.name}</span><b>${cash(o.d.amount)}</b></a>`)}`;
     // large text has no room beside the threads, so where the money came from is said above them
-    node.innerHTML = large ? html`<div class="flow-from">${sources.map(s => html`<p><b>${cash(s.amount)}</b> ${s.name}</p>`)}</div>` + `<div class="flow-in" style="height:${H}px">${drawing}</div>` : drawing;
-    node.style.height = large ? '' : H + 'px';
+    node.innerHTML = large ? html`<div class="flow-from">${sources.map(s => html`<p><b>${cash(s.amount)}</b> ${s.name}</p>`)}</div>` + `<div class="flow-in" style="height:${H}px">${drawing}</div>` : lots ? `<div class="flow-in" style="height:${H}px">${drawing}</div><div class="flow-cats" id="flow-cats"><div></div></div>` : drawing;
+    node.style.height = large || lots ? '' : H + 'px';
     const cv = $('canvas', node), dpr = Math.min(3, Math.max(2, devicePixelRatio || 1)), g = cv.getContext('2d'); // never under two dots a point, or the threads run together
     cv.width = Math.round(width * dpr); cv.height = Math.round(H * dpr); cv.style.width = width + 'px'; cv.style.height = H + 'px';
     const paint = e => { // e: how long it has been flowing, in ms; without it, the picture at rest
       const moving = e != null, q = moving ? 1 - clamp(e / whole) : 0, turn = -8 * q * q, swell = 1 + (pour ? .9 : .5) * q * q, cs = Math.cos(turn) * swell, sn = Math.sin(turn) * swell;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, width, H); g.lineWidth = .9; g.lineJoin = 'round';
-      for (const l of lines) {
-        const t = moving && pour ? clamp((e - l.late) / 1500) : 1; if (t <= 0) continue;
+      const one = l => {
+        const t = moving && pour ? clamp((e - l.late) / 1500) : 1; if (t <= 0) return;
         const head = (1 - (1 - t) ** 2.4) * STEPS, upto = Math.floor(head), Y = s => moving ? l.base[s] + l.sin[s] * cs + l.cos[s] * sn : l.y[s];
-        g.globalAlpha = hot && hot !== l.id ? .1 : .82; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x0, Y(0)); for (let s = 1; s <= upto; s++) g.lineTo(x0 + s / STEPS * W, Y(s));
+        g.globalAlpha = .82; g.strokeStyle = l.c; g.beginPath(); g.moveTo(x0, Y(0)); for (let s = 1; s <= upto; s++) g.lineTo(x0 + s / STEPS * W, Y(s));
         if (upto < STEPS) { const a = Y(upto), b = Y(upto + 1), r = head - upto; g.lineTo(x0 + head / STEPS * W, a + (b - a) * r); }
         g.stroke();
-      }
+      };
+      strands(g, lines, l => l.id, hot, one, width, H);
     };
     const pour = !!run?.pour, whole = pour ? 2700 : 1300, tags = [...node.querySelectorAll('.flow-dest')], ends = [...node.querySelectorAll('.flow-src')];
     const land = slots.map(o => 950 + Math.min(...lines.filter(l => l.id === o.d.id).map(l => l.late)));
@@ -122,11 +135,22 @@ export function flow(node, { sources, dests, run, onHover, onUnit }) {
     } else rest();
     const set = id => { if (hot === id) return; hot = id; node.classList.toggle('hot', !!id); node.querySelectorAll('.flow-dest').forEach(a => a.classList.toggle('on', a.dataset.id === id)); if (!run || run.over || calm()) paint(); onHover?.(id); };
     const near = e => { const s = Math.round(clamp((e.offsetX - x0) / W) * STEPS); if (e.offsetX < x0 - 4) return null; let best = null, d = 7; for (const l of lines) { const q = Math.abs(l.y[s] - e.offsetY); if (q < d) { d = q; best = l; } } return best; };
+    if (lots) {
+      const box = $('.flow-cats', node), pick = (id, still) => {
+        const x = D.find(o => o.id === id); shown = x ? id : ''; set(x ? id : null); box.inert = !x; box.classList.toggle('open', !!x); node.querySelectorAll('button.flow-dest').forEach(a => a.setAttribute('aria-expanded', a.dataset.id === shown));
+        if (x) box.firstElementChild.innerHTML = html`<ul>${x.items.map(d => html`<li><a href="${d.href}"><span>${d.name}</span><b>${cash(d.amount)}</b>${icon('next')}</a></li>`)}</ul>`;
+        if (x && !still) setTimeout(() => box.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }), 300);
+      };
+      node.querySelectorAll('button.flow-dest').forEach(a => { a.onclick = () => pick(shown === a.dataset.id ? '' : a.dataset.id); });
+      cv.onclick = e => { const l = near(e), only = l && D.find(o => o.id === l.id).items; if (only && !only[1]) location.hash = only[0].href; else pick(l && l.id !== shown ? l.id : ''); }; pick(shown, true); return;
+    }
     cv.onpointermove = e => { if (e.pointerType !== 'mouse') return; const l = near(e); cv.style.cursor = l ? 'pointer' : ''; set(l ? l.id : null); };
     cv.onpointerleave = () => set(null); cv.onclick = e => { const l = near(e); if (l) location.hash = l.href; };
     node.querySelectorAll('.flow-dest').forEach(a => { const on = () => set(a.dataset.id), off = () => set(null); a.onpointerenter = e => { if (e.pointerType === 'mouse') on(); }; a.onfocus = () => { if (a.matches(':focus-visible')) on(); }; a.onpointerleave = a.onblur = off; });
   };
   live(node, draw);
+  /* the groups' column is as wide as its words, so it is measured again once the real letters are in */
+  document.fonts?.addEventListener('loadingdone', function again() { if (!node.isConnected) return document.fonts.removeEventListener('loadingdone', again); if (node.classList.contains('lots')) draw(Math.round(node.clientWidth)); });
   /* from the beginning once more: used when the introduction closes. It starts a moment late, so the pop-up is out of the way */
   node.replay = () => { if (!run || calm()) return; Object.assign(run, { pour: true, e: -240, over: false }); draw(Math.round(node.clientWidth)); };
 }

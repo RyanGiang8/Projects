@@ -190,7 +190,7 @@ function overview() {
     const all = dests.reduce((s, d) => s + d.amount, 0), prev = yearly ? '' : S.shiftMonth(m, -1), upto = yearly ? '' : m === now ? `${prev}-${String(Math.min(S.daysIn(prev), +S.today().slice(8))).padStart(2, '0')}` : prev + '-31';
     if (flowing?.m !== m) { flowing = { m, pour: !poured.has(m) }; poured.add(m); }
     flowing.key = flowKey;
-    if (kept?.querySelector('canvas')) $('#flow').replaceWith(kept); else flow($('#flow'), { sources, dests, run: flowing, onHover: id => {
+    if (kept?.querySelector('canvas')) $('#flow').replaceWith(kept); else flow($('#flow'), { sources, dests, groups: S.GROUPS, run: flowing, onHover: id => {
       const n = $('#flow-note'), d = dests.find(x => x.id === id); if (!n) return; if (!d) { n.textContent = ''; return; }
       if (yearly) { n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the year, about ${round(d.amount / f.count)} a month.`; return; }
       const was = id === 'left' ? null : S.total(S.inMonth(prev).filter(t => t.type === 'expense' && t.category === id && t.date <= upto)), diff = was == null ? 0 : d.amount - was;
@@ -718,7 +718,7 @@ function tradeDialog(symbol, id, start) {
         const money = f.elements.money, w = Object.fromEntries(new FormData(f)), on = w.date || S.today(), its = currency(h ? symbol : w.symbol, w.pcur);
         for (const c of new Set([its, w.pcur])) if (c && c !== S.home() && on < S.today() && (its !== S.home() || w.pcur !== its)) askRate(c, on);
         const q_ = S.quote(h ? symbol : w.symbol), offerNow = !t && !got && q_?.price > 0 && w.price === '' && on === S.today() && (w.pcur || its) === q_.currency && !byTotal, use = $('#use-now', f);
-        use.hidden = !offerNow; if (offerNow) { use.textContent = `Use the latest price, ${price(q_.price, q_.currency)}`; use.onclick = () => { f.elements.price.value = +q_.price.toPrecision(7); sync(); f.elements.price.dispatchEvent(new Event('input', { bubbles: true })); }; }
+        use.hidden = !offerNow; if (offerNow) { use.textContent = `Use latest, ${price(q_.price, q_.currency)}`; use.onclick = () => { f.elements.price.value = +q_.price.toPrecision(7); sync(); f.elements.price.dispatchEvent(new Event('input', { bubbles: true })); }; }
         $('#cur', f).textContent = offerNow ? '' : say(figures(w), on, its); if (!money) return;
         money.closest('label').querySelector('span').textContent = k === 'sell' ? 'Paid into' : 'Paid from';
         const v = figures(Object.fromEntries(new FormData(f))), acc = money.value, day = v.date || S.today(), cur = its;

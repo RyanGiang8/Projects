@@ -74,7 +74,9 @@ export default function makeNews(ctx) {
 
   /* ---------- a story ---------- */
   const seen = new Set(); // opened during this visit
-  const link_ = (i, cls) => { known.set(i.link, i); return html`<a class="t ${cls || ''} ${seen.has(i.link) ? 'seen' : ''}" href="${i.link}" target="_blank" rel="noopener noreferrer" aria-haspopup="dialog">${curly(i.title)}</a>`; };
+  /* a quote mark that opens a headline hangs outside the margin */
+  const hangs = t => ({ '\u201c': 'hang', '\u2018': 'hang one' })[curly(t)[0]] || '';
+  const link_ = (i, cls) => { known.set(i.link, i); return html`<a class="t ${cls || ''} ${hangs(i.title)} ${seen.has(i.link) ? 'seen' : ''}" href="${i.link}" target="_blank" rel="noopener noreferrer" aria-haspopup="dialog">${curly(i.title)}</a>`; };
   const move = (s, p = S.quote(s)?.changePct) => html`<span class="${tone(p)}" data-day="${s}">${pct(p)}</span>`;
   const by = (i, extra = '') => html`<p class="by"><b>${sourceOf(i)}</b> <time datetime="${new Date(i.time).toISOString()}">${ago(i.time)}</time>${i.also?.length ? html` <span>Also in ${i.also.slice(0, 2).join(' and ')}</span>` : ''}${extra}</p>`;
   const tag = i => i.opinion ? html` <span class="tagk">Opinion</span>` : i.kind === 'official' ? html` <span class="tagk">Official</span>` : i.kind === 'picks' ? html` <span class="tagk">Stock pick</span>` : i.kind === 'release' ? html` <span class="tagk">Press release</span>` : '';
@@ -388,7 +390,7 @@ export default function makeNews(ctx) {
   const amounts = t => curly(t).split(/((?:US|C)?\$\s?\d[\d,.]*\d?(?:[ -](?:thousand|million|billion|trillion))?|(?:[+\u2212]|\B-)?\d[\d,.]*(?:%| per cent))/).map((x, n) => n % 2 ? html`<b>${x}</b>` : x);
   async function fill(i) {
     const { d } = sheet, body = $('.ns-body', d), foot = $('footer', d), paged = sheet.full && document.activeElement?.dataset?.step; sheet.full = true; sheet.now = i.link; body.scrollTop = 0;
-    const top = (a, dek) => html`<h2 id="ns-title" tabindex="-1">${i.title ? curly(i.title) : html`<span class="sr">Loading the story</span>`}</h2>${i.title ? credit(i, a) : ''}${dek ? html`<p class="n-dek">${curly(dek)}</p>` : ''}`;
+    const top = (a, dek) => html`<h2 id="ns-title" class="${hangs(i.title)}" tabindex="-1">${i.title ? curly(i.title) : html`<span class="sr">Loading the story</span>`}</h2>${i.title ? credit(i, a) : ''}${dek ? html`<p class="n-dek">${curly(dek)}</p>` : ''}`;
     const name = a => a?.ok && !a.from && a.url !== i.link && a.site || i.source; // found again at the newsroom itself: its own name
     const button = a => { foot.innerHTML = html`<a class="solid" href="${a?.url && a.url !== a.fromUrl && reading(a.url) ? a.url : i.link}" target="_blank" rel="noopener noreferrer">Read at ${name(a)}</a><button type="button" class="icon ns-save" data-v="${i.link}">${icon('save')}</button>`; savedNow(i.link); };
     const open = () => { document.title = curly(i.title); seen.add(i.link); known.set(i.link, i); main.querySelectorAll('a[target=_blank]').forEach(a => { if (a.getAttribute('href') === i.link) a.classList.add('seen'); }); button(); };

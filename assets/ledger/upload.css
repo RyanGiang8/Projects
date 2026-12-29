@@ -10,7 +10,7 @@
 .up-desk{display:none}
 @media (hover:hover) and (pointer:fine){.up-desk{display:block}}
 .from-file.over{outline:3px solid var(--matcha);outline-offset:-3px}
-.up-note{font-size:.9375rem}
+.up-note{font-size:var(--f3)}
 .up-note .link{padding:12px 0;margin:-12px 0}
 .up-wrong{list-style:none;margin:0;padding:12px 16px;border-radius:16px;background:var(--well);display:grid;gap:8px;overflow-wrap:anywhere}
 .up-wrong b{display:block;font-weight:var(--w4)}
@@ -24,11 +24,11 @@
 .up-ask{width:100%;display:grid;gap:12px;justify-items:start}
 .up-ask[hidden]{display:none}
 .up-ask .field{width:100%}
-.from-file .up-total{color:var(--ink);font-size:.9375rem;letter-spacing:-.01em;font-weight:var(--w3);font-variant-numeric:tabular-nums}
+.from-file .up-total{color:var(--ink);font-size:var(--f3);letter-spacing:-.01em;font-weight:var(--w3);font-variant-numeric:tabular-nums}
 .up-doc{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);min-width:0}
 .up-doc+.up-doc{border-top:1px solid var(--rule);padding-top:20px}
 .up-doc h3{margin:0;overflow-wrap:anywhere}
-.up-doc h4{margin:8px 0 -8px;font-size:.9375rem;font-weight:var(--w4)}
+.up-doc h4{margin:8px 0 -8px;font-size:var(--f3);font-weight:var(--w4)}
 .up-doc ul{list-style:none;margin:0;padding:0}
 .up-sum{display:flex;gap:8px;align-items:flex-start}
 .from-file .up-sum.ok{color:var(--up)}
@@ -46,13 +46,13 @@
 .up-main:hover .up-name{color:var(--action)}
 .up-name{font-weight:var(--w3);overflow-wrap:anywhere}
 .up-amt{font-weight:var(--w3);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-.up-date,.up-cat{font-size:.875rem;color:var(--ink2)}
+.up-date,.up-cat{font-size:var(--f2);color:var(--ink2)}
 .up-date{grid-column:1;grid-row:2}
 .up-cat{grid-column:2;grid-row:2;text-align:right}
 .up-cat em{font-style:normal;font-weight:var(--w3);color:var(--action)}
 .up-main .chev{grid-column:3;grid-row:1/3;align-self:center;margin:0}
-.from-file .up-tip{font-size:.9375rem;margin-bottom:-6px}
-.up-why{grid-column:1/3;font-size:.875rem;color:var(--warn)}
+.from-file .up-tip{font-size:var(--f3);margin-bottom:-6px}
+.up-why{grid-column:1/3;font-size:var(--f2);color:var(--warn)}
 .up-why.mute{color:var(--ink2)}
 .up-row.off :is(.up-name,.up-amt){color:var(--ink2);font-weight:var(--w1)}
 .up-edit{grid-column:1/-1;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:14px;margin:2px 0 14px;border-radius:18px;background:var(--well)}
@@ -73,4 +73,4 @@
 .big .up-edit .seg label{flex:1 0 100%}
 .big dialog.from-file footer .quiet{display:none}
 
-.hold-tr{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.9375rem}.hold-tr li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.hold-tr{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:var(--f3)}.hold-tr li{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}

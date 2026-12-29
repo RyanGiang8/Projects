@@ -93,7 +93,7 @@
 }
 @media (max-width:374px){nav.mainnav{right:80px;left:12px}nav.mainnav .tab-add{width:60px}}
 /* the page is as tall as the window before the first screen is drawn, so the footer does not jump */
-main:empty{min-height:100vh}
+main:empty{min-height:100svh}
 .big :is(.n-front,.h-news) .n-dek{font-size:min(var(--f6),7vw/var(--a))}.big .n-you small{text-align:left}
 
 /* the day's lead on Home, one quiet line under the flow */

@@ -36,7 +36,7 @@ export default function (ctx) {
   /* the four questions setup() asks, in its order */
   const ASKS = [['What you have today', 'Your bank accounts, cards and loans.'], ['When you get paid', 'What lands in your account, and how often.'], ['What you pay every month', 'Rent, phone, internet and the like.'], ['What you’d like to spend', 'A monthly limit for the things you want to watch.']];
   const HOW = () => { const mouse = matchMedia('(hover:hover)').matches; return [
-    ['Read the money flow', `On Home, your pay starts on the left and splits into everywhere it went. The more threads, the more money. ${mouse ? 'Point at a category to compare it with last month, or click it to see the transactions.' : 'Tap a category to see the transactions.'}`],
+    ['Read the money flow', `On Home, your pay starts on the left and splits into everywhere it went. The more threads, the more money. ${mouse ? 'Point at a category to compare it with last month, or click it to see the transactions.' : innerWidth < 560 ? 'Tap a group to see what’s in it.' : 'Tap a category to see the transactions.'}`],
     ['Fix a category once', `In Activity, ${mouse ? 'click' : 'tap'} a transaction and change its category. The next one from the same place is sorted the same way.`],
     ['Check if you can afford it', 'Plan shows what is left for everyday spending and how much that is per day until the month ends.'],
     ['Follow the market', `The board along the top shows real prices. Pause it with the button, drag it, or ${mouse ? 'click' : 'tap'} a name to see its chart and news.`],
@@ -50,7 +50,7 @@ export default function (ctx) {
       ${sample || zero ? html`<div class="row"><button type="button" class="solid large" data-act="setup">${sample ? 'Use my own numbers' : 'Answer the questions'}</button>${sample ? html`<a class="quiet large" href="#/overview">Keep looking around</a>` : ''}</div>` : ''}</div>
       <div class="startgrid">${sample ? html`<section class="ahead"><h2>The four questions</h2><ol>${ASKS.map(([q, d], i) => html`<li><span class="no">${i + 1}</span><div><h3>${q}</h3><p>${d}</p></div></li>`)}</ol></section>`
       : html`<ol class="steps panel">${l.map((s, i) => html`<li class="${s.done ? 'done' : ''}"><details ${s.id === open ? raw('open') : ''} data-step="${s.id}"><summary><span class="no">${s.done ? icon('check') : i + 1}</span><span>${s.name}${s.optional ? html`<small>Optional</small>` : ''}</span></summary><div class="step-body">${body[s.id]()}</div></details></li>`)}</ol>`}
-      <section class="how"><div class="v-head"><h2>How it works</h2><button type="button" class="link" data-act="intro">Show the introduction</button></div>${HOW().map(([t, d]) => html`<div><h3>${t}</h3><p>${d}</p></div>`)}</section></div></div>`;
+      <section class="how"><div class="v-head"><h2>How it works</h2><button type="button" class="link" data-act="intro">Show the intro</button></div>${HOW().map(([t, d]) => html`<div><h3>${t}</h3><p>${d}</p></div>`)}</section></div></div>`;
     main.querySelectorAll('[data-step]').forEach(d => d.addEventListener('toggle', () => { if (d.open) { ui.step = d.dataset.step; main.querySelectorAll('[data-step]').forEach(o => { if (o !== d) o.open = false; }); } }));
     $('#try')?.addEventListener('input', e => {
       const p = S.parseEntry(e.target.value), o = $('#try-out');

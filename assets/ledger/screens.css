@@ -10,12 +10,12 @@
 .pick-one{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 15px;border-radius:22px;font-size:var(--f4);font-weight:var(--w2);background:var(--well);white-space:nowrap;transition:transform .12s ease-out,background-color .15s}.pick-one .i{width:17px;height:17px;margin-left:-3px;color:var(--ink2)}.pick-one:hover{background:var(--tint)}.pick-one:active{transform:scale(.97)}.pick-one b{font-weight:var(--w4);font-variant-numeric:tabular-nums}
 .pick-one[aria-pressed=true]{background:var(--action);color:var(--on-action)}.pick-one[aria-pressed=true] .i{color:inherit}
 /* the date in the margin, used for days gone by and bills to come */
-.gut{display:grid;justify-items:center;align-content:start;line-height:1.15}.gut b{font-size:var(--f8);font-weight:var(--w3);letter-spacing:var(--ls2)}.gut small{font-size:var(--f1)}
+.gut{display:grid;justify-items:center;align-content:start;line-height:1.15}.gut b{font-size:var(--f8);font-weight:var(--w3);letter-spacing:var(--ls2)}.gut small{font-size:var(--f1);font-weight:var(--w2)}
 .unfold{animation:unfold .22s cubic-bezier(.22,1,.36,1)}@keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
 
 /* ---------- activity ---------- */
 .a-grid{display:grid;grid-template-columns:352px minmax(0,1fr);gap:20px 44px;align-items:start}
-.a-side{position:sticky;top:126px;max-height:calc(100vh - 140px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px 6px 20px;margin:0 -6px}
+.a-side{position:sticky;top:126px;max-height:calc(100svh - 140px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px 6px 20px;margin:0 -6px}
 .a-words{color:var(--ink2);font-size:var(--f6);margin-top:4px;text-wrap:pretty;overflow-wrap:anywhere}
 .a-big{font-size:2.625rem}.a-facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin-top:16px}.a-facts dd{font-size:var(--f6);font-variant-numeric:tabular-nums}.a-facts .link{min-height:44px;margin-block:-9px;font-weight:var(--w3);text-decoration:underline;text-decoration-color:var(--matcha);text-underline-offset:4px;text-decoration-thickness:1.5px}
 .rail{display:flex;gap:6px;margin:24px -6px 0;position:relative}.r-months{display:flex;flex:1;min-width:0;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;position:relative}
@@ -237,3 +237,6 @@ button.v-row{text-align:left}.v-row .n{text-align:right}.v-trades+p{padding-top:
 @media (max-width:760px){.f-tabs{gap:22px;margin:-4px -16px 16px;padding:0 18px}}
 @media (prefers-reduced-motion:reduce){.f-tabs [data-act=place]::after{transition:none}}
 .big .f-tabs{flex-wrap:wrap;overflow:visible}
+
+/* a headline that opens with a quote mark hangs it outside the margin, so the words line up with everything else */
+.hang{text-indent:-.41em}.hang.one{text-indent:-.24em}a.hang{display:block}
