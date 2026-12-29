@@ -240,3 +240,5 @@ button.v-row{text-align:left}.v-row .n{text-align:right}.v-trades+p{padding-top:
 
 /* a headline that opens with a quote mark hangs it outside the margin, so the words line up with everything else */
 .hang{text-indent:-.41em}.hang.one{text-indent:-.24em}a.hang{display:block}
+/* pages without the price board: the title bar is the top of the page, and what sticks below it moves up by the board's height */
+.quiet-top #board{display:none}.quiet-top .side,.quiet-top .u-side{top:92px}.quiet-top .a-side{top:86px}.quiet-top .a-ask{top:69px}@media (max-width:760px){.quiet-top .a-ask{top:60px}}

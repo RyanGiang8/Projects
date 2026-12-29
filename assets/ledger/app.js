@@ -902,6 +902,7 @@ document.addEventListener('keydown', e => { if (e.key !== '/' || e.metaKey || e.
 document.addEventListener('keydown', e => { if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !$('dialog[open]') && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); txDialog(); } });
 
 /* ---------- frame ---------- */
+const topColor = () => { const m = $('meta[name=theme-color]'), r = document.documentElement; if (m) m.content = r.classList.contains('quiet-top') ? getComputedStyle(r).getPropertyValue('--ground').trim() : '#0F1612'; };
 function theme() { const t = S.db.settings.theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 /* Get started says the same thing itself, so the strip stays away there */
 function banner() { $('#banner').hidden = !S.db.sample || location.hash.startsWith('#/start'); }
@@ -910,13 +911,15 @@ function render(fresh = false) {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [v = '', ...rest] = path.split('/').map(p => { try { return decodeURIComponent(p); } catch { return p; } }), name = Object.hasOwn(VIEWS, v) ? v : 'overview';
   if (query != null) { const q = new URLSearchParams(query); ui.q = ''; ui.acct = ''; ui.way = ''; ui.sel = null; ui.stripEnd = null; ui.cat = q.get('cat') || ''; period(ui, q.get('when') || ''); history.replaceState(null, '', '#/' + path); }
   document.querySelectorAll('[data-nav]').forEach(a => { if (a.dataset.nav === (name === 'portfolio' || name === 'research' && !$('[data-nav=research]')?.offsetWidth ? 'invest' : name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  /* the price board belongs to the market pages; everywhere else the page starts with your own money */
+  const root = document.documentElement, floor = name === 'portfolio' || name === 'research' || name === 'news', back_ = floor && root.classList.contains('quiet-top'); root.classList.toggle('quiet-top', !floor); topColor(); if (back_ && Date.now() - S.market.at > 3e4) setTimeout(beat, 0);
   document.title = `${VIEWS[name][0]} | ${APP} by Ryan Giang`;
   const dir = fresh ? heading() : 0, old = fresh ? null : figures(main);
   if (fresh) flowing = null;
   banner(); VIEWS[name][1](...rest); tidy(main); slide(); if (fresh) navAt = performance.now(); reveal(main, fresh, dir); roll(main, old); title(main); if (dir) draw($('#nav [aria-current]'));
 }
 addEventListener('hashchange', () => { main.style.minHeight = ''; scrollTo(0, 0); render(true); main.focus({ preventScroll: true }); });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!S.db.settings.theme) render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!S.db.settings.theme) render(); topColor(); });
 document.querySelectorAll('[data-icon]').forEach(n => { n.innerHTML = icon(n.dataset.icon); });
 
 const paintBoard = board($('#board'), S.quote, S.region);
@@ -943,7 +946,7 @@ for (const s of ['#bar', '#board']) $(s).addEventListener('focusin', () => tuck(
 }
 document.fonts?.ready.then(() => slide()); let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; slide(); } }); addEventListener('textsize', () => slide()); // a phone's address bar folding away while scrolling is a resize too, and changes nothing here
 /* the board has its own quick beat, so prices keep moving without redrawing the page */
-async function beat() { if (document.hidden || refreshing) return; try { await getQuotes(boardFor(S.region()).map(b => b[0])); S.saveMarket(); paintBoard(true); } catch { paintBoard(false); } }
+async function beat() { if (document.hidden || refreshing || document.documentElement.classList.contains('quiet-top')) return; try { await getQuotes(boardFor(S.region()).map(b => b[0])); S.saveMarket(); paintBoard(true); } catch { paintBoard(false); } }
 setInterval(beat, 3e4); document.addEventListener('visibilitychange', beat);
 if (how === 'moved') toast('Your data from the previous version is here');
 setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);

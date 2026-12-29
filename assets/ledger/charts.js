@@ -82,7 +82,7 @@ export function flow(node, { sources: every, dests, groups = [], run, onHover, o
     const right = allot(D, N), left = allot(sources, right.reduce((a, b) => a + b, 0)); onUnit?.(unit);
     const gap = small ? 2.4 : 1.36, padL = small ? 0 : 158 * wide, padR = need ? Math.min(width - 60, need.w + 14) : small ? 188 : 236 * wide, minH = need ? need.h + 12 : small ? 36 : 27 * wide;
     let y = 6, prev = null;
-    const slots = D.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 10; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
+    const slots = D.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 18; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
     const srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1), H = Math.ceil(Math.max(y + 6, large ? 0 : small ? slots.length < 4 ? srcH + 92 : 0 : 48)), low = (H - y - 6) / 2;
     if (low > 1) slots.forEach(o => { o.top += low; o.mid += low; });
     let sy = (H - srcH) / 2;

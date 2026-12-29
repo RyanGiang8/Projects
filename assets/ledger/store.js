@@ -18,8 +18,8 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 /* ---------- categories ---------- */
 export const GROUPS = [
   { id: 'home', name: 'Home and bills', cats: ['Housing', 'Utilities', 'Insurance', 'Subscriptions'] },
-  { id: 'living', name: 'Living', cats: ['Groceries', 'Transportation', 'Health', 'Education', 'Shopping', 'Other'] },
-  { id: 'fun', name: 'Fun', cats: ['Food & Dining', 'Entertainment', 'Travel'] },
+  { id: 'living', name: 'Essentials', cats: ['Groceries', 'Transportation', 'Health', 'Education', 'Other'] },
+  { id: 'fun', name: 'Lifestyle', cats: ['Food & Dining', 'Entertainment', 'Shopping', 'Travel'] },
   { id: 'invested', name: 'Invested', cats: ['Investing'] },
   { id: 'kept', name: 'Left over', cats: [] }
 ];
