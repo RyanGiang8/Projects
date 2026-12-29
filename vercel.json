@@ -111,6 +111,10 @@
       "source": "/ski",
       "headers": [
         {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(self)"
+        },
+        {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://api.open-meteo.com https://api.avalanche.ca https://www.bankofcanada.ca; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         }
@@ -119,6 +123,10 @@
     {
       "source": "/ski/(.*)",
       "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(self)"
+        },
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://api.open-meteo.com https://api.avalanche.ca https://www.bankofcanada.ca; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

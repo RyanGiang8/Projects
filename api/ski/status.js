@@ -7123,6 +7123,1846 @@ const crabbe = single$1("Crabbe Mountain", "https://crabbemountain.com/mountain-
 		reportedAt: stamp(t.match(/Last updated ([A-Z][a-z]+\.? \d[^|]+)/)?.[1], "America/Moncton", now)
 	};
 });
+// server/readers/mtnpowder.ts
+/** Resorts that publish through one shared snow-report service: the same JSON for each, by number. */
+const list = (v) => Array.isArray(v) ? v : [];
+const RUN = {
+	open: "open",
+	lower_open: "open",
+	upper_open: "open",
+	groomers_choice: "open",
+	closed: "closed",
+	closed_race_in_progress: "closed",
+	closed_opens_tomorrow: "closed",
+	open_ski_school_only: "closed",
+	work_in_progress: "closed"
+};
+const LIFT = {
+	open: "open",
+	closed: "closed",
+	wind_closure: "closed",
+	open_ski_ride_school_only: "closed"
+};
+const PLANNED = /* @__PURE__ */ new Set([
+	"open",
+	"scheduled",
+	"expected",
+	"anticipated_weather_impact"
+]);
+const GROOMED = /* @__PURE__ */ new Set([
+	"Yes",
+	"First Shift",
+	"Second Shift",
+	"Nightly",
+	"Top"
+]);
+/** Marked for walking or play, not for skiing down. */
+const OTHER = /* @__PURE__ */ new Set([
+	"UphillArrow",
+	"Snowshoe",
+	"FunZone"
+]);
+/** `areas`: only these parts of the resort, for one feed that covers two mountains. */
+function mtnpowder(id, host, source, areas) {
+	return {
+		source,
+		sourceUrl: `https://${host}/`,
+		urls: [`https://mtnpowder.com/feed?resortId=${id}`],
+		parse([body]) {
+			const o = JSON.parse(body), s = o.SnowReport ?? {}, part = list(o.MountainAreas).filter((a) => !areas || areas(clean(a.Name)));
+			const runs = part.flatMap((a) => list(a.Trails)).filter((t) => !OTHER.has(String(t.TrailType ?? t.TrailIcon))).map((t) => ({
+				name: clean(t.Name),
+				status: RUN[String(t.StatusEnglish)] ?? "unknown",
+				groomed: GROOMED.has(String(t.Grooming))
+			}));
+			const raw = part.flatMap((a) => list(a.Lifts)), planned = raw.filter((l) => PLANNED.has(String(l.StatusEnglish))).length;
+			let lifts = raw.map((l) => ({
+				name: clean(l.Name),
+				status: LIFT[String(l.StatusEnglish)] ?? "unknown"
+			}));
+			if (!lifts.some((l) => l.status === "open") && runs.some((r) => r.status === "open")) lifts = lifts.map((l) => ({
+				...l,
+				status: "unknown"
+			}));
+			const spots = [
+				"MidMountainArea",
+				"SummitArea",
+				"BaseArea"
+			].map((k) => s[k] ?? {}), said = (k) => {
+				for (const p of spots) {
+					const n = num(p[k]);
+					if (n !== null) return n;
+				}
+				return null;
+			};
+			const h48 = said("Last48HoursCm"), d7 = said("Last7DaysCm"), base = Math.max(0, ...spots.map((p) => num(p.BaseCm) ?? 0)), mid = num(spots[0].BaseCm);
+			const surface = clean(s.BaseConditions), t = String(s.LastUpdate ?? "").match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([+-]\d\d):?(\d\d)$/), up = String(o.OperatingStatus).toLowerCase();
+			return {
+				runs,
+				lifts,
+				stated: areas ? {
+					liftsOpen: planned || null,
+					liftsTotal: raw.length || null
+				} : {
+					runsOpen: num(s.TotalOpenTrails),
+					runsTotal: num(s.TotalTrails),
+					liftsOpen: num(s.TotalOpenLifts) || planned || null,
+					liftsTotal: num(s.TotalLifts)
+				},
+				trustStated: !areas,
+				snow: {
+					h24: said("Last24HoursCm"),
+					h48,
+					d7: d7 !== null && h48 !== null && d7 < h48 ? null : d7,
+					base: mid || base || null,
+					season: num(s.SeasonTotalCm)
+				},
+				surface: surface && surface !== "--" ? surface : null,
+				seasonState: up === "open" ? "open" : up === "closed" ? "closed" : "unknown",
+				reportedAt: t ? `${t[1]}${t[2]}:${t[3]}` : null
+			};
+		}
+	};
+}
+// server/sites.ts
+/** Hills with no report an app can read: id, name, own site. Written by pipeline/fixes.py from checked.json. */
+const SITES = [
+	[
+		"canyonreddeer",
+		"Canyon",
+		"https://canyonski.ca/"
+	],
+	[
+		"hiddenvalleyab",
+		"Hidden Valley",
+		"https://albertaparks.ca/hiddenvalley"
+	],
+	[
+		"kinosooridge",
+		"Kinosoo Ridge",
+		"https://kinosoo.ca/"
+	],
+	[
+		"miseryhill",
+		"Misery Mountain",
+		"https://miserymountain.ca/"
+	],
+	[
+		"vistaridge",
+		"Vista Ridge",
+		"https://www.vistaridge.ab.ca/"
+	],
+	[
+		"fairmonthotsprings",
+		"Fairmont Hot Springs",
+		"https://www.fairmonthotsprings.com"
+	],
+	[
+		"harper",
+		"Harper Mountain",
+		"https://www.harpermountain.com/"
+	],
+	[
+		"hudsonbay",
+		"Hudson Bay Mountain",
+		"https://www.hudsonbaymountain.com/"
+	],
+	[
+		"timothy",
+		"Mount Timothy",
+		"https://www.skitimothy.com/"
+	],
+	[
+		"baldyfamily",
+		"Baldy",
+		"https://baldyresort.com/"
+	],
+	[
+		"powderking",
+		"Powder King",
+		"https://www.powderking.com/"
+	],
+	[
+		"shames",
+		"Shames Mountain",
+		"https://mymountaincoop.ca/"
+	],
+	[
+		"asessippi",
+		"Asessippi",
+		"https://www.asessippi.com/"
+	],
+	[
+		"montfarlagne",
+		"Mont Farlagne",
+		"https://montfarlagne.com"
+	],
+	[
+		"sugarloafprovincialpar",
+		"Sugarloaf Provincial Park",
+		"https://parcsugarloafpark.ca/"
+	],
+	[
+		"smokey",
+		"Smokey Mountain",
+		"http://www.skismokey.ca/"
+	],
+	[
+		"whitehills",
+		"White Hills",
+		"https://www.whitehillsresort.com/"
+	],
+	[
+		"beneoin",
+		"Ben Eoin",
+		"https://www.skibeneoin.com/"
+	],
+	[
+		"capesmokey",
+		"Cape Smokey",
+		"https://capesmokey.ca/"
+	],
+	[
+		"antoine",
+		"Antoine Mountain",
+		"https://antoinemountain.ca/"
+	],
+	[
+		"hiddenvalleyhighlands",
+		"Hidden Valley Highlands",
+		"https://skihiddenvalley.ca/"
+	],
+	[
+		"horseshoevalley",
+		"Horseshoe Valley",
+		"https://www.horseshoeresort.com/"
+	],
+	[
+		"kamiskotia",
+		"Mount Jamieson",
+		"https://www.mountjamieson.ca/"
+	],
+	[
+		"laurentianhill",
+		"Laurentian",
+		"https://www.laurentianskihill.com/"
+	],
+	[
+		"lochlomond",
+		"Loch Lomond",
+		"https://www.lochlomond.ca/"
+	],
+	[
+		"baldyon",
+		"Mount Baldy",
+		"https://www.skimountbaldy.ca"
+	],
+	[
+		"dufour",
+		"Mount Dufour",
+		"https://www.mountdufour.com"
+	],
+	[
+		"stlouismoonstone",
+		"Mount St. Louis Moonstone",
+		"https://mountstlouis.com/"
+	],
+	[
+		"terrainpark",
+		"Searchmont",
+		"https://searchmont.com/"
+	],
+	[
+		"belleneige",
+		"Belle Neige",
+		"https://belleneige.com/"
+	],
+	[
+		"lerelais",
+		"Le Relais",
+		"https://www.skirelais.com/"
+	],
+	[
+		"montbechervaise",
+		"Mont Béchervaise",
+		"https://www.montbechervaise.ca/"
+	],
+	[
+		"montbelu",
+		"Mont Bélu",
+		"https://www.montbelu.com/"
+	],
+	[
+		"gallix",
+		"Gallix",
+		"https://www.skigallix.com/"
+	],
+	[
+		"levalinouet",
+		"Le Valinouet",
+		"https://valinouet.qc.ca/"
+	],
+	[
+		"montadstock",
+		"Mont Adstock",
+		"https://montadstock.ca/"
+	],
+	[
+		"montcascades",
+		"Mont Cascades Ski",
+		"https://montcascades.ca/"
+	],
+	[
+		"montgrandfonds",
+		"Mont Grand-Fonds",
+		"https://montgrandfonds.com"
+	],
+	[
+		"monthabitant",
+		"Mont Habitant",
+		"https://www.monthabitant.com"
+	],
+	[
+		"montkanasuta",
+		"Mont Kanasuta",
+		"https://www.kanasuta.com/"
+	],
+	[
+		"montlacvert",
+		"Mont Lac-Vert",
+		"https://www.montlacvert.com/"
+	],
+	[
+		"montorignal",
+		"Mont Orignal",
+		"https://www.montorignal.com"
+	],
+	[
+		"montrigaud",
+		"Mont Rigaud",
+		"https://montrigaud.com/"
+	],
+	[
+		"montstemarie",
+		"Mont Ste. Marie",
+		"https://montstemarie.com/"
+	],
+	[
+		"monttibasse",
+		"Mont Ti-Basse",
+		"https://www.monttibasse.com/"
+	],
+	[
+		"montvideo",
+		"Mont Vidéo",
+		"https://montvideo.ca/"
+	],
+	[
+		"parcmontcomi",
+		"Parc du Mont-Comi",
+		"https://mont-comi.ca/"
+	],
+	[
+		"pinrouge",
+		"Pin Rouge",
+		"https://www.pinrouge.com/"
+	],
+	[
+		"chantecler",
+		"Ski Chantecler",
+		"https://www.skichantecler.com/"
+	],
+	[
+		"garceau",
+		"Ski Garceau",
+		"https://skigarceau.com/"
+	],
+	[
+		"lareserve",
+		"Ski La Réserve",
+		"https://skilareserve.com/"
+	],
+	[
+		"latuque",
+		"Ski La Tuque",
+		"https://www.ville.latuque.qc.ca/fr/loisirs-et-culture/ski-la-tuque/informations-generales"
+	],
+	[
+		"montgabriel",
+		"Sommet Gabriel",
+		"https://www.sommets.com/en/discover-les-sommets/sommet-gabriel/"
+	],
+	[
+		"montcalm",
+		"Ski Montcalm",
+		"https://www.skimontcalm.com/"
+	],
+	[
+		"morinheights",
+		"Sommet Morin Heights",
+		"https://www.sommets.com/en/discover-les-sommets/sommet-morin-heights-winter/"
+	],
+	[
+		"saintbruno",
+		"Ski Saint-Bruno",
+		"https://skisaintbruno.ca/"
+	],
+	[
+		"olympia",
+		"Sommet Olympia",
+		"https://www.sommets.com/fr/discover-les-sommets/sommet-olympia/"
+	],
+	[
+		"montedouard",
+		"Mont Édouard",
+		"https://www.montedouard.com/"
+	],
+	[
+		"montgleason",
+		"Mont Gleason",
+		"https://www.montgleason.ca/"
+	],
+	[
+		"touristiquevalsaintcom",
+		"Val Saint-Côme",
+		"https://www.valsaintcome.com/"
+	],
+	[
+		"touristiquemassifsud",
+		"Massif du Sud",
+		"https://massifdusud.net"
+	],
+	[
+		"valdirene",
+		"Val-d'Irène",
+		"https://valdi.ski/en/home.html"
+	],
+	[
+		"valleebleue",
+		"Vallée Bleue",
+		"https://www.valleebleue.com/"
+	],
+	[
+		"tableregionalpark",
+		"Table Mountain Regional Park",
+		"https://www.tablemountain.ca/"
+	],
+	[
+		"sima",
+		"Mount Sima",
+		"https://www.mountsima.com/"
+	],
+	[
+		"alyeska",
+		"Alyeska",
+		"https://www.alyeskaresort.com/"
+	],
+	[
+		"arcticvalley",
+		"Arctic Valley",
+		"https://arcticvalley.org/"
+	],
+	[
+		"birchhill",
+		"Birch Hill",
+		"https://wainwright.armymwr.com/programs/birch-hill-ski-snowboard-area"
+	],
+	[
+		"eaglecrest",
+		"Eaglecrest",
+		"https://skieaglecrest.com/"
+	],
+	[
+		"hilltop",
+		"Hilltop",
+		"https://www.hilltopskiarea.org/"
+	],
+	[
+		"eyak",
+		"Mount Eyak",
+		"https://www.mteyak.org/"
+	],
+	[
+		"landaurora",
+		"Ski Land",
+		"https://skilandfairbanks.com/"
+	],
+	[
+		"arizonasnowbowl",
+		"Arizona Snowbowl",
+		"https://www.snowbowl.ski/"
+	],
+	[
+		"lemmonvalley",
+		"Mount Lemmon Ski Valley",
+		"https://www.skithelemmon.com/"
+	],
+	[
+		"sunrisepark",
+		"Sunrise Park",
+		"https://sunrise.ski/"
+	],
+	[
+		"altasierra",
+		"Alta Sierra",
+		"https://altasierraski.com/"
+	],
+	[
+		"badgerpass",
+		"Badger Pass",
+		"https://www.travelyosemite.com/winter/badger-pass-ski-area/"
+	],
+	[
+		"bearvalley",
+		"Bear Valley",
+		"https://www.bearvalley.com/"
+	],
+	[
+		"boreal",
+		"Boreal",
+		"https://www.rideboreal.com/winter"
+	],
+	[
+		"chinapeak",
+		"China Peak",
+		"https://www.skichinapeak.com/"
+	],
+	[
+		"dodgeridge",
+		"Dodge Ridge",
+		"https://dodgeridge.com/"
+	],
+	[
+		"donnerranch",
+		"Donner Ski Ranch",
+		"https://www.donnerskiranch.com/"
+	],
+	[
+		"homewood",
+		"Homewood",
+		"https://skihomewood.com/"
+	],
+	[
+		"kirkwood",
+		"Kirkwood",
+		"https://www.kirkwood.com/"
+	],
+	[
+		"high",
+		"Mountain High",
+		"https://www.mthigh.com/"
+	],
+	[
+		"baldy",
+		"Mt. Baldy",
+		"https://mtbaldyresort.com/"
+	],
+	[
+		"shastapark",
+		"Mt. Shasta Ski Park",
+		"https://www.skipark.com/"
+	],
+	[
+		"northstarattahoe",
+		"Northstar",
+		"https://www.northstarcalifornia.com/"
+	],
+	[
+		"sierraattahoe",
+		"Sierra-at-Tahoe",
+		"https://www.sierraattahoe.com/"
+	],
+	[
+		"valley",
+		"Snow Valley",
+		"https://www.bigbearmountainresort.com/"
+	],
+	[
+		"sodasprings",
+		"Soda Springs",
+		"https://www.skisodasprings.com/"
+	],
+	[
+		"sugarbowl",
+		"Sugar Bowl",
+		"https://www.sugarbowl.com/"
+	],
+	[
+		"tahoedonnerdownhill",
+		"Tahoe Donner",
+		"https://www.tahoedonner.com/"
+	],
+	[
+		"aspenhighlands",
+		"Aspen Highlands",
+		"https://www.aspensnowmass.com/four-mountains/aspen-highlands"
+	],
+	[
+		"aspen",
+		"Aspen Mountain",
+		"https://www.aspensnowmass.com/four-mountains/aspen-mountain"
+	],
+	[
+		"aspensnowmass",
+		"Aspen Snowmass",
+		"https://www.aspensnowmass.com/four-mountains/snowmass"
+	],
+	[
+		"beavercreekarrowhead",
+		"Beaver Creek",
+		"https://www.beavercreek.com/"
+	],
+	[
+		"breckenridge",
+		"Breckenridge",
+		"https://www.breckenridge.com/"
+	],
+	[
+		"buttermilk",
+		"Buttermilk",
+		"https://www.aspensnowmass.com/four-mountains/buttermilk"
+	],
+	[
+		"copper",
+		"Copper Mountain",
+		"https://www.coppercolorado.com/"
+	],
+	[
+		"crestedbutte",
+		"Crested Butte",
+		"https://www.skicb.com/"
+	],
+	[
+		"cuchara",
+		"Cuchara Mountain Park",
+		"https://cucharamountainpark.org"
+	],
+	[
+		"echo",
+		"Echo Mountain",
+		"https://echomtn.com/"
+	],
+	[
+		"eldora",
+		"Eldora",
+		"https://www.eldora.com/"
+	],
+	[
+		"granbyranch",
+		"Granby Ranch",
+		"https://granbyranch.com/"
+	],
+	[
+		"howelsonhill",
+		"Howelsen Hill",
+		"https://steamboatsprings.net/131/Howelsen-Hill-Ski-Area"
+	],
+	[
+		"keystone",
+		"Keystone",
+		"https://www.keystoneresort.com/"
+	],
+	[
+		"lovelandbasin",
+		"Loveland Basin",
+		"https://www.skiloveland.com/"
+	],
+	[
+		"lovelandvalley",
+		"Loveland Valley",
+		"https://skiloveland.com/"
+	],
+	[
+		"monarch",
+		"Monarch Mountain",
+		"https://skimonarch.com/"
+	],
+	[
+		"powderhorn",
+		"Powderhorn",
+		"https://www.powderhorn.com/"
+	],
+	[
+		"purgatory",
+		"Purgatory",
+		"https://www.purgatory.ski/"
+	],
+	[
+		"silverton",
+		"Silverton Mountain",
+		"https://www.silvertonmountain.com/page/home"
+	],
+	[
+		"cooper",
+		"Cooper",
+		"https://www.skicooper.com/"
+	],
+	[
+		"sunlight",
+		"Sunlight",
+		"https://sunlightmtn.com/"
+	],
+	[
+		"telluride",
+		"Telluride",
+		"https://tellurideskiresort.com"
+	],
+	[
+		"vail",
+		"Vail",
+		"https://www.vail.com"
+	],
+	[
+		"wolfcreek",
+		"Wolf Creek",
+		"https://wolfcreekski.com/"
+	],
+	[
+		"mohawk",
+		"Mohawk Mountain",
+		"https://www.mohawkmtn.com/"
+	],
+	[
+		"southington",
+		"Mount Southington",
+		"https://mountsouthington.com/"
+	],
+	[
+		"powderridge",
+		"Powder Ridge",
+		"https://powderridgepark.com/"
+	],
+	[
+		"sundown",
+		"Ski Sundown",
+		"https://skisundown.com"
+	],
+	[
+		"sundownia",
+		"Sundown",
+		"https://sundownmtn.com/"
+	],
+	[
+		"bogusbasin",
+		"Bogus Basin",
+		"https://bogusbasin.org"
+	],
+	[
+		"brundage",
+		"Brundage Mountain",
+		"https://brundage.com/"
+	],
+	[
+		"kellycanyon",
+		"Kelly Canyon",
+		"https://kellycanyonresort.com/"
+	],
+	[
+		"lookoutpass",
+		"Lookout Pass",
+		"https://skilookout.com/"
+	],
+	[
+		"losttrail",
+		"Lost Trail",
+		"https://losttrail.com/trail-map/"
+	],
+	[
+		"magic",
+		"Magic",
+		"https://magicmountainresort.com/"
+	],
+	[
+		"pebblecreek",
+		"Pebble Creek",
+		"https://www.pebblecreekskiarea.com/"
+	],
+	[
+		"pomerelle",
+		"Pomerelle",
+		"https://www.pomerelle.com/"
+	],
+	[
+		"schweitzer",
+		"Schweitzer",
+		"https://www.schweitzer.com/"
+	],
+	[
+		"silver",
+		"Silver",
+		"https://www.silvermt.com/"
+	],
+	[
+		"soldier",
+		"Soldier Mountain",
+		"https://soldiermountain.com"
+	],
+	[
+		"sunvalleybald",
+		"Sun Valley Bald Mountain",
+		"https://www.sunvalley.com/"
+	],
+	[
+		"sunvalleydollar",
+		"Sun Valley Dollar Mountain",
+		"https://www.sunvalley.com/"
+	],
+	[
+		"tamarack",
+		"Tamarack",
+		"https://tamarackidaho.com"
+	],
+	[
+		"chestnut",
+		"Chestnut",
+		"https://www.chestnutmtn.com/"
+	],
+	[
+		"perfectnorthslopes",
+		"Perfect North Slopes",
+		"https://www.perfectnorth.com/"
+	],
+	[
+		"berkshireeast",
+		"Berkshire East",
+		"https://berkshireeast.com/"
+	],
+	[
+		"bluehills",
+		"Blue Hills",
+		"https://www.bluehillsboston.com/"
+	],
+	[
+		"bousquet",
+		"Bousquet Mountain",
+		"https://bousquetmountain.com/"
+	],
+	[
+		"jiminypeak",
+		"Jiminy Peak",
+		"https://www.jiminypeak.com/"
+	],
+	[
+		"otisridge",
+		"Otis Ridge",
+		"https://www.otisridge.com/"
+	],
+	[
+		"butternut",
+		"Ski Butternut",
+		"https://skibutternut.com/"
+	],
+	[
+		"wachusett",
+		"Wachusett Mountain",
+		"https://www.wachusett.com/"
+	],
+	[
+		"wisp",
+		"Wisp",
+		"https://www.wispresort.com/"
+	],
+	[
+		"bigmoose",
+		"Big Moose Mountain",
+		"https://skibigmoose.com/"
+	],
+	[
+		"bigrock",
+		"Big Rock Mountain",
+		"https://www.bigrockmaine.com"
+	],
+	[
+		"blackmaine",
+		"Black Mountain of Maine",
+		"https://www.skiblackmountain.org/"
+	],
+	[
+		"camdenbowl",
+		"Camden Snow Bowl",
+		"https://www.camdensnowbowl.com/"
+	],
+	[
+		"abram",
+		"Mount Abram",
+		"https://www.mtabram.com/"
+	],
+	[
+		"pleasant",
+		"Pleasant Mountain",
+		"https://www.pleasantmountain.com"
+	],
+	[
+		"saddleback",
+		"Saddleback Mountain",
+		"https://www.saddlebackmaine.com/"
+	],
+	[
+		"sugarloaf",
+		"Sugarloaf",
+		"https://www.sugarloaf.com/"
+	],
+	[
+		"sundayriver",
+		"Sunday River",
+		"https://www.sundayriver.com/"
+	],
+	[
+		"bigpowderhorn",
+		"Big Powderhorn",
+		"https://bigpowderhorn.net/"
+	],
+	[
+		"bittersweet",
+		"Bittersweet",
+		"https://skibittersweet.com/"
+	],
+	[
+		"blackriverbasin",
+		"Black River Basin",
+		"https://www.snowriver.com/"
+	],
+	[
+		"boynehighlands",
+		"The Highlands at Harbor Springs",
+		"https://www.highlandsharborsprings.com/"
+	],
+	[
+		"boyne",
+		"Boyne Mountain",
+		"https://www.boynemountain.com/"
+	],
+	[
+		"caberfaepeaks",
+		"Caberfae Peaks",
+		"https://caberfaepeaks.com"
+	],
+	[
+		"crystalmi",
+		"Crystal Mountain",
+		"https://www.crystalmountain.com"
+	],
+	[
+		"jacksoncreeksummit",
+		"Jackson Creek Summit",
+		"https://www.snowriver.com/"
+	],
+	[
+		"marquette",
+		"Marquette Mountain",
+		"https://marquettemountain.com/"
+	],
+	[
+		"montripley",
+		"Mont Ripley",
+		"https://www.mtu.edu/mont-ripley/"
+	],
+	[
+		"bohemia",
+		"Mount Bohemia",
+		"https://www.mtbohemia.com/"
+	],
+	[
+		"norway",
+		"Norway Mountain",
+		"https://www.norwaymountain.com/"
+	],
+	[
+		"nubsnob",
+		"Nub's Nob",
+		"https://www.nubsnob.com/"
+	],
+	[
+		"otsego",
+		"Otsego",
+		"https://otsegoclub.com/"
+	],
+	[
+		"pinehill",
+		"Pine Mountain",
+		"https://www.pinemountainresort.com/"
+	],
+	[
+		"porcupinemountainswint",
+		"Porcupine Mountains",
+		"https://www.michigan.gov/skitheporkies"
+	],
+	[
+		"schuss",
+		"Schuss Mountain",
+		"https://www.shantycreek.com/"
+	],
+	[
+		"brule",
+		"Ski Brule",
+		"https://skibrule.com/"
+	],
+	[
+		"aftonalps",
+		"Afton Alps",
+		"https://www.aftonalps.com/"
+	],
+	[
+		"coffeemill",
+		"Coffee Mill",
+		"https://coffeemillskiarea.com/"
+	],
+	[
+		"giantsridge",
+		"Giants Ridge",
+		"https://www.giantsridge.com/"
+	],
+	[
+		"lutsenmountains",
+		"Lutsen Mountains",
+		"https://www.lutsen.com/"
+	],
+	[
+		"spirit",
+		"Spirit Mountain",
+		"https://spiritmt.com/winter"
+	],
+	[
+		"welchvillage",
+		"Welch Village",
+		"https://www.welchvillage.com"
+	],
+	[
+		"hiddenvalleymo",
+		"Hidden Valley",
+		"https://www.hiddenvalleyski.com/"
+	],
+	[
+		"bearpawbowl",
+		"Bear Paw Ski Bowl",
+		"https://www.bearpawskibowl.org/"
+	],
+	[
+		"bigsky",
+		"Big Sky",
+		"https://bigskyresort.com"
+	],
+	[
+		"blacktail",
+		"Blacktail Mountain",
+		"https://blacktailmountain.com/"
+	],
+	[
+		"bridgerbowl",
+		"Bridger Bowl",
+		"https://bridgerbowl.com"
+	],
+	[
+		"discovery",
+		"Discovery",
+		"https://www.skidiscovery.com/"
+	],
+	[
+		"greatdivide",
+		"Great Divide",
+		"https://www.skigd.com/"
+	],
+	[
+		"montanasnowbowl",
+		"Montana Snowbowl",
+		"https://montanasnowbowl.com/"
+	],
+	[
+		"redlodge",
+		"Red Lodge Mountain",
+		"https://www.redlodgemountain.com/"
+	],
+	[
+		"showdown",
+		"Showdown",
+		"https://www.showdownmontana.com/"
+	],
+	[
+		"tetonpass",
+		"Teton Pass",
+		"https://www.skitetonmt.com/"
+	],
+	[
+		"turner",
+		"Turner Mountain",
+		"https://www.skiturner.com/"
+	],
+	[
+		"whitefish",
+		"Whitefish",
+		"https://skiwhitefish.com"
+	],
+	[
+		"beech",
+		"Beech",
+		"https://www.beechmountainresort.com/"
+	],
+	[
+		"cataloochee",
+		"Cataloochee",
+		"https://cataloochee.com/"
+	],
+	[
+		"hatleypointe",
+		"Hatley Pointe",
+		"https://hatleypointe.com/"
+	],
+	[
+		"sugar",
+		"Sugar",
+		"https://skisugar.com/"
+	],
+	[
+		"frostfirepark",
+		"Frost Fire Park",
+		"https://www.frostfirepark.org/"
+	],
+	[
+		"huffhills",
+		"Huff Hills",
+		"https://www.huffhills.com/"
+	],
+	[
+		"attitash",
+		"Attitash",
+		"https://www.attitash.com/"
+	],
+	[
+		"black",
+		"Black Mountain",
+		"https://www.blackmt.com"
+	],
+	[
+		"brettonwoods",
+		"Bretton Woods",
+		"https://www.brettonwoods.com/experiences/alpine-ski/"
+	],
+	[
+		"cannon",
+		"Cannon Mountain",
+		"https://www.cannonmt.com/"
+	],
+	[
+		"cranmore",
+		"Cranmore",
+		"https://cranmore.com/"
+	],
+	[
+		"crotchedride",
+		"Crotched Mountain",
+		"https://www.crotchedmtn.com/"
+	],
+	[
+		"dartmouthskiway",
+		"Dartmouth Skiway",
+		"https://dartmouthskiway.com/"
+	],
+	[
+		"gunstock",
+		"Gunstock",
+		"https://www.gunstock.com/"
+	],
+	[
+		"kingpine",
+		"King Pine",
+		"https://www.kingpine.com"
+	],
+	[
+		"loon",
+		"Loon",
+		"https://www.loonmtn.com/"
+	],
+	[
+		"sunapee",
+		"Mount Sunapee",
+		"https://www.mountsunapee.com/"
+	],
+	[
+		"patspeak",
+		"Pats Peak",
+		"https://www.patspeak.com/"
+	],
+	[
+		"ragged",
+		"Ragged",
+		"https://www.raggedmountainresort.com/"
+	],
+	[
+		"tenney",
+		"Tenney",
+		"https://skitenney.com/"
+	],
+	[
+		"watervillevalley",
+		"Waterville Valley",
+		"https://www.waterville.com/"
+	],
+	[
+		"whaleback",
+		"Whaleback Mountain",
+		"https://www.whaleback.com/"
+	],
+	[
+		"wildcat",
+		"Wildcat Mountain",
+		"https://www.skiwildcat.com/"
+	],
+	[
+		"granitegorge",
+		"Granite Gorge",
+		"https://granitegorge.com/"
+	],
+	[
+		"creek",
+		"Mountain Creek",
+		"https://mountaincreek.com/"
+	],
+	[
+		"angelfire",
+		"Angel Fire",
+		"https://www.angelfireresort.com/"
+	],
+	[
+		"pajarito",
+		"Pajarito Mountain",
+		"https://www.pajarito.ski/"
+	],
+	[
+		"redriver",
+		"Red River",
+		"https://www.redriverskiarea.com/"
+	],
+	[
+		"sandiapeak",
+		"Sandia Peak",
+		"https://www.sandia.ski/"
+	],
+	[
+		"sipapusummer",
+		"Sipapu",
+		"https://www.sipapu.ski/"
+	],
+	[
+		"apache",
+		"Ski Apache",
+		"https://www.skiapache.com/"
+	],
+	[
+		"cloudcroft",
+		"Ski Cloudcroft",
+		"https://skicloudcroft.net"
+	],
+	[
+		"santafesantafeq38555",
+		"Ski Santa Fe",
+		"https://www.skisantafe.com/"
+	],
+	[
+		"taosvalley",
+		"Taos Ski Valley",
+		"https://www.skitaos.com/"
+	],
+	[
+		"diamondpeak",
+		"Diamond Peak",
+		"https://www.diamondpeak.com/"
+	],
+	[
+		"heavenly",
+		"Heavenly",
+		"https://www.skiheavenly.com/"
+	],
+	[
+		"leecanyon",
+		"Lee Canyon",
+		"https://www.leecanyonlv.com/"
+	],
+	[
+		"rosetahoe",
+		"Mt. Rose Ski Tahoe",
+		"https://skirose.com/"
+	],
+	[
+		"belleayre",
+		"Belleayre Mountain",
+		"https://www.belleayre.com/"
+	],
+	[
+		"bristol",
+		"Bristol Mountain",
+		"https://www.bristolmountain.com/"
+	],
+	[
+		"buffalo",
+		"Buffalo Ski Club",
+		"https://www.buffaloskicenter.com/"
+	],
+	[
+		"catamount",
+		"Catamount",
+		"https://www.catamountski.com/"
+	],
+	[
+		"greekpeak",
+		"Greek Peak",
+		"https://greekpeakmtnresort.com/"
+	],
+	[
+		"holiday",
+		"Holiday Mountain",
+		"https://skiholidaymtn.com/"
+	],
+	[
+		"holidayvalley",
+		"Holiday Valley",
+		"https://www.holidayvalley.com/"
+	],
+	[
+		"holimont",
+		"Holimont",
+		"https://holimont.com/"
+	],
+	[
+		"hunthollow",
+		"Hunt Hollow",
+		"https://www.hunthollow.com/"
+	],
+	[
+		"hunter",
+		"Hunter Mountain",
+		"https://www.huntermtn.com"
+	],
+	[
+		"kissingbridge",
+		"Kissing Bridge",
+		"https://www.kissingbridge.com/"
+	],
+	[
+		"labrador",
+		"Labrador Mountain",
+		"https://www.skicny.com/"
+	],
+	[
+		"oak",
+		"Oak Mountain",
+		"https://oakmountainski.com/oak/"
+	],
+	[
+		"peeknpeak",
+		"Peek'n Peak",
+		"https://pknpk.com/"
+	],
+	[
+		"plattekill",
+		"Plattekill Mountain",
+		"https://plattekill.com"
+	],
+	[
+		"royal",
+		"Royal Mountain",
+		"https://www.royalmountain.com/"
+	],
+	[
+		"ridge",
+		"Snow Ridge",
+		"https://snowridge.com"
+	],
+	[
+		"song",
+		"Song",
+		"https://www.skicny.com/"
+	],
+	[
+		"swain",
+		"Swain",
+		"https://www.swain.com/"
+	],
+	[
+		"thunderridge",
+		"Thunder Ridge",
+		"https://thunderridgeski.com/"
+	],
+	[
+		"victorconstant",
+		"Victor Constant",
+		"https://westpoint.armymwr.com/programs/victor-constant-ski-area"
+	],
+	[
+		"willard",
+		"Willard Mountain",
+		"https://www.willardmountain.com/"
+	],
+	[
+		"windham",
+		"Windham",
+		"https://www.windhammountainclub.com/"
+	],
+	[
+		"woodsvalley",
+		"Woods Valley",
+		"https://woodsvalleyskiarea.com/"
+	],
+	[
+		"anthonylakes",
+		"Anthony Lakes",
+		"https://anthonylakes.com/"
+	],
+	[
+		"cooperspur",
+		"Cooper Spur",
+		"https://cooperspur.com/"
+	],
+	[
+		"hoodoo",
+		"Hoodoo",
+		"https://hoodoo.com/"
+	],
+	[
+		"ashland",
+		"Mount Ashland",
+		"https://www.mtashland.com/"
+	],
+	[
+		"bachelor",
+		"Mt. Bachelor",
+		"https://www.mtbachelor.com/"
+	],
+	[
+		"hoodmeadows",
+		"Mt. Hood Meadows",
+		"https://www.skihood.com/"
+	],
+	[
+		"hoodskibowl",
+		"Mt. Hood Skibowl",
+		"https://skibowl.com/winter/"
+	],
+	[
+		"timberlinelodge",
+		"Timberline Lodge",
+		"https://www.timberlinelodge.com/"
+	],
+	[
+		"warnercanyon",
+		"Warner Canyon",
+		"https://www.warner-canyon.com/"
+	],
+	[
+		"willamettepass",
+		"Willamette Pass",
+		"https://www.willamettepass.ski/"
+	],
+	[
+		"bearcreekslopes",
+		"Bear Creek",
+		"https://www.bcmountainresort.com/"
+	],
+	[
+		"bigbear",
+		"Big Bear",
+		"https://www.ski-bigbear.com/"
+	],
+	[
+		"bigboulder",
+		"Big Boulder",
+		"https://jfbb.com/"
+	],
+	[
+		"blueknob",
+		"Blue Knob",
+		"https://www.blueknob.com/"
+	],
+	[
+		"blue",
+		"Blue Mountain",
+		"https://www.skibluemt.com/"
+	],
+	[
+		"camelback",
+		"Camelback",
+		"https://www.skicamelback.com/"
+	],
+	[
+		"elk",
+		"Elk Mountain",
+		"https://www.elkskier.com/"
+	],
+	[
+		"hiddenvalley",
+		"Hidden Valley",
+		"https://www.hiddenvalleyresort.com/"
+	],
+	[
+		"jackfrost",
+		"Jack Frost",
+		"https://jfbb.com"
+	],
+	[
+		"laurel",
+		"Laurel Mountain",
+		"https://www.laurelmountainski.com/"
+	],
+	[
+		"liberty",
+		"Liberty",
+		"https://www.libertymountainresort.com/"
+	],
+	[
+		"montage",
+		"Montage Mountain",
+		"https://montagemountainresorts.com/"
+	],
+	[
+		"pleasantedinboro",
+		"Mount Pleasant of Edinboro",
+		"https://www.skimountpleasant.com/"
+	],
+	[
+		"roundtop",
+		"Roundtop",
+		"https://www.skiroundtop.com/"
+	],
+	[
+		"sevensprings",
+		"Seven Springs",
+		"https://www.7springs.com/"
+	],
+	[
+		"shawnee",
+		"Shawnee Mountain",
+		"https://shawneemt.com/"
+	],
+	[
+		"sawmillfamily",
+		"Ski Sawmill",
+		"https://skisawmill.com/"
+	],
+	[
+		"spring",
+		"Spring Mountain",
+		"https://springmountainadventures.com/"
+	],
+	[
+		"tussey",
+		"Tussey Mountain",
+		"https://tusseymountain.com/"
+	],
+	[
+		"whitetail",
+		"Whitetail",
+		"https://www.skiwhitetail.com/"
+	],
+	[
+		"terrypeak",
+		"Terry Peak",
+		"https://terrypeak.com/"
+	],
+	[
+		"ober",
+		"Ober Gatlinburg",
+		"https://obermountain.com/"
+	],
+	[
+		"alta",
+		"Alta",
+		"https://www.alta.com/"
+	],
+	[
+		"beaver",
+		"Beaver Mountain",
+		"https://www.skithebeav.com/"
+	],
+	[
+		"brianhead",
+		"Brian Head",
+		"https://www.brianhead.com"
+	],
+	[
+		"brighton",
+		"Brighton",
+		"https://brightonresort.com/"
+	],
+	[
+		"cherrypeak",
+		"Cherry Peak",
+		"https://www.skicpr.com/"
+	],
+	[
+		"nordicvalleywolf",
+		"Nordic Valley",
+		"https://www.nordicvalley.ski/"
+	],
+	[
+		"powder",
+		"Powder Mountain",
+		"https://powdermountain.com/"
+	],
+	[
+		"snowbasin",
+		"Snowbasin",
+		"https://www.snowbasin.com/"
+	],
+	[
+		"snowbird",
+		"Snowbird",
+		"https://www.snowbird.com/"
+	],
+	[
+		"woodward",
+		"Woodward Park City",
+		"https://www.woodwardparkcity.com/"
+	],
+	[
+		"massanutten",
+		"Massanutten",
+		"https://www.massresort.com/"
+	],
+	[
+		"homestead",
+		"The Homestead",
+		"https://www.omnihotels.com/hotels/homestead-virginia/things-to-do/ski"
+	],
+	[
+		"wintergreen",
+		"Wintergreen",
+		"https://www.wintergreenresort.com"
+	],
+	[
+		"boltonvalley",
+		"Bolton Valley",
+		"https://www.boltonvalley.com"
+	],
+	[
+		"bromleybromley",
+		"Bromley Mountain",
+		"https://www.bromley.com/"
+	],
+	[
+		"burke",
+		"Burke",
+		"https://www.skiburke.com/"
+	],
+	[
+		"jaypeak",
+		"Jay Peak",
+		"https://jaypeakresort.com/"
+	],
+	[
+		"killington",
+		"Killington",
+		"https://www.killington.com/"
+	],
+	[
+		"parkcity",
+		"Park City",
+		"https://parkcitymountain.com/"
+	],
+	[
+		"sundance",
+		"Sundance",
+		"https://www.sundanceresort.com/"
+	],
+	[
+		"bryce",
+		"Bryce",
+		"https://bryceresort.com/"
+	],
+	[
+		"madriverglen",
+		"Mad River Glen",
+		"https://www.madriverglen.com"
+	],
+	[
+		"magicvt",
+		"Magic Mountain",
+		"https://www.magicmtn.com"
+	],
+	[
+		"middleburycollegebowl",
+		"Middlebury Snowbowl",
+		"https://www.middleburysnowbowl.com/"
+	],
+	[
+		"mountsnow",
+		"Mount Snow",
+		"https://www.mountsnow.com/"
+	],
+	[
+		"okemo",
+		"Okemo Mountain",
+		"https://www.okemo.com"
+	],
+	[
+		"pico",
+		"Pico",
+		"https://www.picomountain.com/"
+	],
+	[
+		"saskadenasix",
+		"Saskadena Six",
+		"https://www.saskadenasix.com"
+	],
+	[
+		"quechee",
+		"Ski Quechee",
+		"https://quecheeclub.com/web/pages/skiquechee"
+	],
+	[
+		"smugglersnotch",
+		"Smugglers' Notch",
+		"https://www.smuggs.com/"
+	],
+	[
+		"stowe",
+		"Stowe",
+		"https://www.stowe.com"
+	],
+	[
+		"49north",
+		"49° North",
+		"https://www.ski49n.com"
+	],
+	[
+		"alpental",
+		"Alpental",
+		"https://summitatsnoqualmie.com/"
+	],
+	[
+		"bluewood",
+		"Bluewood",
+		"https://www.bluewood.com"
+	],
+	[
+		"louploupbowl",
+		"Loup Loup",
+		"https://skitheloup.org/"
+	],
+	[
+		"missionridge",
+		"Mission Ridge",
+		"https://missionridge.com"
+	],
+	[
+		"baker",
+		"Mt Baker",
+		"https://www.mtbaker.us/"
+	],
+	[
+		"spokane",
+		"Mt. Spokane",
+		"https://www.mtspokane.com/"
+	],
+	[
+		"stevenspass",
+		"Stevens Pass",
+		"https://www.stevenspass.com/site"
+	],
+	[
+		"threesummits",
+		"The Summit at Snoqualmie",
+		"https://www.summitatsnoqualmie.com/"
+	],
+	[
+		"whitepass",
+		"White Pass",
+		"https://www.skiwhitepass.com"
+	],
+	[
+		"brucemoundwinter",
+		"Bruce Mound",
+		"https://www.clarkcountywi.gov/brucemound"
+	],
+	[
+		"cascade",
+		"Cascade Mountain",
+		"https://www.cascademountain.com/index.php"
+	],
+	[
+		"christie",
+		"Christie Mountain",
+		"https://www.christiemountain.com/"
+	],
+	[
+		"devilshead",
+		"Devil's Head",
+		"https://www.devilsheadresort.com/"
+	],
+	[
+		"granitepeak",
+		"Granite Peak",
+		"https://www.skigranitepeak.com/"
+	],
+	[
+		"lacrosse",
+		"Mt. La Crosse",
+		"https://www.mtlacrosse.com/"
+	],
+	[
+		"whitecap",
+		"Whitecap Mountain",
+		"https://whitecapresort.com/"
+	],
+	[
+		"canaanvalleywv",
+		"Canaan Valley",
+		"https://www.canaanresort.com/"
+	],
+	[
+		"timberline",
+		"Timberline Mountain",
+		"https://timberlinemountain.com"
+	],
+	[
+		"winterplace",
+		"Winterplace",
+		"https://www.winterplace.com/"
+	],
+	[
+		"antelopebutte",
+		"Antelope Butte",
+		"https://www.skiantelopebutte.com/"
+	],
+	[
+		"grandtarghee",
+		"Grand Targhee",
+		"https://www.grandtarghee.com/"
+	],
+	[
+		"hogadonbasin",
+		"Hogadon Basin",
+		"https://www.casperwy.gov/explore/hogadon_basin_ski_area/index.php"
+	],
+	[
+		"jacksonhole",
+		"Jackson Hole",
+		"https://www.jacksonhole.com"
+	],
+	[
+		"meadowlark",
+		"Meadowlark",
+		"https://www.meadowlarklodge.com/"
+	],
+	[
+		"pinecreek",
+		"Pine Creek",
+		"https://www.pinecreekskiresort.com/"
+	],
+	[
+		"king",
+		"Snow King Mountain",
+		"https://snowkingmountain.com/"
+	],
+	[
+		"snowyrange",
+		"Snowy Range",
+		"https://snowyrangeski.com/"
+	],
+	[
+		"whitepine",
+		"White Pine",
+		"https://www.whitepineresort.com/"
+	]
+];
 // server/readers/summary.ts
 /** Totals and snow only: Lake Louise, Castle, Saint-Sauveur. */
 const single = (source, url, parse) => ({
@@ -7191,6 +9031,7 @@ const saintsauveur = single("Sommets (Saint-Sauveur)", "https://www.sommets.com/
 	};
 });
 // server/registry.ts
+const ALPINE = /^(Summit Peak|Scott\/Lakeview Peak|Sherwood Bowl)$/;
 const READERS = {
 	fernie: reportData("skifernie.com", "Fernie Alpine Resort"),
 	kimberley: reportData("skikimberley.com", "Kimberley Alpine Resort"),
@@ -7213,7 +9054,22 @@ const READERS = {
 	crabbe,
 	lakelouise,
 	castle,
-	saintsauveur
+	saintsauveur,
+	stratton: mtnpowder(1, "www.stratton.com", "Stratton"),
+	snowshoe: mtnpowder(2, "www.snowshoemtn.com", "Snowshoe"),
+	winterpark: mtnpowder(5, "www.winterparkresort.com", "Winter Park"),
+	steamboat: mtnpowder(6, "www.steamboat.com", "Steamboat"),
+	deervalley: mtnpowder(49, "www.deervalley.com", "Deer Valley"),
+	bear: mtnpowder(57, "www.bigbearmountainresort.com", "Bear Mountain"),
+	summit: mtnpowder(58, "www.bigbearmountainresort.com", "Snow Summit"),
+	june: mtnpowder(59, "www.junemountain.com", "June Mountain"),
+	mammoth: mtnpowder(60, "www.mammothmountain.com", "Mammoth Mountain"),
+	palisadestahoeolympicv: mtnpowder(61, "www.palisadestahoe.com", "Palisades Tahoe", (a) => !ALPINE.test(a)),
+	palisadestahoemeadows: mtnpowder(61, "www.palisadestahoe.com", "Palisades Tahoe", (a) => ALPINE.test(a)),
+	solitude: mtnpowder(65, "www.solitudemountain.com", "Solitude"),
+	sugarbush: mtnpowder(70, "www.sugarbush.com", "Sugarbush"),
+	crystal: mtnpowder(80, "www.crystalmountainresort.com", "Crystal Mountain"),
+	arapahoebasin: mtnpowder(93, "www.arapahoebasin.com", "Arapahoe Basin")
 };
 const TERMS = "This hill's terms ask apps not to reuse its report, so we link to it instead.";
 const BLOCKED = "This hill's site does not let apps read its report, so we link to it instead.";
@@ -7225,6 +9081,7 @@ const link = (source, url, reason = NONE) => ({
 });
 /** Never requested by this app. */
 const LINKS = {
+	...Object.fromEntries(SITES.map(([id, name, url]) => [id, link(name, url)])),
 	norquay: link("Mt Norquay", "https://banffnorquay.com/", TERMS),
 	whitewater: link("Whitewater", "https://skiwhitewater.com/", TERMS),
 	manning: link("Manning Park", "https://www.manningpark.com/", TERMS),
@@ -7305,7 +9162,7 @@ function toReport(id, reader, raw, now) {
 		name: i.name,
 		status: "unknown"
 	})) : l;
-	const count = (l, open, total) => l.length && l.every((i) => i.status !== "unknown") ? [l.filter((i) => i.status === "open").length, l.length] : [open ?? null, total ?? (l.length || null)];
+	const count = (l, open, total) => !(d.trustStated && open != null && total) && l.length && l.every((i) => i.status !== "unknown") ? [l.filter((i) => i.status === "open").length, l.length] : [open ?? null, total ?? (l.length || null)];
 	const [runsOpen, runsTotal] = count(runs, d.stated?.runsOpen, d.stated?.runsTotal);
 	const [liftsOpen, liftsTotal] = count(lifts, d.stated?.liftsOpen, d.stated?.liftsTotal);
 	const dated = (reportedAt ?? raw.fetchedAt).slice(0, 10);
