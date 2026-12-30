@@ -947,10 +947,14 @@ const phone = matchMedia('(max-width:760px)'), dock = () => { phone.matches ? $(
 dock(); phone.addEventListener('change', () => { dock(); render(); });
 /* the bar and the price board step aside while you read down, and come back when you scroll up */
 let lastY = 0, run = 0;
-const tuck = on => $('.chrome').classList.toggle('tuck', on);
+const chrome = $('.chrome'), tuck = on => chrome.classList.toggle('tuck', on);
+/* on phones the title is simply the top of the page: it scrolls off with everything else, and returns as a floating pill */
+const rest = () => { chrome.classList.add('rest'); }, leave = () => { chrome.classList.add('cut', 'tuck'); chrome.classList.remove('rest'); chrome.offsetWidth; chrome.classList.remove('cut'); };
 addEventListener('scroll', () => {
   scrolledAt = performance.now();
   const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight)), d = y - lastY; lastY = y;
+  if (phone.matches && y < 2) rest();
+  else if (phone.matches && chrome.classList.contains('rest')) { run = 0; if (chrome.getBoundingClientRect().bottom < -12) leave(); return; }
   if (y < 80) { run = 0; return tuck(false); }
   run = Math.sign(d) === Math.sign(run) ? run + d : d; if (run > 24) tuck(true); else if (run < -24) tuck(false);
 }, { passive: true });
