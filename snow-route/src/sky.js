@@ -1,6 +1,6 @@
 // Sky, sun and weather. Photographed skies by day, a painted one at dusk and night. The same sky lights the scene.
 import * as THREE from 'three';
-import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
+import {work} from './work.js';
 import {CSMShadowNode} from 'three/addons/csm/CSMShadowNode.js';
 import {uniform,texture,vec2,vec3,vec4,float,mix,smoothstep,normalize,positionLocal,positionWorld,cameraPosition,atan,asin,fract,Fn,pow,max,min,dot,floor,step,fog,exp,length,mrt} from 'three/tsl';
 import {U,hash2,still,grain} from './env.js';
@@ -33,8 +33,7 @@ export class Sky{
     const csm=this.csm=new CSMShadowNode(sun,{cascades:q.cascades,maxFar:q.shadowFar,mode:'custom',lightMargin:120,customSplitsCallback:(n,near,far,out)=>{const f=n===4?[.045,.14,.40]:n===3?[.07,.26]:[.16];out.push(...f,1)}});csm.fade=true;sun.shadow.shadowNode=csm;scene.add(sun,sun.target);
     scene.fogNode=fog(mix(U.fogColor,U.fogSun,pow(max(dot(normalize(positionWorld.sub(cameraPosition)),U.sunDir),0),6)),exp(length(positionWorld.sub(cameraPosition)).mul(U.fogD).mul(exp(max(positionWorld.y,0).mul(-.0011)).mul(.8).add(.2)).negate()).oneMinus());
   }
-  async load(n){if(this.tex[n])return;const t=await new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(`assets/tex/${n}.hdr`);t.wrapS=THREE.RepeatWrapping;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;this.tex[n]=t;
-    const {data,width:w,height:h}=t.image;let b=-1,bi=0;for(let i=0;i<w*h*.5;i++){const r=data[i*4]&0x7fff,g=data[i*4+1]&0x7fff,v=r+g;if(v>b){b=v;bi=i}}this.sunAt[n]=(bi%w)/w;this.flip=t.flipY}
+  async load(n){if(this.tex[n])return;const {data,w,h,at}=await work('sky',n),t=new THREE.DataTexture(data,w,h,THREE.RGBAFormat,THREE.HalfFloatType);t.colorSpace=THREE.LinearSRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;this.tex[n]=t;this.sunAt[n]=at}
   async set(id){const p=PRESETS[id];await this.load(p.sky);this.id=id;this.p=p;const u=this.u,d=dirOf(p.sunAz,p.sunEl);this.map.value=this.tex[p.sky];U.sunDir.value.copy(d);
     u.rot.value=this.sunAt[p.sky]-(Math.atan2(d.z,d.x)/(Math.PI*2)+.5);u.k.value=p.k;u.tint.value.copy(p.tint);u.dusk.value=p.paint===1?1:0;u.night.value=p.paint===2?1:0;
     U.sunColor.value.copy(p.sun);U.sunI.value=p.sunI;U.fogColor.value.copy(p.fog);U.fogSun.value.copy(p.fogSun);U.fogD.value=p.fogD;U.snowing.value=p.snow;U.wind.value.set(...p.wind);U.lamps.value=p.lamps;U.windows.value=p.win;U.wet.value=p.wet;U.xmas.value=p.xmas;

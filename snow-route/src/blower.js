@@ -4,7 +4,9 @@ import {attribute,vec2,vec3,vec4,float,uv,positionGeometry,cameraViewMatrix,came
 import {U,noiseTex,ghost} from './env.js';
 const clamp1=(v,a,b)=>v<a?a:v>b?b:v;
 export class Blower{
-  constructor(tr,snow,map){Object.assign(this,{tr,snow,map,h:0,target:0,chute:Math.PI*.5,chuteT:Math.PI*.5,defl:.5,deflT:.5,hopper:0,spin:0,packets:[],flow:0,thrown:0,dens:1});this.Z=-1.62;this.HW=1.175}
+  constructor(tr,snow,map){Object.assign(this,{tr,snow,map,h:0,target:0,chute:Math.PI*.5,chuteT:Math.PI*.5,defl:.5,deflT:.5,hopper:0,spin:0,packets:[],flow:0,thrown:0,dens:1});this.Z=-1.62;this.HW=1.175;this.big=1}
+  /** the 2.9 m housing: takes a wider bite and moves more snow */
+  widen(){this.HW=1.45;this.big=1.3}
   /** chute angle runs from ahead-left, round behind, to ahead-right (radians, a quarter turn is straight left). It cannot swing across the cab */
   turn(d){this.chuteT=clamp1(this.chuteT+d,.42,Math.PI*2-.42)}
   /** where the snow will come down, in metres from the chute */
@@ -24,9 +26,9 @@ export class Blower{
           const m=tr.pt(0,this.Z-1.7);snow.relax(m[0],m[1],1.7);tr.resist+=deep*16000}
         tr.resist+=9000+v*120000}
     }
-    const cap=2.7*Math.max(0,tr.ptoN-.35)/.65*dt,out=tr.ptoN>.4?Math.min(this.hopper,cap):0;this.hopper-=out;this.flow+=(out/dt-this.flow)*Math.min(1,dt*5);tr.ptoLoad=this.flow*this.dens*31000*(1+.3*Math.sin(this.spin*3))+this.hopper*9000;
+    const cap=2.7*this.big*Math.max(0,tr.ptoN-.35)/.65*dt,out=tr.ptoN>.4?Math.min(this.hopper,cap):0;this.hopper-=out;this.flow+=(out/dt-this.flow)*Math.min(1,dt*5);tr.ptoLoad=this.flow*this.dens*31000*(1+.3*Math.sin(this.spin*3))+this.hopper*9000;
     // more than it can swallow rides up in front and spills off both ends
-    if(this.hopper>.6||(!tr.pto&&this.hopper>.24)){const s=(this.hopper-(tr.pto?.6:.24))*Math.min(1,dt*5);if(s>.0008){this.hopper-=s;for(const e of [-1,1]){const [x,z]=tr.pt(e*(this.HW+.16+Math.random()*.12),this.Z+.1+Math.random()*.4);snow.pile(x,z,.3,s/2,.9)}}tr.resist+=this.hopper*9000}
+    const full=.6*this.big;if(this.hopper>full||(!tr.pto&&this.hopper>.24)){const s=(this.hopper-(tr.pto?full:.24))*Math.min(1,dt*5);if(s>.0008){this.hopper-=s;for(const e of [-1,1]){const [x,z]=tr.pt(e*(this.HW+.16+Math.random()*.12),this.Z+.1+Math.random()*.4);snow.pile(x,z,.3,s/2,.9)}}tr.resist+=this.hopper*9000}
     if(this.h<.3&&this.hopper>.01&&!tr.pto){const [x,z]=tr.pt((Math.random()-.5)*1.6,this.Z);const s=Math.min(this.hopper,dt*.5);this.hopper-=s;snow.pile(x,z,.35,s,.9)}
     return out}
 }

@@ -42,7 +42,7 @@ export class Console{
     i.oninput=()=>{if(!p)set(+i.value,this.api.state())};i.onpointerdown=e=>{e.preventDefault();p={x:e.clientX,y:e.clientY};i.setPointerCapture(e.pointerId);c.el.classList.add('hold')};i.onpointermove=e=>{if(!p)return;drag(e.clientX-p.x,e.clientY-p.y,this.api.state());p={x:e.clientX,y:e.clientY}};i.onpointerup=i.onpointercancel=()=>{p=null;c.el.classList.remove('hold');i.blur()}}
   /** build shaders while the title is still up */
   warm(){const host=el('div');host.style.cssText='position:fixed;left:-900px;top:0;width:360px;height:360px';document.body.append(host);for(const v of [this.levers,this.blower,this.radio]){v.box.style.cssText='width:360px;height:300px';host.append(v.box);v.draw(this.renderer);v.box.style.cssText='';v.w=0;v.box.remove()}host.remove()}
-  update(now,which,s){if(!which||now<this.next)return;this.next=now+1/32;const n=this.rig.n;
-    for(const k of MOVING)if(this.c[k]&&n[k]){this.c[k].quaternion.copy(n[k].quaternion);this.c[k].position.copy(n[k].position)}for(const k of PARTS)if(this.b[k]&&n[k])this.b[k].quaternion.copy(n[k].quaternion);this.blow.position.y=this.rig.n.hitch.position.y+this.rig.b.position.y*.8;
+  update(now,which,s){if(!which||now<this.next)return;this.next=now+1/32;const n=this.rig.bodies.tractor.n;
+    for(const k of MOVING)if(this.c[k]&&n[k]){this.c[k].quaternion.copy(n[k].quaternion);this.c[k].position.copy(n[k].position)}for(const k of PARTS)if(this.b[k]&&n[k])this.b[k].quaternion.copy(n[k].quaternion);this.blow.position.y=n.hitch.position.y+this.rig.b.position.y*.8;
     for(const v of which==='radio'?[this.radio]:[this.blower,this.levers]){if(!v.box.isConnected)continue;if(v===this.blower){const t=`${aim(Math.round(s.bl.chuteT*57.3))}, ${Math.round(s.bl.reach())} m`;if(this.info.textContent!==t)this.info.textContent=t}for(const c of v.ctl)c.sync(s);v.draw(this.renderer)}}
 }

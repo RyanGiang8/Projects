@@ -6,17 +6,11 @@ const T=16;
 function tileGeo(n){const p=[],ix=[],s=T/n,w=n+3;for(let k=-1;k<=n+1;k++)for(let i=-1;i<=n+1;i++){const e=i<0||k<0||i>n||k>n;p.push(Math.min(n,Math.max(0,i))*s,e?1:0,Math.min(n,Math.max(0,k))*s)}
   for(let k=0;k<w-1;k++)for(let i=0;i<w-1;i++){const a=k*w+i,b=a+1,c=a+w,d=c+1;if((i+k)&1)ix.push(a,c,b,b,c,d);else ix.push(a,c,d,a,d,b)}
   const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);return g}
-const px=async(n,S)=>{const b=await createImageBitmap(await(await fetch(`assets/tex/${n}.webp`)).blob(),{resizeWidth:S,resizeHeight:S,resizeQuality:'high'}),c=new OffscreenCanvas(S,S).getContext('2d',{willReadFrequently:true});c.drawImage(b,0,0);return c.getImageData(0,0,S,S).data};
 /** asphalt, driveway and paver scans packed into two array textures (colour+roughness, normal), as GPUs limit how many a shader may read */
-export async function hardSurfaces(S=1024){const N=['asphalt_02','clean_asphalt','stone_tile_wall'],col=new Uint8Array(S*S*12),nor=new Uint8Array(S*S*12);
-  await Promise.all(N.map(async(n,l)=>{const [d,k,a]=await Promise.all([px(n+'_d',S),px(n+'_n',S),px(n+'_arm',S)]),o=S*S*4*l;for(let i=0;i<S*S*4;i+=4){col[o+i]=d[i];col[o+i+1]=d[i+1];col[o+i+2]=d[i+2];col[o+i+3]=a[i+1];nor[o+i]=k[i];nor[o+i+1]=255-k[i+1];nor[o+i+2]=a[i];nor[o+i+3]=255}}));
-  return [col,nor].map((d,i)=>{const t=new THREE.DataArrayTexture(d,S,S,3);t.format=THREE.RGBAFormat;t.colorSpace=i?THREE.NoColorSpace:THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t})}
+export const hardSurfaces=({S,col,nor})=>[col,nor].map((d,i)=>{const t=new THREE.DataArrayTexture(d,S,S,3);t.format=THREE.RGBAFormat;t.colorSpace=i?THREE.NoColorSpace:THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t});
 export class Ground{
-  constructor(map,snow,[hc,hn]){const {W,D,x0,z0,HS,SS,hx,hz,nx,nz}=map;this.map=map;
-    const hg=new Uint16Array(map.H.length);for(let i=0;i<hg.length;i++)hg[i]=THREE.DataUtils.toHalfFloat(map.H[i]);
+  constructor(map,snow,[hc,hn],{hg,nm}){const {W,D,x0,z0,HS,SS,hx,hz,nx,nz}=map;this.map=map;
     const gt=new THREE.DataTexture(hg,hx,hz,THREE.RedFormat,THREE.HalfFloatType);gt.magFilter=gt.minFilter=THREE.LinearFilter;gt.needsUpdate=true;
-    // normals of the bare ground, from full-precision heights so wet asphalt reflects cleanly
-    const nm=new Uint16Array(hx*hz*2);for(let k=0;k<hz;k++)for(let i=0;i<hx;i++){const a=k*hx+Math.max(0,i-1),b=k*hx+Math.min(hx-1,i+1),c=Math.max(0,k-1)*hx+i,d=Math.min(hz-1,k+1)*hx+i,o=(k*hx+i)*2;nm[o]=THREE.DataUtils.toHalfFloat((map.H[a]-map.H[b])/(2*HS));nm[o+1]=THREE.DataUtils.toHalfFloat((map.H[c]-map.H[d])/(2*HS))}
     const nt=new THREE.DataTexture(nm,hx,hz,THREE.RGFormat,THREE.HalfFloatType);nt.magFilter=nt.minFilter=THREE.LinearFilter;nt.needsUpdate=true;
     const st=new THREE.DataTexture(map.splat,nx,nz,THREE.RGBAFormat,THREE.UnsignedByteType);st.magFilter=st.minFilter=THREE.LinearFilter;st.needsUpdate=true;
     const o=vec2(x0,z0),sz=vec2(W,D),suv=p=>p.sub(o).div(sz),guv=p=>p.sub(o).div(HS).add(.5).div(vec2(hx,hz));
