@@ -118,7 +118,8 @@ var resorts_default = [
 			"child": 76
 		},
 		"passes": [],
-		"part": 0
+		"part": 0,
+		"cams": "https://www.mtashland.com/webcams/"
 	},
 	{
 		"id": "willamettepass",
@@ -164,7 +165,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 0
+		"part": 0,
+		"cams": "https://www.willamettepass.ski/weather-conditions-webcams/webcams/"
 	},
 	{
 		"id": "warnercanyon",
@@ -392,7 +394,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 0
+		"part": 0,
+		"cams": "https://www.brianhead.com/weather-conditions-webcams/webcams/"
 	},
 	{
 		"id": "pebblecreek",
@@ -438,7 +441,8 @@ var resorts_default = [
 			"child": 58
 		},
 		"passes": ["Indy"],
-		"part": 0
+		"part": 0,
+		"cams": "https://pebblecreekskiarea.com/the-mountain/webcam/"
 	},
 	{
 		"id": "nordicvalleywolf",
@@ -487,7 +491,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 0
+		"part": 0,
+		"cams": "https://www.nordicvalley.ski/nordic-valley-weather-conditions-webcams/"
 	},
 	{
 		"id": "snowbasin",
@@ -536,7 +541,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon", "Mountain Collective"],
-		"part": 0
+		"part": 0,
+		"cams": "https://www.snowbasin.com/the-mountain/web-cams/"
 	},
 	{
 		"id": "powder",
@@ -582,7 +588,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 0
+		"part": 0,
+		"cams": "https://powdermountain.com/conditions#webcams"
 	},
 	{
 		"id": "cherrypeak",
@@ -675,7 +682,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 1
+		"part": 1,
+		"cams": "https://www.snowbowl.ski/the-mountain/weather-conditions-webcams/webcams/"
 	},
 	{
 		"id": "snowbird",
@@ -865,7 +873,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 1
+		"part": 1,
+		"cams": "https://www.solitudemountain.com/mountain-and-village/webcams"
 	},
 	{
 		"id": "sundance",
@@ -913,7 +922,8 @@ var resorts_default = [
 			"child": 99
 		},
 		"passes": [],
-		"part": 1
+		"part": 1,
+		"cams": "https://www.sundanceresort.com/webcams/"
 	},
 	{
 		"id": "woodward",
@@ -1050,7 +1060,8 @@ var resorts_default = [
 			"child": 60
 		},
 		"passes": ["Indy"],
-		"part": 1
+		"part": 1,
+		"cams": "https://www.skithebeav.com/mountain/conditions/"
 	},
 	{
 		"id": "parkcity",
@@ -1148,7 +1159,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 1
+		"part": 1,
+		"cams": "https://www.deervalley.com/explore-the-mountain/webcams"
 	},
 	{
 		"id": "hoodoo",
@@ -1198,7 +1210,8 @@ var resorts_default = [
 			"child": 50
 		},
 		"passes": ["Indy"],
-		"part": 2
+		"part": 2,
+		"cams": "https://hoodoo.com/the-mountain/webcams/"
 	},
 	{
 		"id": "hoodskibowl",
@@ -1248,7 +1261,8 @@ var resorts_default = [
 			"child": 52
 		},
 		"passes": [],
-		"part": 2
+		"part": 2,
+		"cams": "https://skibowl.com/winter-condition-and-lift-status/"
 	},
 	{
 		"id": "timberlinelodge",
@@ -1576,7 +1590,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 2
+		"part": 2,
+		"cams": "https://www.summitatsnoqualmie.com/webcams#mobile-app-callout-anchor"
 	},
 	{
 		"id": "whitepass",
@@ -1625,7 +1640,8 @@ var resorts_default = [
 			"weekday": 72
 		},
 		"passes": ["Indy"],
-		"part": 2
+		"part": 2,
+		"cams": "https://skiwhitepass.com/mountain-cams"
 	},
 	{
 		"id": "missionridge",
@@ -1673,7 +1689,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 2
+		"part": 2,
+		"cams": "https://www.missionridge.com/mountain-report#webcam"
 	},
 	{
 		"id": "anthonylakes",
@@ -1863,7 +1880,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon", "Indy"],
-		"part": 3
+		"part": 3,
+		"cams": "https://tamarackidaho.com/about/webcams"
 	},
 	{
 		"id": "bogusbasin",
@@ -1909,7 +1927,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 3
+		"part": 3,
+		"cams": "https://bogusbasin.org/your-mountain/conditions-webcams/"
 	},
 	{
 		"id": "sunvalleybald",
@@ -1956,7 +1975,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon", "Mountain Collective"],
-		"part": 3
+		"part": 3,
+		"cams": "https://www.sunvalley.com/the-mountain/web-cams"
 	},
 	{
 		"id": "sunvalleydollar",
@@ -1998,7 +2018,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon", "Mountain Collective"],
-		"part": 3
+		"part": 3,
+		"cams": "https://www.sunvalley.com/the-mountain/web-cams"
 	},
 	{
 		"id": "montanasnowbowl",
@@ -2047,7 +2068,8 @@ var resorts_default = [
 			"child": 38
 		},
 		"passes": ["Indy"],
-		"part": 3
+		"part": 3,
+		"cams": "https://montanasnowbowl.com/sbblog/base-web-cam/"
 	},
 	{
 		"id": "losttrail",
@@ -2198,7 +2220,8 @@ var resorts_default = [
 			"child": 30
 		},
 		"passes": [],
-		"part": 3
+		"part": 3,
+		"cams": "https://www.skigd.com/webcam"
 	},
 	{
 		"id": "bigsky",
@@ -2292,7 +2315,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Mountain Collective"],
-		"part": 3
+		"part": 3,
+		"cams": "https://www.grandtarghee.com/mountain/reports-hours/webcams"
 	},
 	{
 		"id": "stevenspass",
@@ -2486,7 +2510,8 @@ var resorts_default = [
 		"passes": ["Indy"],
 		"lidar": 0,
 		"statusNote": "This hill's terms ask apps not to reuse its report, so we link to it instead.",
-		"part": 4
+		"part": 4,
+		"cams": "https://manningpark.com/webcams/"
 	},
 	{
 		"id": "baldyfamily",
@@ -2534,7 +2559,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": .55,
-		"part": 4
+		"part": 4,
+		"cams": "https://baldyresort.com/baldy-weather-cams/#webcams"
 	},
 	{
 		"id": "seymour",
@@ -2633,7 +2659,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon"],
 		"lidar": .2,
-		"part": 4
+		"part": 4,
+		"cams": "https://www.grousemountain.com/web-cams"
 	},
 	{
 		"id": "apex",
@@ -2734,7 +2761,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 4
+		"part": 4,
+		"cams": "https://sasquatchmountain.ca/webcams/"
 	},
 	{
 		"id": "cypress",
@@ -2832,7 +2860,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 0,
-		"part": 4
+		"part": 4,
+		"cams": "https://www.bigwhite.com/mountain-conditions/webcams"
 	},
 	{
 		"id": "mtwashington",
@@ -2883,7 +2912,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 0,
-		"part": 5
+		"part": 5,
+		"cams": "https://www.mountwashington.ca/webcams/"
 	},
 	{
 		"id": "whistler",
@@ -3083,7 +3113,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": 0,
-		"part": 5
+		"part": 5,
+		"cams": "https://www.sunpeaksresort.com/ski-ride/weather-conditions-cams/webcams"
 	},
 	{
 		"id": "revelstoke",
@@ -3134,7 +3165,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": 1,
-		"part": 5
+		"part": 5,
+		"cams": "https://www.revelstokemountainresort.com/mountain/conditions/webcams/"
 	},
 	{
 		"id": "timothy",
@@ -3472,7 +3504,8 @@ var resorts_default = [
 			"weekday": 66
 		},
 		"passes": [],
-		"part": 6
+		"part": 6,
+		"cams": "https://skilookout.com/webcams/"
 	},
 	{
 		"id": "silver",
@@ -3519,7 +3552,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 6
+		"part": 6,
+		"cams": "https://silvermt.com/webcams/"
 	},
 	{
 		"id": "spokane",
@@ -3565,7 +3599,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 6
+		"part": 6,
+		"cams": "https://www.mtspokane.com/webcams"
 	},
 	{
 		"id": "tetonpass",
@@ -3668,7 +3703,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 6
+		"part": 6,
+		"cams": "https://adventure.blacktailmountain.com/mountain-report/#webcam"
 	},
 	{
 		"id": "49north",
@@ -3714,7 +3750,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 6
+		"part": 6,
+		"cams": "https://www.ski49n.com/webcams/"
 	},
 	{
 		"id": "schweitzer",
@@ -3763,7 +3800,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 6
+		"part": 6,
+		"cams": "https://www.schweitzer.com/mountain-info/webcam"
 	},
 	{
 		"id": "whitefish",
@@ -3810,7 +3848,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 6
+		"part": 6,
+		"cams": "https://skiwhitefish.com/webcams/"
 	},
 	{
 		"id": "turner",
@@ -3858,7 +3897,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 6
+		"part": 6,
+		"cams": "https://www.skiturner.com/cameras.html"
 	},
 	{
 		"id": "red",
@@ -3909,7 +3949,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon"],
 		"lidar": 0,
-		"part": 6
+		"part": 6,
+		"cams": "https://www.redresort.com/report/#rr-cams"
 	},
 	{
 		"id": "castle",
@@ -3960,7 +4001,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": .83,
-		"part": 6
+		"part": 6,
+		"cams": "https://www.skicastle.ca/webcams/"
 	},
 	{
 		"id": "whitewater",
@@ -4013,7 +4055,8 @@ var resorts_default = [
 		"passes": [],
 		"lidar": .22,
 		"statusNote": "This hill's terms ask apps not to reuse its report, so we link to it instead.",
-		"part": 6
+		"part": 6,
+		"cams": "https://whitewatermountainresort.com/webcams"
 	},
 	{
 		"id": "fernie",
@@ -4063,7 +4106,8 @@ var resorts_default = [
 		},
 		"passes": ["Epic"],
 		"lidar": .91,
-		"part": 7
+		"part": 7,
+		"cams": "https://skifernie.com/conditions/mountain-cam/"
 	},
 	{
 		"id": "kimberley",
@@ -4109,7 +4153,8 @@ var resorts_default = [
 		},
 		"passes": ["Epic"],
 		"lidar": .24,
-		"part": 7
+		"part": 7,
+		"cams": "https://skikimberley.com/conditions/mountain-cam/"
 	},
 	{
 		"id": "fairmonthotsprings",
@@ -4210,7 +4255,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": .34,
-		"part": 7
+		"part": 7,
+		"cams": "https://www.panoramaresort.com/panorama-today/mountain-webcams/"
 	},
 	{
 		"id": "nakiska",
@@ -4258,7 +4304,8 @@ var resorts_default = [
 		},
 		"passes": ["Epic"],
 		"lidar": 0,
-		"part": 7
+		"part": 7,
+		"cams": "https://skinakiska.com/conditions/mountain-cam/"
 	},
 	{
 		"id": "sunshine",
@@ -4307,7 +4354,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": 0,
-		"part": 7
+		"part": 7,
+		"cams": "https://www.skibanff.com/webcams"
 	},
 	{
 		"id": "norquay",
@@ -4353,7 +4401,8 @@ var resorts_default = [
 		"passes": ["Ikon"],
 		"lidar": 0,
 		"statusNote": "This hill's terms ask apps not to reuse its report, so we link to it instead.",
-		"part": 7
+		"part": 7,
+		"cams": "https://banffnorquay.com/webcam/"
 	},
 	{
 		"id": "kickinghorse",
@@ -4401,7 +4450,8 @@ var resorts_default = [
 		},
 		"passes": ["Epic"],
 		"lidar": .84,
-		"part": 7
+		"part": 7,
+		"cams": "https://kickinghorseresort.com/conditions/mountain-cam/"
 	},
 	{
 		"id": "lakelouise",
@@ -4452,7 +4502,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": 0,
-		"part": 7
+		"part": 7,
+		"cams": "https://www.skilouise.com/mountain-cam/"
 	},
 	{
 		"id": "canyonreddeer",
@@ -4503,7 +4554,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 7
+		"part": 7,
+		"cams": "https://canyonski.ca/about-the-resort/hours-condtions/"
 	},
 	{
 		"id": "miseryhill",
@@ -4700,7 +4752,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 8
+		"part": 8,
+		"cams": "https://sunrise.ski/winter/trails-and-camera/"
 	},
 	{
 		"id": "sandiapeak",
@@ -4792,7 +4845,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 8
+		"part": 8,
+		"cams": "https://www.pajarito.ski/weather-conditions-webcams/webcams/"
 	},
 	{
 		"id": "wolfcreek",
@@ -4887,7 +4941,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 8
+		"part": 8,
+		"cams": "https://www.purgatory.ski/mountain/weather-conditions-webcams/webcams/"
 	},
 	{
 		"id": "silverton",
@@ -4989,7 +5044,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Epic"],
-		"part": 8
+		"part": 8,
+		"cams": "https://tellurideskiresort.com/webcams/"
 	},
 	{
 		"id": "monarch",
@@ -5036,7 +5092,8 @@ var resorts_default = [
 			"child": 109
 		},
 		"passes": [],
-		"part": 8
+		"part": 8,
+		"cams": "https://skimonarch.com/conditions/cams/"
 	},
 	{
 		"id": "crestedbutte",
@@ -5131,7 +5188,8 @@ var resorts_default = [
 			"child": 79
 		},
 		"passes": ["Indy"],
-		"part": 8
+		"part": 8,
+		"cams": "https://www.powderhorn.com/webcams/"
 	},
 	{
 		"id": "aspenhighlands",
@@ -5359,7 +5417,8 @@ var resorts_default = [
 			"child": 35
 		},
 		"passes": [],
-		"part": 9
+		"part": 9,
+		"cams": "https://www.skicooper.com/weather-webcams/"
 	},
 	{
 		"id": "sunlight",
@@ -5403,7 +5462,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 9
+		"part": 9,
+		"cams": "https://sunlightmtn.com/explore/mountain-status/"
 	},
 	{
 		"id": "beavercreekarrowhead",
@@ -5642,7 +5702,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 9
+		"part": 9,
+		"cams": "https://www.pinecreekskiresort.com/weather"
 	},
 	{
 		"id": "hogadonbasin",
@@ -5734,7 +5795,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 10
+		"part": 10,
+		"cams": "https://snowyrangeski.com/webcams/"
 	},
 	{
 		"id": "copper",
@@ -5923,7 +5985,8 @@ var resorts_default = [
 			"child": 45
 		},
 		"passes": ["Indy"],
-		"part": 10
+		"part": 10,
+		"cams": "https://skiloveland.com/webcams"
 	},
 	{
 		"id": "granbyranch",
@@ -5967,7 +6030,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 10
+		"part": 10,
+		"cams": "https://granbyranch.com/live-web-cams/"
 	},
 	{
 		"id": "lovelandvalley",
@@ -6012,7 +6076,8 @@ var resorts_default = [
 			"child": 35
 		},
 		"passes": ["Indy"],
-		"part": 10
+		"part": 10,
+		"cams": "https://skiloveland.com/webcams"
 	},
 	{
 		"id": "arapahoebasin",
@@ -6059,7 +6124,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 10
+		"part": 10,
+		"cams": "https://www.arapahoebasin.com/mountain-cams/"
 	},
 	{
 		"id": "apache",
@@ -6104,7 +6170,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 10
+		"part": 10,
+		"cams": "https://www.skiapache.com/mountain-info/live-webcams/"
 	},
 	{
 		"id": "santafesantafeq38555",
@@ -6154,7 +6221,8 @@ var resorts_default = [
 			"child": 76
 		},
 		"passes": [],
-		"part": 10
+		"part": 10,
+		"cams": "https://www.skisantafe.com/conditions/webcams"
 	},
 	{
 		"id": "winterpark",
@@ -6203,7 +6271,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 10
+		"part": 10,
+		"cams": "https://www.winterparkresort.com/the-mountain/mountain-cams"
 	},
 	{
 		"id": "cloudcroft",
@@ -6347,7 +6416,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 11
+		"part": 11,
+		"cams": "https://www.sipapu.ski/the-mountain/sipapu-webcams/"
 	},
 	{
 		"id": "echo",
@@ -6440,7 +6510,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon", "Mountain Collective"],
-		"part": 11
+		"part": 11,
+		"cams": "https://www.skitaos.com/weather"
 	},
 	{
 		"id": "redriver",
@@ -6486,7 +6557,8 @@ var resorts_default = [
 			"weekday": 102
 		},
 		"passes": [],
-		"part": 11
+		"part": 11,
+		"cams": "https://www.redriverskiarea.com/explore/about/webcams/"
 	},
 	{
 		"id": "angelfire",
@@ -6531,7 +6603,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 11
+		"part": 11,
+		"cams": "https://www.angelfireresort.com/weather/"
 	},
 	{
 		"id": "cuchara",
@@ -6628,7 +6701,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 11
+		"part": 11,
+		"cams": "https://sundownmtn.com/live-webcams-at-sundown-mountain-resort/"
 	},
 	{
 		"id": "hiddenvalleymo",
@@ -6722,7 +6796,8 @@ var resorts_default = [
 			"weekday": 55
 		},
 		"passes": ["Indy"],
-		"part": 11
+		"part": 11,
+		"cams": "https://www.chestnutmtn.com/live-cameras/"
 	},
 	{
 		"id": "bittersweet",
@@ -6769,7 +6844,8 @@ var resorts_default = [
 			"weekday": 56
 		},
 		"passes": [],
-		"part": 11
+		"part": 11,
+		"cams": "https://skibittersweet.com/mountain-cams/"
 	},
 	{
 		"id": "perfectnorthslopes",
@@ -6818,7 +6894,8 @@ var resorts_default = [
 			"child": 64
 		},
 		"passes": [],
-		"part": 11
+		"part": 11,
+		"cams": "https://perfectnorth.com/snow-cams/"
 	},
 	{
 		"id": "bridgerbowl",
@@ -6865,7 +6942,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 12
+		"part": 12,
+		"cams": "https://bridgerbowl.com/weather/webcams"
 	},
 	{
 		"id": "jacksonhole",
@@ -7014,7 +7092,8 @@ var resorts_default = [
 			"child": 40
 		},
 		"passes": ["Indy"],
-		"part": 12
+		"part": 12,
+		"cams": "https://www.showdownmontana.com/mountain-cams"
 	},
 	{
 		"id": "hiddenvalleyab",
@@ -7255,7 +7334,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 12
+		"part": 12,
+		"cams": "https://www.redlodgemountain.com/webcam/"
 	},
 	{
 		"id": "tableregionalpark",
@@ -7359,7 +7439,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 12
+		"part": 12,
+		"cams": "https://www.ipcamlive.com/antelopebuttepowstick"
 	},
 	{
 		"id": "meadowlark",
@@ -7452,7 +7533,8 @@ var resorts_default = [
 			"child": 58
 		},
 		"passes": ["Indy"],
-		"part": 13
+		"part": 13,
+		"cams": "https://terrypeak.com/webcams"
 	},
 	{
 		"id": "asessippi",
@@ -7774,7 +7856,8 @@ var resorts_default = [
 			"child": 72
 		},
 		"passes": ["Indy"],
-		"part": 13
+		"part": 13,
+		"cams": "https://spiritmt.com/live-cam/"
 	},
 	{
 		"id": "coffeemill",
@@ -7821,7 +7904,8 @@ var resorts_default = [
 			"child": 50
 		},
 		"passes": ["Indy"],
-		"part": 13
+		"part": 13,
+		"cams": "https://coffeemillskiarea.com/pages/webcams"
 	},
 	{
 		"id": "christie",
@@ -7866,7 +7950,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 13
+		"part": 13,
+		"cams": "https://www.christiemountain.com/trail-map"
 	},
 	{
 		"id": "lacrosse",
@@ -7965,7 +8050,8 @@ var resorts_default = [
 			"child": 88
 		},
 		"passes": ["Ikon"],
-		"part": 14
+		"part": 14,
+		"cams": "https://www.devilsheadresort.com/photos-pictures-video-golf-ski-resort-sauk-merrimac-wi-wisconsin/"
 	},
 	{
 		"id": "cascade",
@@ -8064,7 +8150,8 @@ var resorts_default = [
 			"child": 10
 		},
 		"passes": [],
-		"part": 14
+		"part": 14,
+		"cams": "https://caberfaepeaks.com/live-cam-caberfae/"
 	},
 	{
 		"id": "brucemoundwinter",
@@ -8159,7 +8246,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 14
+		"part": 14,
+		"cams": "https://www.crystalmountain.com/ski/cams-conditions/webcams"
 	},
 	{
 		"id": "granitepeak",
@@ -8207,7 +8295,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 14
+		"part": 14,
+		"cams": "https://www.skigranitepeak.com/mountain-info/live-web-cams"
 	},
 	{
 		"id": "schuss",
@@ -8257,7 +8346,8 @@ var resorts_default = [
 			"child": 10
 		},
 		"passes": ["Indy"],
-		"part": 14
+		"part": 14,
+		"cams": "https://www.shantycreek.com/ski/conditions-cams/"
 	},
 	{
 		"id": "boyne",
@@ -8352,7 +8442,8 @@ var resorts_default = [
 			"child": 85
 		},
 		"passes": ["Indy"],
-		"part": 14
+		"part": 14,
+		"cams": "https://www.nubsnob.com/cam/"
 	},
 	{
 		"id": "boynehighlands",
@@ -8636,7 +8727,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 15
+		"part": 15,
+		"cams": "https://www.snowriver.com/mountain-info/our-webcams"
 	},
 	{
 		"id": "jacksoncreeksummit",
@@ -8683,7 +8775,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 15
+		"part": 15,
+		"cams": "https://www.snowriver.com/mountain-info/our-webcams"
 	},
 	{
 		"id": "marquette",
@@ -8729,7 +8822,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 15
+		"part": 15,
+		"cams": "https://www.marquettemountain.com/winter/live-trail-camera/"
 	},
 	{
 		"id": "bigpowderhorn",
@@ -8778,7 +8872,8 @@ var resorts_default = [
 			"child": 65
 		},
 		"passes": ["Indy"],
-		"part": 15
+		"part": 15,
+		"cams": "https://bigpowderhorn.net/webcams/"
 	},
 	{
 		"id": "porcupinemountainswint",
@@ -8872,7 +8967,8 @@ var resorts_default = [
 			"weekday": 75
 		},
 		"passes": [],
-		"part": 15
+		"part": 15,
+		"cams": "https://www.mtu.edu/webcams/ripley/index.html"
 	},
 	{
 		"id": "bohemia",
@@ -8962,7 +9058,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 15
+		"part": 15,
+		"cams": "https://www.lutsen.com/mountain-info/our-webcam"
 	},
 	{
 		"id": "lochlomond",
@@ -9096,7 +9193,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 16
+		"part": 16,
+		"cams": "https://cataloochee.com/the-mountain/webcams/"
 	},
 	{
 		"id": "ober",
@@ -9193,7 +9291,8 @@ var resorts_default = [
 			"weekday": 72
 		},
 		"passes": ["Indy"],
-		"part": 16
+		"part": 16,
+		"cams": "https://hatleypointe.com/the-mountain/webcams/"
 	},
 	{
 		"id": "sugar",
@@ -9243,7 +9342,8 @@ var resorts_default = [
 			"child": 76
 		},
 		"passes": [],
-		"part": 16
+		"part": 16,
+		"cams": "https://skisugar.com/cams/"
 	},
 	{
 		"id": "beech",
@@ -9287,7 +9387,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 16
+		"part": 16,
+		"cams": "https://www.beechmountainresort.com/mountain/webcams/"
 	},
 	{
 		"id": "winterplace",
@@ -9335,7 +9436,8 @@ var resorts_default = [
 			"child": 62
 		},
 		"passes": ["Indy"],
-		"part": 16
+		"part": 16,
+		"cams": "https://winterplace.com/mountain/resort-cam"
 	},
 	{
 		"id": "wintergreen",
@@ -9383,7 +9485,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 16
+		"part": 16,
+		"cams": "https://www.wintergreenresort.com/mountain-report-cams/#mountain_cams"
 	},
 	{
 		"id": "homestead",
@@ -9477,7 +9580,8 @@ var resorts_default = [
 			"weekday": 67
 		},
 		"passes": ["Indy"],
-		"part": 16
+		"part": 16,
+		"cams": "https://www.massresort.com/snow-sports/conditions-webcams/"
 	},
 	{
 		"id": "snowshoe",
@@ -9613,7 +9717,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 17
+		"part": 17,
+		"cams": "https://www.canaanresort.com/resort-webcam"
 	},
 	{
 		"id": "timberline",
@@ -9663,7 +9768,8 @@ var resorts_default = [
 			"child": 79
 		},
 		"passes": [],
-		"part": 17
+		"part": 17,
+		"cams": "https://timberlinemountain.com/snow-cams/"
 	},
 	{
 		"id": "wisp",
@@ -9708,7 +9814,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 17
+		"part": 17,
+		"cams": "https://www.wispresort.com/mountain-report-cams/#mountain_cams"
 	},
 	{
 		"id": "sevensprings",
@@ -9944,7 +10051,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 17
+		"part": 17,
+		"cams": "https://www.skimountpleasant.com/live-webcam"
 	},
 	{
 		"id": "peeknpeak",
@@ -10040,7 +10148,8 @@ var resorts_default = [
 			"weekday": 100
 		},
 		"passes": [],
-		"part": 17
+		"part": 17,
+		"cams": "https://www.holidayvalley.com/webcams/"
 	},
 	{
 		"id": "holimont",
@@ -10091,7 +10200,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 17
+		"part": 17,
+		"cams": "https://holimont.com/slope-report/#snow-camera"
 	},
 	{
 		"id": "kissingbridge",
@@ -10142,7 +10252,8 @@ var resorts_default = [
 			"weekday": 80
 		},
 		"passes": [],
-		"part": 17
+		"part": 17,
+		"cams": "https://www.kissingbridge.com/on-the-slopes/mountain-cams"
 	},
 	{
 		"id": "whitetail",
@@ -10284,7 +10395,8 @@ var resorts_default = [
 			"weekday": 44
 		},
 		"passes": ["Indy"],
-		"part": 18
+		"part": 18,
+		"cams": "https://tusseymountain.com/live-cam"
 	},
 	{
 		"id": "liberty",
@@ -10377,7 +10489,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 18
+		"part": 18,
+		"cams": "https://skisawmill.com/webcams/"
 	},
 	{
 		"id": "roundtop",
@@ -10522,7 +10635,8 @@ var resorts_default = [
 			"child": 39
 		},
 		"passes": ["Indy"],
-		"part": 18
+		"part": 18,
+		"cams": "https://www.montagemountainresorts.com/live-cams/"
 	},
 	{
 		"id": "jackfrost",
@@ -10614,7 +10728,8 @@ var resorts_default = [
 			"child": 67
 		},
 		"passes": ["Indy"],
-		"part": 18
+		"part": 18,
+		"cams": "https://www.bcmountainresort.com/activities/ski-snowboarding/mountain-webcam/"
 	},
 	{
 		"id": "bigboulder",
@@ -10706,7 +10821,8 @@ var resorts_default = [
 			"weekday": 82
 		},
 		"passes": [],
-		"part": 18
+		"part": 18,
+		"cams": "https://www.elkskier.com/webcams/"
 	},
 	{
 		"id": "blue",
@@ -10753,7 +10869,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 19
+		"part": 19,
+		"cams": "https://www.skibluemt.com/mountain-cams/"
 	},
 	{
 		"id": "spring",
@@ -10802,7 +10919,8 @@ var resorts_default = [
 			"weekday": 48
 		},
 		"passes": ["Indy"],
-		"part": 19
+		"part": 19,
+		"cams": "https://springmountainadventures.com/webcam/"
 	},
 	{
 		"id": "camelback",
@@ -10987,7 +11105,8 @@ var resorts_default = [
 			"weekday": 104
 		},
 		"passes": [],
-		"part": 19
+		"part": 19,
+		"cams": "https://plattekill.com/on-the-trail/#webCams"
 	},
 	{
 		"id": "holiday",
@@ -11036,7 +11155,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 19
+		"part": 19,
+		"cams": "https://skiholidaymtn.com/live-cams"
 	},
 	{
 		"id": "creek",
@@ -11178,7 +11298,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 19
+		"part": 19,
+		"cams": "https://www.windhammountainclub.com/mountain-cam/"
 	},
 	{
 		"id": "hunter",
@@ -11507,7 +11628,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon"],
 		"lidar": 1,
-		"part": 20
+		"part": 20,
+		"cams": "https://www.bluemountain.ca/mountain/webcams"
 	},
 	{
 		"id": "horseshoevalley",
@@ -11556,7 +11678,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 20
+		"part": 20,
+		"cams": "https://horseshoeresort.com/webcams/"
 	},
 	{
 		"id": "stlouismoonstone",
@@ -11604,7 +11727,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 20
+		"part": 20,
+		"cams": "https://www.mountstlouis.com/webcams/"
 	},
 	{
 		"id": "laurentianhill",
@@ -11748,7 +11872,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 20
+		"part": 20,
+		"cams": "https://skihiddenvalley.ca/trail-map-conditions/cams/"
 	},
 	{
 		"id": "antoine",
@@ -11846,7 +11971,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 21
+		"part": 21,
+		"cams": "https://www.buffaloskicenter.com/slope-cameras/"
 	},
 	{
 		"id": "montvideo",
@@ -11994,7 +12120,8 @@ var resorts_default = [
 			"weekday": 86
 		},
 		"passes": [],
-		"part": 21
+		"part": 21,
+		"cams": "https://www.bristolmountain.com/webcam/"
 	},
 	{
 		"id": "calabogie",
@@ -12040,7 +12167,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 21
+		"part": 21,
+		"cams": "https://calabogie.com/live-webcam/"
 	},
 	{
 		"id": "pakenham",
@@ -12277,7 +12405,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 21
+		"part": 21,
+		"cams": "https://montstemarie.com/pages/web-cam"
 	},
 	{
 		"id": "edelweiss",
@@ -12327,7 +12456,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 21
+		"part": 21,
+		"cams": "https://www.sommets.com/en/webcams/"
 	},
 	{
 		"id": "montcascades",
@@ -12376,7 +12506,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 21
+		"part": 21,
+		"cams": "https://montcascades.ca/ski/"
 	},
 	{
 		"id": "royal",
@@ -12422,7 +12553,8 @@ var resorts_default = [
 			"child": 45
 		},
 		"passes": [],
-		"part": 22
+		"part": 22,
+		"cams": "https://www.royalmountain.com/webcams"
 	},
 	{
 		"id": "woodsvalley",
@@ -12471,7 +12603,8 @@ var resorts_default = [
 			"child": 55
 		},
 		"passes": [],
-		"part": 22
+		"part": 22,
+		"cams": "https://woodsvalleyskiarea.com/webcams/"
 	},
 	{
 		"id": "oak",
@@ -12518,7 +12651,8 @@ var resorts_default = [
 			"child": 45
 		},
 		"passes": [],
-		"part": 22
+		"part": 22,
+		"cams": "https://oakmountainski.com/the-mountain/webcam"
 	},
 	{
 		"id": "ridge",
@@ -12566,7 +12700,8 @@ var resorts_default = [
 			"weekday": 55
 		},
 		"passes": ["Indy"],
-		"part": 22
+		"part": 22,
+		"cams": "https://snowridge.com/live-feed/"
 	},
 	{
 		"id": "gore",
@@ -12663,7 +12798,8 @@ var resorts_default = [
 			"child": 35
 		},
 		"passes": [],
-		"part": 22
+		"part": 22,
+		"cams": "https://mccauleyny.com/webcams.html"
 	},
 	{
 		"id": "whiteface",
@@ -12755,7 +12891,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 22
+		"part": 22,
+		"cams": "https://www.titusmountain.com/snowcams"
 	},
 	{
 		"id": "montrigaud",
@@ -12803,7 +12940,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 22
+		"part": 22,
+		"cams": "https://montrigaud.com/webcams/"
 	},
 	{
 		"id": "campfortune",
@@ -12852,7 +12990,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 22
+		"part": 22,
+		"cams": "https://campfortune.com/fr/webcam/"
 	},
 	{
 		"id": "monthabitant",
@@ -12949,7 +13088,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 22
+		"part": 22,
+		"cams": "https://www.sommets.com/fr/webcams/"
 	},
 	{
 		"id": "morinheights",
@@ -12998,7 +13138,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 23
+		"part": 23,
+		"cams": "https://www.sommets.com/en/webcams/"
 	},
 	{
 		"id": "olympia",
@@ -13099,7 +13240,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 23
+		"part": 23,
+		"cams": "https://www.sommets.com/en/webcams/"
 	},
 	{
 		"id": "chantecler",
@@ -13344,7 +13486,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 23
+		"part": 23,
+		"cams": "https://skimontblanc.com/info-montagne/webcams/"
 	},
 	{
 		"id": "tremblant",
@@ -13487,7 +13630,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 23
+		"part": 23,
+		"cams": "https://skilareserve.com/webcam"
 	},
 	{
 		"id": "garceau",
@@ -13539,7 +13683,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 23
+		"part": 23,
+		"cams": "https://skigarceau.com/#nos-webcams"
 	},
 	{
 		"id": "powderridge",
@@ -13583,7 +13728,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 24
+		"part": 24,
+		"cams": "https://powderridgepark.com/powder-ridge-webcam/"
 	},
 	{
 		"id": "thunderridge",
@@ -13628,7 +13774,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 24
+		"part": 24,
+		"cams": "https://thunderridgeski.com/the-mountain/mountain-cam/"
 	},
 	{
 		"id": "southington",
@@ -13720,7 +13867,8 @@ var resorts_default = [
 			"weekday": 45
 		},
 		"passes": ["Indy"],
-		"part": 24
+		"part": 24,
+		"cams": "https://www.mohawkmtn.com/the-mountain/webcam/"
 	},
 	{
 		"id": "sundown",
@@ -13770,7 +13918,8 @@ var resorts_default = [
 			"child": 69
 		},
 		"passes": [],
-		"part": 24
+		"part": 24,
+		"cams": "https://skisundown.com/the-mountain/mountain-information/#webcam"
 	},
 	{
 		"id": "catamount",
@@ -13817,7 +13966,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 24
+		"part": 24,
+		"cams": "https://catamountski.com/plan"
 	},
 	{
 		"id": "butternut",
@@ -13955,7 +14105,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 24
+		"part": 24,
+		"cams": "https://bousquetmountain.com/live-cam/"
 	},
 	{
 		"id": "wachusett",
@@ -14001,7 +14152,8 @@ var resorts_default = [
 			"weekday": 109
 		},
 		"passes": [],
-		"part": 24
+		"part": 24,
+		"cams": "https://www.wachusett.com/the-mountain/media-center/webcams/"
 	},
 	{
 		"id": "jiminypeak",
@@ -14095,7 +14247,8 @@ var resorts_default = [
 			"weekday": 61
 		},
 		"passes": ["Indy"],
-		"part": 25
+		"part": 25,
+		"cams": "https://berkshireeast.com/winter/mountain-conditions#webcams"
 	},
 	{
 		"id": "mountsnow",
@@ -14190,7 +14343,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 25
+		"part": 25,
+		"cams": "https://granitegorge.com/webcam/"
 	},
 	{
 		"id": "crotchedride",
@@ -14430,7 +14584,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 25
+		"part": 25,
+		"cams": "https://www.magicmtn.com/snow-report"
 	},
 	{
 		"id": "bromleybromley",
@@ -14478,7 +14633,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 25
+		"part": 25,
+		"cams": "https://bromley.com/webcams"
 	},
 	{
 		"id": "westmountain",
@@ -14527,7 +14683,8 @@ var resorts_default = [
 			"child": 54
 		},
 		"passes": ["Indy"],
-		"part": 25
+		"part": 25,
+		"cams": "https://westmountain.com/trail-conditions/"
 	},
 	{
 		"id": "sunapee",
@@ -14671,7 +14828,8 @@ var resorts_default = [
 			"child": 59
 		},
 		"passes": ["Indy"],
-		"part": 26
+		"part": 26,
+		"cams": "https://www.raggedmountainresort.com/mountain-report-cams/#mountain_cams"
 	},
 	{
 		"id": "whaleback",
@@ -14767,7 +14925,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 26
+		"part": 26,
+		"cams": "https://killington.com/webcams"
 	},
 	{
 		"id": "pico",
@@ -14813,7 +14972,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 26
+		"part": 26,
+		"cams": "https://picomountain.com/webcams"
 	},
 	{
 		"id": "quechee",
@@ -15046,7 +15206,8 @@ var resorts_default = [
 			"weekday": 68
 		},
 		"passes": ["Indy"],
-		"part": 26
+		"part": 26,
+		"cams": "https://middleburysnowbowl.com/webcams/"
 	},
 	{
 		"id": "sugarbush",
@@ -15093,7 +15254,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 26
+		"part": 26,
+		"cams": "https://www.sugarbush.com/mountain/webcams"
 	},
 	{
 		"id": "cannon",
@@ -15140,7 +15302,8 @@ var resorts_default = [
 			"weekday": 104
 		},
 		"passes": ["Indy"],
-		"part": 26
+		"part": 26,
+		"cams": "https://www.cannonmt.com/webcam"
 	},
 	{
 		"id": "madriverglen",
@@ -15188,7 +15351,8 @@ var resorts_default = [
 			"child": 103
 		},
 		"passes": [],
-		"part": 26
+		"part": 26,
+		"cams": "https://www.madriverglen.com/live-web-cam/"
 	},
 	{
 		"id": "boltonvalley",
@@ -15234,7 +15398,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 27
+		"part": 27,
+		"cams": "https://www.boltonvalley.com/the-resort/live-webcams/"
 	},
 	{
 		"id": "stowe",
@@ -15330,7 +15495,8 @@ var resorts_default = [
 			"weekday": 89
 		},
 		"passes": ["Indy"],
-		"part": 27
+		"part": 27,
+		"cams": "https://www.smuggs.com/conditions-stats/web-cams/"
 	},
 	{
 		"id": "burke",
@@ -15379,7 +15545,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 27
+		"part": 27,
+		"cams": "https://www.skiburke.com/webcams"
 	},
 	{
 		"id": "jaypeak",
@@ -15477,7 +15644,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 27
+		"part": 27,
+		"cams": "https://owlshead.com/webcams/"
 	},
 	{
 		"id": "sutton",
@@ -15524,7 +15692,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 27
+		"part": 27,
+		"cams": "https://montsutton.com/conditions/"
 	},
 	{
 		"id": "bromont",
@@ -15575,7 +15744,8 @@ var resorts_default = [
 		"passes": ["Mountain Collective"],
 		"lidar": 1,
 		"statusNote": "This hill's terms ask apps not to reuse its report, so we link to it instead.",
-		"part": 27
+		"part": 27,
+		"cams": "https://www.bromontmontagne.com/webcams/"
 	},
 	{
 		"id": "orford",
@@ -15626,7 +15796,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 27
+		"part": 27,
+		"cams": "https://montorford.com/fr-ca/hiver/services/cameras/"
 	},
 	{
 		"id": "saintbruno",
@@ -15673,7 +15844,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 27
+		"part": 27,
+		"cams": "https://skisaintbruno.ca/webcams/"
 	},
 	{
 		"id": "montgleason",
@@ -15864,7 +16036,8 @@ var resorts_default = [
 			"weekday": 99
 		},
 		"passes": [],
-		"part": 28
+		"part": 28,
+		"cams": "https://www.gunstock.com/discover/webcams/"
 	},
 	{
 		"id": "kingpine",
@@ -15912,7 +16085,8 @@ var resorts_default = [
 			"weekday": 57
 		},
 		"passes": ["Indy"],
-		"part": 28
+		"part": 28,
+		"cams": "https://www.kingpine.com/the-mountain/live-camera/"
 	},
 	{
 		"id": "watervillevalley",
@@ -16007,7 +16181,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 28
+		"part": 28,
+		"cams": "https://www.loonmtn.com/mountain-report"
 	},
 	{
 		"id": "pleasant",
@@ -16100,7 +16275,8 @@ var resorts_default = [
 			"child": 114
 		},
 		"passes": [],
-		"part": 28
+		"part": 28,
+		"cams": "https://cranmore.com/cams"
 	},
 	{
 		"id": "attitash",
@@ -16238,7 +16414,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 28
+		"part": 28,
+		"cams": "https://www.brettonwoods.com/live-cam-forecast/"
 	},
 	{
 		"id": "wildcat",
@@ -16481,7 +16658,8 @@ var resorts_default = [
 			"child": 99
 		},
 		"passes": ["Indy"],
-		"part": 29
+		"part": 29,
+		"cams": "https://www.saddlebackmaine.com/webcams/"
 	},
 	{
 		"id": "montadstock",
@@ -16779,7 +16957,8 @@ var resorts_default = [
 		},
 		"passes": ["Ikon", "Mountain Collective"],
 		"lidar": 1,
-		"part": 29
+		"part": 29,
+		"cams": "https://www.lemassif.com/fr/montagne/hiver/neige-meteo-et-webcams"
 	},
 	{
 		"id": "montbelu",
@@ -16974,7 +17153,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://massifdusud.net/fr/webcams"
 	},
 	{
 		"id": "sugarloaf",
@@ -17068,7 +17248,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://www.montedouard.com/en/cameradirect-1"
 	},
 	{
 		"id": "montgrandfonds",
@@ -17116,7 +17297,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://montgrandfonds.com/fr/webcam"
 	},
 	{
 		"id": "bigmoose",
@@ -17163,7 +17345,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 30
+		"part": 30,
+		"cams": "https://skibigmoose.com/live-web-cam"
 	},
 	{
 		"id": "camdenbowl",
@@ -17211,7 +17394,8 @@ var resorts_default = [
 			"weekday": 55
 		},
 		"passes": ["Indy"],
-		"part": 30
+		"part": 30,
+		"cams": "https://camdensnowbowl.com/web-cam/"
 	},
 	{
 		"id": "montfarlagne",
@@ -17302,7 +17486,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://www.ipcamlive.com/5a348b49b950e"
 	},
 	{
 		"id": "monttibasse",
@@ -17441,7 +17626,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://www.skaping.com/tourisme-gaspesie/parc-regional-val-irene"
 	},
 	{
 		"id": "crabbe",
@@ -17492,7 +17678,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 30
+		"part": 30,
+		"cams": "https://www.crabbemountain.com/webcam/"
 	},
 	{
 		"id": "smokey",
@@ -17738,7 +17925,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 31
+		"part": 31,
+		"cams": "https://www.poleymountain.com/mountain/conditions/#webcams"
 	},
 	{
 		"id": "montbechervaise",
@@ -17835,7 +18023,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 31
+		"part": 31,
+		"cams": "https://www.martock.com/mountain/webcam/"
 	},
 	{
 		"id": "wentworth",
@@ -17888,7 +18077,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 31
+		"part": 31,
+		"cams": "https://www.novascotiawebcams.com/webcams/ski-wentworth"
 	},
 	{
 		"id": "beneoin",
@@ -17986,7 +18176,8 @@ var resorts_default = [
 		},
 		"passes": [],
 		"lidar": 1,
-		"part": 31
+		"part": 31,
+		"cams": "https://www.capesmokey.ca/conditions/#webcams"
 	},
 	{
 		"id": "marble",
@@ -18035,7 +18226,8 @@ var resorts_default = [
 		},
 		"passes": ["Indy"],
 		"lidar": .23,
-		"part": 31
+		"part": 31,
+		"cams": "https://skimarble.com/live-web-cam/"
 	},
 	{
 		"id": "whitehills",
@@ -18131,7 +18323,8 @@ var resorts_default = [
 			"child": 69
 		},
 		"passes": ["Ikon"],
-		"part": 32
+		"part": 32,
+		"cams": "https://www.bigbearmountainresort.com/webcams"
 	},
 	{
 		"id": "bear",
@@ -18180,7 +18373,8 @@ var resorts_default = [
 			"child": 90
 		},
 		"passes": ["Ikon"],
-		"part": 32
+		"part": 32,
+		"cams": "https://www.bigbearmountainresort.com/webcams"
 	},
 	{
 		"id": "summit",
@@ -18229,7 +18423,8 @@ var resorts_default = [
 			"child": 90
 		},
 		"passes": ["Ikon"],
-		"part": 32
+		"part": 32,
+		"cams": "https://www.bigbearmountainresort.com/webcams"
 	},
 	{
 		"id": "baldy",
@@ -18277,7 +18472,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 32
+		"part": 32,
+		"cams": "https://mtbaldyresort.com/web-cam"
 	},
 	{
 		"id": "high",
@@ -18371,7 +18567,8 @@ var resorts_default = [
 			"child": 70
 		},
 		"passes": [],
-		"part": 32
+		"part": 32,
+		"cams": "https://altasierraski.com/v2/Webcams.aspx"
 	},
 	{
 		"id": "leecanyon",
@@ -18415,7 +18612,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 32
+		"part": 32,
+		"cams": "https://www.leecanyonlv.com/webcams/"
 	},
 	{
 		"id": "chinapeak",
@@ -18464,7 +18662,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 32
+		"part": 32,
+		"cams": "https://www.skichinapeak.com/webcams"
 	},
 	{
 		"id": "mammoth",
@@ -18603,7 +18802,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 33
+		"part": 33,
+		"cams": "https://www.junemountain.com/mountain-information/live-cams"
 	},
 	{
 		"id": "dodgeridge",
@@ -18653,7 +18853,8 @@ var resorts_default = [
 			"child": 79
 		},
 		"passes": ["Indy"],
-		"part": 33
+		"part": 33,
+		"cams": "https://dodgeridge.com/webcams/"
 	},
 	{
 		"id": "bearvalley",
@@ -18704,7 +18905,8 @@ var resorts_default = [
 			"child": 79
 		},
 		"passes": ["Indy"],
-		"part": 33
+		"part": 33,
+		"cams": "https://www.bearvalley.com/webcam"
 	},
 	{
 		"id": "kirkwood",
@@ -18801,7 +19003,8 @@ var resorts_default = [
 			"child": 79
 		},
 		"passes": ["Ikon"],
-		"part": 33
+		"part": 33,
+		"cams": "https://sierraattahoe.com/live-cams/"
 	},
 	{
 		"id": "heavenly",
@@ -18898,7 +19101,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 33
+		"part": 33,
+		"cams": "https://skihomewood.com/webcams/"
 	},
 	{
 		"id": "palisadestahoemeadows",
@@ -18945,7 +19149,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 34
+		"part": 34,
+		"cams": "https://www.palisadestahoe.com/mountain-information/webcams"
 	},
 	{
 		"id": "palisadestahoeolympicv",
@@ -18993,7 +19198,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Ikon"],
-		"part": 34
+		"part": 34,
+		"cams": "https://www.palisadestahoe.com/mountain-information/webcams"
 	},
 	{
 		"id": "diamondpeak",
@@ -19038,7 +19244,8 @@ var resorts_default = [
 			"weekday": 149
 		},
 		"passes": [],
-		"part": 34
+		"part": 34,
+		"cams": "https://www.diamondpeak.com/the-mountain/web-cams/"
 	},
 	{
 		"id": "northstarattahoe",
@@ -19140,7 +19347,8 @@ var resorts_default = [
 			"child": 139
 		},
 		"passes": ["Mountain Collective"],
-		"part": 34
+		"part": 34,
+		"cams": "https://www.sugarbowl.com/webcams"
 	},
 	{
 		"id": "sodasprings",
@@ -19234,7 +19442,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": [],
-		"part": 34
+		"part": 34,
+		"cams": "https://skirose.com/the-mountain-web-cams/"
 	},
 	{
 		"id": "donnerranch",
@@ -19282,7 +19491,8 @@ var resorts_default = [
 			"child": 69
 		},
 		"passes": ["Indy"],
-		"part": 34
+		"part": 34,
+		"cams": "https://www.donnerskiranch.com/webcams"
 	},
 	{
 		"id": "boreal",
@@ -19376,7 +19586,8 @@ var resorts_default = [
 			"child": 82
 		},
 		"passes": [],
-		"part": 35
+		"part": 35,
+		"cams": "https://www.tahoedonner.com/community/webcams/webcams/"
 	},
 	{
 		"id": "shastapark",
@@ -19422,7 +19633,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 35
+		"part": 35,
+		"cams": "https://www.skipark.com/winter/conditions"
 	},
 	{
 		"id": "eaglecrest",
@@ -19475,7 +19687,8 @@ var resorts_default = [
 			"child": 42
 		},
 		"passes": ["Indy"],
-		"part": 35
+		"part": 35,
+		"cams": "https://skieaglecrest.com/conditions/#webcams"
 	},
 	{
 		"id": "eyak",
@@ -19611,7 +19824,8 @@ var resorts_default = [
 			"checked": "2026-12-28"
 		},
 		"passes": ["Indy"],
-		"part": 35
+		"part": 35,
+		"cams": "https://www.hilltopskiarea.org/webcam-1"
 	},
 	{
 		"id": "arcticvalley",

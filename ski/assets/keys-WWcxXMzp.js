@@ -1,0 +1,1 @@
+var e=/Mac|iPhone|iPad/.test(navigator.platform)?`hold ⌘`:`hold Ctrl`;export{e as t};
