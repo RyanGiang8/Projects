@@ -1,6 +1,6 @@
 /* Get started: a checklist that ticks itself off, plus a short setup for people starting from zero. */
 import * as S from './store.js';
-import { html, raw, $, cash, round, signed, date, dialog, visit, icon, options, badge, APP } from './ui.js';
+import { html, raw, $, cash, round, signed, date, dialog, visit, icon, options, badge, APP, inApp, safariTab } from './ui.js';
 import { flow } from './charts.js';
 import { REGIONS } from './region.js';
 
@@ -23,6 +23,10 @@ export function nudge() {
   return html`<div class="wrap"><section class="panel nudge-start"><span class="pips" aria-hidden="true">${need.map(s => html`<i class="${s.done ? 'on' : ''}"></i>`)}</span><p><b>${n} of ${need.length} set up.</b> Next: ${next.name.toLowerCase()}.</p><a class="solid" href="#/start">Continue</a><button type="button" class="icon" data-act="hidestart" aria-label="Hide setup">${icon('close')}</button></section></div>`;
 }
 
+/* where numbers are typed decides where they are kept, so it is said before the first one */
+const theirs = inApp === 'another app' ? 'another app’s' : inApp + '’s';
+const keepNote = () => inApp ? html`<div class="keep-note"><p><b>You’re in ${theirs} browser.</b> Numbers you add here stay in here. Open the link in Safari or Chrome first to keep them.</p><button type="button" class="quiet" data-act="copylink">Copy the link</button></div>` : safariTab ? html`<div class="keep-note"><p><b>Add ${APP} to your Home Screen first.</b> Tap Share, then Add to Home Screen, and start from there. Safari can clear a site you haven’t opened in about a week.</p></div>` : '';
+
 export default function (ctx) {
   const { ui, main } = ctx;
   const body = {
@@ -39,7 +43,7 @@ export default function (ctx) {
     ['Read the money flow', `On Home, your pay starts on the left and splits into everywhere it went. The more threads, the more money. ${mouse ? 'Point at a category to compare it with last month, or click it to see the transactions.' : innerWidth < 560 ? 'Tap a group to see what’s in it.' : 'Tap a category to see the transactions.'}`],
     ['Fix a category once', `In Activity, ${mouse ? 'click' : 'tap'} a transaction and change its category. The next one from the same place is sorted the same way.`],
     ['Check if you can afford it', 'Plan shows what is left for everyday spending and how much that is per day until the month ends.'],
-    ['Follow the market', `The board along the top shows real prices. Pause it with the button, drag it, or ${mouse ? 'click' : 'tap'} a name to see its chart and news.`],
+    ['Follow the market', `On Invest, Research and News, the board along the top shows real prices. Pause it with the button, drag it, or ${mouse ? 'click' : 'tap'} a name to see its chart and news.`],
     ['Keep your data safe', 'Everything is stored in this browser only. Download a backup from Settings now and then, and before you clear your browser or change computers.']
   ]; };
   function view() {
@@ -65,19 +69,21 @@ export default function (ctx) {
     dialog({
       title: 'Your numbers', wide: true, action: 'Next',
       body: html`<div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(() => raw('<i></i>'))}</div>
-        <section data-pane><h3>What do you have today?</h3><p>Leave anything that doesn’t apply blank.</p><div class="two">${money('main', S.region() === 'us' ? 'Checking' : 'Chequing')}${money('save', 'Savings')}${money('card', 'Owed on credit cards')}${money('loan', 'Owed on loans')}</div><label class="field"><span>Where your money is</span><select name="region">${options(Object.entries(REGIONS), S.region())}</select><small>Sets your currency, accounts and news.</small></label></section>
-        <section data-pane hidden><h3>When do you get paid?</h3><p>Use what lands in your account after tax.</p><div class="two">${money('pay', 'Each pay')}<label class="field wide-s"><span>How often</span><select name="every">${options([['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['monthly', 'Every month']], 'biweekly')}</select></label><label class="field"><span>Next payday</span><input type="date" name="payday" value="${S.addDays(S.today(), 7)}" min="${S.today()}"></label></div></section>
+        <section data-pane><h3>What do you have today?</h3><p>Leave anything that doesn’t apply blank.</p>${keepNote()}<div class="two">${money('main', S.region() === 'us' ? 'Checking' : 'Chequing')}${money('save', 'Savings')}${money('card', 'Owed on credit cards')}${money('loan', 'Owed on loans')}</div><label class="field"><span>Where your money is</span><select name="region">${options(Object.entries(REGIONS), S.region())}</select><small>Sets your currency, accounts and news.</small></label></section>
+        <section data-pane hidden><h3>When do you get paid?</h3><p>Use what lands in your account after tax.</p><div class="two">${money('pay', 'Each pay')}<label class="field wide-s"><span>How often</span><select name="every">${options(S.HOW_OFTEN.slice(0, 4), 'biweekly')}</select></label><label class="field" data-for="pair" hidden><span>On the</span><select name="pair">${options(S.dayPairs(), 'twice:1-15')}</select></label><label class="field"><span>Next payday</span><input type="date" name="payday" value="${S.addDays(S.today(), 7)}" min="${S.today()}"></label></div></section>
         <section data-pane hidden><h3>What do you pay every month?</h3><p>Rent, phone, internet. The date is when it’s next due.</p>${['Rent', 'Phone', 'Internet', ''].map((n, i) => bill(i, n))}</section>
         <section data-pane hidden><h3>What would you like to spend?</h3><p id="room"></p><div class="two">${money('l-Groceries', 'Groceries')}${money('l-Food & Dining', 'Eating out')}${money('l-Transportation', 'Getting around')}${money('l-Shopping', 'Shopping')}</div><p>A guess is fine. You can change these any time in Plan.</p></section>
         <button type="button" class="quiet" data-back hidden>Back</button>`,
       ready: (f, { steps }) => {
         const panes = [...f.querySelectorAll('[data-pane]')], pips = [...f.querySelectorAll('.pips i')], next = f.querySelector('footer .solid');
         const show = n => { at = n; panes.forEach((p, i) => { p.hidden = i !== at; }); pips.forEach((p, i) => p.classList.toggle('on', i <= at)); next.textContent = at === LAST ? 'Finish' : 'Next'; $('[data-back]', f).hidden = !at;
-          if (at === LAST) { const v = Object.fromEntries(new FormData(f)), pay = S.monthlyCost({ amount: +v.pay || 0, every: v.every }), out = [0, 1, 2, 3].reduce((s, i) => s + (+v['a' + i] || 0), 0); $('#room', f).textContent = pay ? pay > out ? `Your pay is about ${round(pay)} a month. After those bills, ${round(pay - out)} is left to split up.` : `Your pay is about ${round(pay)} a month, and those bills come to ${round(out)}.` : 'Set a monthly limit for the ones you want to watch.'; }
+          if (at === LAST) { const v = Object.fromEntries(new FormData(f)), pay = S.monthlyCost({ amount: +v.pay || 0, every: v.every === 'twice' ? v.pair : v.every }), out = [0, 1, 2, 3].reduce((s, i) => s + (+v['a' + i] || 0), 0); $('#room', f).textContent = pay ? pay > out ? `Your pay is about ${round(pay)} a month. After those bills, ${round(pay - out)} is left to split up.` : `Your pay is about ${round(pay)} a month, and those bills come to ${round(out)}.` : 'Set a monthly limit for the ones you want to watch.'; }
           panes[at].querySelector('input')?.focus(); };
+        f.elements.every.addEventListener('change', e => { const two = e.target.value === 'twice'; $('[data-for=pair]', f).hidden = !two; f.elements.payday.closest('label').hidden = two; });
         f.querySelector('footer').prepend($('[data-back]', f)); f.go = steps(show); $('[data-back]', f).onclick = () => f.go(at - 1); show(0);
       },
       onSubmit: (v, f) => {
+        if (v.every === 'twice') { v.every = v.pair; v.payday = S.firstOf(v.pair); }
         const wrong = [...f.querySelectorAll('[data-pane]')[at].querySelectorAll('input[type=number]')].find(i => i.validity.badInput || +i.value < 0);
         if (wrong) return ['Amounts can\u2019t be negative. Enter what you have or owe as a plain number.', wrong.name];
         if (at === 1 && +v.pay > 0 && !v.payday) return ['Pick your next payday, or clear the pay amount.', 'payday'];

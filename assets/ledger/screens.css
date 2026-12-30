@@ -242,3 +242,11 @@ button.v-row{text-align:left}.v-row .n{text-align:right}.v-trades+p{padding-top:
 .hang{text-indent:-.41em}.hang.one{text-indent:-.24em}a.hang{display:block}
 /* pages without the price board: the title bar is the top of the page, and what sticks below it moves up by the board's height */
 .quiet-top #board{display:none}.quiet-top .side,.quiet-top .u-side{top:92px}.quiet-top .a-side{top:86px}.quiet-top .a-ask{top:69px}@media (max-width:760px){.quiet-top .a-ask{top:60px}}
+/* what the bank account cannot cover, under what the budget says is left */
+.h-short{color:var(--warn);font-size:var(--f4);margin:-8px 0 14px;max-width:34em}.p-hero .h-short{margin:10px 0 0}
+/* the Add window: what was worked out sits on one line until you want to change it */
+.tx-sum{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:48px;padding:6px 0;border-block:1px solid var(--rule);text-align:left;font-size:var(--f4);color:var(--ink2)}.tx-sum span{min-width:0}.tx-sum b{flex:none;color:var(--action);font-weight:var(--w3)}.tx-sum:hover b{text-decoration:underline;text-underline-offset:4px}
+.keep-note{display:grid;gap:10px;justify-items:start;padding:14px 16px;border-radius:18px;background:var(--tint);font-size:var(--f4)}.keep-note p,.keep-note b{color:var(--ink)}
+/* on a phone the picture comes straight after the figure, and what changes it sits below, near the thumb */
+@media (max-width:760px){.p-hero:has(>.v-bar){display:flex;flex-direction:column}.p-hero>.v-bar{order:1;margin:14px 0 4px}.p-hero>#pin-hint~*{order:2}.p-hero>.link{align-self:flex-start}.h-worth>.pills{order:1;width:100%}.h-worth>.pills button{flex:1;text-align:center}.h-worth>.pills~*:not(#worth){order:2}.two>[data-for=pair]{grid-column:1/-1}.h-moves .why>a{padding-bottom:0;margin-bottom:0}}
+@media (min-width:761px){.tx-more>.two{grid-template-columns:1.3fr 1fr 1fr}.tx-more>.two:has(>[data-for=of]:not([hidden])){grid-template-columns:1fr 1fr}}

@@ -35,7 +35,7 @@ export function fit(sel) {
 const phone = () => matchMedia('(max-width:760px)').matches;
 const look = t => t.type === 'transfer' ? ['transfer', 'none'] : t.type === 'income' ? ['income', 'kept'] : t.type === 'adjust' ? ['adjust', 'none'] : [t.category, S.groupOf(t.category)];
 const sum = t => t.type === 'transfer' || t.type === 'expense' ? cash(t.amount) : signed(t.amount);
-const where = t => t.type === 'transfer' ? `${S.accountName(t.account)} to ${S.accountName(t.to)}` : t.type === 'adjust' ? 'Balance update' : t.category;
+const where = t => t.type === 'transfer' ? `${S.accountName(t.account)} to ${S.accountName(t.to)}` : t.type === 'adjust' ? 'Balance update' : S.refundOf(t) ? `Refund for ${S.refundOf(t)}` : t.category;
 const KINDS = { out: 'expense', in: 'income', move: 'transfer' }, WAYS = [['', 'Everything'], ['out', 'Money out'], ['in', 'Money in'], ['move', 'Transfers']];
 
 /* Home and Activity look at the same month or year: picking one on either sets both, except a month still ahead, which only Activity shows. The month is kept while a year is open, to go back to */
@@ -57,15 +57,17 @@ export default function (ctx) {
   /* everything on screen comes from this one pass */
   function ask() {
     const q = asking(), n = parseFloat(q.replace(/[$,]/g, '')), m = scope();
-    const base = S.db.tx.filter(t => (!ui.acct || t.account === ui.acct || t.to === ui.acct) && (!ui.way || t.type === KINDS[ui.way])
+    const base = S.db.tx.filter(t => (!ui.acct || t.account === ui.acct || t.to === ui.acct) && (!ui.way || t.type === KINDS[ui.way] || KINDS[ui.way] === 'expense' && S.refundOf(t))
       && (!q || `${t.desc} ${t.notes || ''} ${t.category}`.toLowerCase().includes(q) || (n > 0 && Math.abs(t.amount - n) < .5)));
-    const mine = ui.cat ? base.filter(t => t.category === ui.cat && t.type !== 'transfer') : base, here = l => m ? l.filter(t => t.date.startsWith(m)) : l; // a month or a whole year
-    const kind = KINDS[ui.way] || (mine.some(S.isSpend) || !mine.some(t => t.type === 'income') ? 'expense' : 'income');
+    const mine = ui.cat ? base.filter(t => (t.category === ui.cat || S.refundOf(t) === ui.cat) && t.type !== 'transfer') : base, here = l => m ? l.filter(t => t.date.startsWith(m)) : l; // a month or a whole year
+    const kind = KINDS[ui.way] || (mine.some(S.isSpend) || S.SPEND_CATS.includes(ui.cat) || !mine.some(t => t.type === 'income') ? 'expense' : 'income');
     const kept = ui.kept?.key === view0() ? ui.kept.ids : [], set = new Set(mine), shown = kept.length ? S.db.tx.filter(t => set.has(t) || kept.includes(t.id)) : mine;
-    return { m, kind, base: S.earnedOrSpent(here(base).filter(done)), mine: S.earnedOrSpent(mine.filter(done)), counted: S.earnedOrSpent(here(mine)), list: [...here(shown)].reverse().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0) };
+    /* what an entry adds to the figure: a refund comes off what went out, and only what is left of it came in */
+    const back = S.takenOff(), adds = (t, k = kind) => k === 'expense' ? S.isSpend(t) ? t.amount : -(back.get(t.id) || 0) : t.type === k ? t.amount - (back.get(t.id) || 0) : 0, sum = (l, k) => Math.round(S.earnedOrSpent(l).reduce((s, t) => s + adds(t, k), 0) * 100) / 100;
+    return { m, kind, adds, sum, base: S.earnedOrSpent(here(base).filter(done)), mine: S.earnedOrSpent(mine.filter(done)), counted: S.earnedOrSpent(here(mine)), list: [...here(shown)].reverse().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0) };
   }
 
-  const inOut = m => { const l = S.db.tx.filter(t => t.date.startsWith(m) && done(t)); return { inn: S.total(l.filter(t => t.type === 'income')), out: S.total(l.filter(S.isSpend)) }; };
+  const inOut = (m, a) => { const l = S.db.tx.filter(t => t.date.startsWith(m) && done(t)); return { inn: a.sum(l, 'income'), out: a.sum(l, 'expense') }; };
 
   /* ---------- the answer: a total, a few words, the months ---------- */
   function head(a) {
@@ -75,7 +77,7 @@ export default function (ctx) {
   /* what is dated ahead has its own months after this one, reached with Next */
   const after = m => S.db.tx.reduce((x, t) => { const k = S.monthOf(t.date); return k > m && (!x || k < x) ? k : x; }, '');
   function answer(a) {
-    const now = S.monthOf(S.today()), later = !!a.m && !isYear(a.m) && a.m > now, of = a.counted.filter(t => t.type === a.kind && (later || done(t))), total = S.total(of), plain = !ui.cat && !asking() && !ui.acct, all = inOut(a.m);
+    const now = S.monthOf(S.today()), later = !!a.m && !isYear(a.m) && a.m > now, of = a.counted.filter(t => (t.type === a.kind || a.adds(t)) && (later || done(t))), total = a.sum(of), plain = !ui.cat && !asking() && !ui.acct, all = inOut(a.m, a);
     const words = `${later ? a.kind === 'transfer' ? 'set to move' : a.kind === 'income' ? 'set to come in' : 'set to go out' : a.kind === 'transfer' ? 'moved between accounts' : a.kind === 'income' ? ui.cat ? `came in as ${ui.cat}` : 'came in' : ui.cat ? `went to ${ui.cat}` : 'went out'}${asking() ? `, matching “${ui.q.trim()}”` : ''}${ui.acct && a.kind !== 'transfer' ? ` ${a.kind === 'income' ? 'to' : 'from'} ${S.accountName(ui.acct)}` : ''}${a.m === now || a.m === now.slice(0, 4) ? ' so far' : ''}`, yr = isYear(a.m) && a.kind === 'expense' && S.yearFigures(a.m);
     const usual = ui.cat && a.kind === 'expense' && !asking() && !ui.acct ? S.typical(ui.cat) : 0;
     const facts = later ? '' : plain && a.kind !== 'transfer'
@@ -85,14 +87,14 @@ export default function (ctx) {
   }
   function rail(a, now) {
     const ms = S.months(); if (ms.length < 2) return '';
-    const by = {}; a.mine.forEach(t => { if (t.type === a.kind) { const k = S.monthOf(t.date); by[k] = (by[k] || 0) + t.amount; } });
+    const by = {}; a.mine.forEach(t => { const n = a.adds(t); if (n) { const k = S.monthOf(t.date); by[k] = (by[k] || 0) + n; } });
     const max = Math.max(1, ...ms.map(m => by[m] || 0));
     return html`<div class="rail" role="group" aria-label="Pick a month">${S.years().length > 1 ? html`<button type="button" class="r-all" data-act="when" data-v="" aria-pressed="${String(!a.m)}">All<span class="sr"> months</span></button>` : ''}<span class="r-tip" id="r-tip" aria-hidden="true"></span><div class="r-months" id="rail">${ms.map((m, i) => html`<button type="button" class="${isYear(a.m) && m.startsWith(a.m) ? 'in' : ''}" data-act="when" data-v="${m}" aria-pressed="${String(m === a.m)}" aria-label="${date(m, 'my')}: ${cash(by[m] || 0)}" data-tip="${date(m, 'm')} ${cash(by[m] || 0)}"><span class="r-bar"><i style="height:${((by[m] || 0) / max * 100).toFixed(1)}%"></i></span><span class="r-mo">${m.endsWith('-01') && i ? m.slice(0, 4) : html`${date(m, 'ms')[0]}<span class="r-rest">${date(m, 'ms').replace('.', '').slice(1)}</span>`}</span></button>`)}</div></div>`;
   }
   function cats(a) {
     if (a.kind === 'transfer') return '';
-    const by = {}; a.base.filter(t => t.type === a.kind).forEach(t => { by[t.category] = (by[t.category] || 0) + t.amount; });
-    const rows = Object.entries(by).sort((x, y) => y[1] - x[1]), all = rows.reduce((s, r) => s + r[1], 0); if (rows.length < 2 && !ui.cat) return '';
+    const by = {}; a.base.forEach(t => { const n = a.adds(t), c = a.kind === 'expense' && S.refundOf(t) || t.category; if (n) by[c] = (by[c] || 0) + n; });
+    const rows = Object.entries(by).filter(r => r[1] > .005).sort((x, y) => y[1] - x[1]), all = rows.reduce((s, r) => s + r[1], 0); if (rows.length < 2 && !ui.cat) return '';
     if (ui.cat && !by[ui.cat]) rows.push([ui.cat, 0]);
     return html`<h2 class="sr">Categories</h2><ul class="c-list" id="cats">${rows.map(([c, v]) => html`<li><button type="button" data-act="cat" data-v="${ui.cat === c ? '' : c}" aria-pressed="${String(ui.cat === c)}"><span class="c-nm">${c}</span><small>${!all ? '' : v / all < .005 ? 'under 1%' : Math.round(v / all * 100) + '%'}</small><b>${round(v)}</b>${ui.cat === c ? icon('close') : ''}<span class="c-bar"><i class="${a.kind === 'income' ? 'kept' : S.groupOf(c)}" style="width:${(v / (all || 1) * 100).toFixed(1)}%"></i></span></button></li>`)}</ul>`;
   }
@@ -138,7 +140,7 @@ export default function (ctx) {
     const hit = a.list, t0 = S.today(), y = S.addDays(t0, -1), months = new Map();
     hit.slice(0, ui.shown).forEach(t => { const m = S.monthOf(t.date); if (!months.has(m)) months.set(m, new Map()); const d = months.get(m); if (!d.has(t.date)) d.set(t.date, []); d.get(t.date).push(t); });
     const day = ([d, tx]) => html`<section class="day d-day"><h3 class="gut"><span class="sr">${d === t0 ? 'Today, ' : d === y ? 'Yesterday, ' : ''}${date(d, 'wd')}</span><b aria-hidden="true">${+d.slice(8)}</b><small aria-hidden="true">${d === t0 ? 'Today' : new Intl.DateTimeFormat('en-CA', { weekday: 'short' }).format(S.day(d)).replace('.', '')}</small></h3><ul>${tx.map(row)}</ul></section>`;
-    const name = m => { const l = a.counted.filter(t => S.monthOf(t.date) === m && t.type === a.kind && done(t)); return html`<h2 class="d-month"><span>${date(m, 'my')}</span><span>${l.length ? cash(S.total(l)) : ''}</span></h2>`; };
+    const name = m => { const l = a.counted.filter(t => S.monthOf(t.date) === m && (t.type === a.kind || a.adds(t)) && done(t)); return html`<h2 class="d-month"><span>${date(m, 'my')}</span><span>${l.length ? cash(a.sum(l)) : ''}</span></h2>`; };
     $('#list').innerHTML = html`${hit.length ? '' : html`<div class="d-none"><p>${narrowed() ? 'Nothing matches.' : `Nothing recorded in ${isYear(a.m) ? a.m : date(a.m, 'my')}.`}</p>${narrowed() ? html`<button type="button" class="quiet" data-act="clearfilters">Clear search and filters</button>` : html`<button type="button" class="quiet" data-act="add">Add a transaction</button>`}</div>`}
       ${[...months].map(([m, days]) => html`${a.m && !isYear(a.m) ? '' : name(m)}${[...days].map(day)}`)}
       ${a.m === S.monthOf(t0) && !narrowed() && after(a.m) ? html`<button type="button" class="quiet d-more" data-act="when" data-v="${after(a.m)}">Set for ${date(after(a.m), 'my')}${icon('next')}</button>` : ''}

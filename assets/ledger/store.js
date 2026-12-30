@@ -25,6 +25,13 @@ export const GROUPS = [
 ];
 export const SPEND_CATS = GROUPS.flatMap(g => g.cats);
 export const INCOME_CATS = ['Salary', 'Freelance', 'Investment income', 'Gifts', 'Refunds', 'Other income'];
+/* money back on something you bought lowers what that category cost. t.of names the category; without one, or for money from the government, it is income */
+const REFUNDABLE = SPEND_CATS.filter(c => c !== 'Investing');
+export const refundOf = t => t.type === 'income' && t.category === 'Refunds' && REFUNDABLE.includes(t.of) ? t.of : '';
+export function refundFor(desc) {
+  const d = String(desc || ''); if (/\b(gst|hst|cra|irs|tax|carbon|climate|rebate|cash ?back|reimburs\w*|deposit)\b/i.test(d)) return '';
+  const c = guessCategory(d.replace(/\b(refund(ed)?|returned|returns?|reversal|remboursement|money back|back from|from|credit)\b/gi, ' ').replace(/\s+/g, ' ').trim()); return c !== 'Other' && REFUNDABLE.includes(c) ? c : '';
+}
 export const groupOf = cat => (GROUPS.find(g => g.cats.includes(cat)) || GROUPS[1]).id;
 
 /* Whole words only, read top to bottom, so a phrase that would mislead a later line comes first. Accents are taken off before matching */
@@ -109,6 +116,9 @@ export function parseEntry(text) {
   // "due jan 6" is ahead, not last January
   if (/\sdue\s/i.test(' ' + text + ' ')) { s = s.replace(/\sdue(?: on)?\s/i, ' '); while (date < today()) date = weekly ? addDays(date, 7) : onDay(shiftMonth(monthOf(date), 12), +date.slice(8)); }
   take(/\s(?:every (?:two|2|other|second) weeks?|bi-?weekly|fortnightly|every fortnight)(?=\s)/i, () => { every = 'biweekly'; });
+  take(/\s(?:twice (?:a|per|every) month|(?:semi|bi)-?monthly|two times a month)(?=\s)/i, () => { every = pairFor(date); });
+  take(/\s(?:quarterly|every (?:3|three) months|every quarter)(?=\s)/i, () => { every = 'quarterly'; });
+  take(/\s(?:every (?:6|six) months|semi-?annually|twice a year)(?=\s)/i, () => { every = 'halfyear'; });
   take(/\s(?:every|each) (month|week|year)(?=\s)/i, m => { every = EACH[m[1].toLowerCase()]; });
   take(/^\s(monthly|weekly|yearly)(?=\s)|\s(monthly|weekly|yearly)\s$/i, m => { every = (m[1] || m[2]).toLowerCase(); });
   // how often, and the words around an amount: "1200 a month", "about 4 bucks". What is left of them is a $ on the amount
@@ -291,7 +301,7 @@ function clean(d) {
   d.tx = rows(d.tx, t => {
     if (!str(t.id) || !isDate(t.date) || !['expense', 'income', 'transfer', 'adjust'].includes(t.type) || !num(t.amount) || !str(t.account) || (t.type === 'transfer' && !str(t.to))) return false;
     t.amount = +t.amount; text(t, 'desc'); text(t, 'notes'); text(t, 'category', t.type === 'expense' ? 'Other' : t.type === 'income' ? 'Other income' : '');
-    optional(t, 'start', Number.isFinite); optional(t, 'place', x => typeof x === 'string'); optional(t, 'due', isDate);
+    optional(t, 'start', Number.isFinite); optional(t, 'place', x => typeof x === 'string'); optional(t, 'due', isDate); optional(t, 'of', str);
     optional(t, 'read', x => obj(x) && (x.date === '' || isDate(x.date)) && num(x.amount) && typeof x.desc === 'string' && str(x.account));
   });
   d.goals = rows(d.goals, g => {
@@ -315,7 +325,7 @@ function clean(d) {
   });
   d.holdings = holdings.some(h => h.gone) ? holdings.filter(h => !h.gone) : holdings;
   d.bills = rows(d.bills, b => {
-    if (!str(b.id) || !['expense', 'income'].includes(b.type) || !num(b.amount) || !['weekly', 'biweekly', 'monthly', 'yearly'].includes(b.every) || !isDate(b.next)) return false;
+    if (!str(b.id) || !['expense', 'income'].includes(b.type) || !num(b.amount) || !isEvery(b.every) || !isDate(b.next)) return false;
     b.amount = +b.amount; text(b, 'desc', 'Bill'); text(b, 'category', b.type === 'income' ? 'Salary' : 'Other'); text(b, 'account');
     optional(b, 'day', num); optional(b, 'dayFor', isDate);
     if (b.paid !== undefined) b.paid = rows(b.paid, r => isDate(r.due) && isDate(r.after) && r.after > r.due && (r.skip === true || str(r.id)));
@@ -500,13 +510,21 @@ export function tradeEntries() {
 }
 export const earnedOrSpent = list => { const skip = tradeEntries(); return skip.size ? list.filter(t => !skip.has(t.id)) : list; };
 export const inMonth = m => earnedOrSpent(db.tx.filter(t => monthOf(t.date) === m));
+/* how much of each refund comes off its category: never more than was spent there that month, and the rest is income. By entry id */
+export function takenOff(list = db.tx) {
+  const now = today(), out = new Map(), back = list.filter(t => t.date <= now && refundOf(t)); if (!back.length) return out;
+  const spent = {}; earnedOrSpent(list).forEach(t => { if (isSpend(t) && t.date <= now) { const k = monthOf(t.date) + t.category; spent[k] = (spent[k] || 0) + t.amount; } });
+  for (const t of back) { const k = monthOf(t.date) + refundOf(t), n = Math.round(Math.min(t.amount, spent[k] || 0) * 100) / 100; if (n > 0) { out.set(t.id, n); spent[k] -= n; } }
+  return out;
+}
 export const total = list => earnedOrSpent(list).reduce((s, t) => s + t.amount, 0);
-export function monthFigures(m) {
-  const now = today(), tx = inMonth(m).filter(t => t.date <= now), income = total(tx.filter(t => t.type === 'income')), out = tx.filter(isSpend);
-  const invested = total(out.filter(t => t.category === 'Investing')), spent = total(out) - invested;
+export function monthFigures(m, upto = today()) {
+  const now = upto < today() ? upto : today(), tx = inMonth(m).filter(t => t.date <= now), back = takenOff(tx), off = [...back.values()].reduce((s, n) => s + n, 0), income = total(tx.filter(t => t.type === 'income')) - off, out = tx.filter(isSpend);
+  const invested = total(out.filter(t => t.category === 'Investing')), spent = total(out) - invested - off;
   const cats = {}, sources = {};
   out.forEach(t => { cats[t.category] = (cats[t.category] || 0) + t.amount; });
   tx.filter(t => t.type === 'income').forEach(t => { sources[t.category] = (sources[t.category] || 0) + t.amount; });
+  tx.forEach(t => { const n = back.get(t.id); if (!n) return; const c = refundOf(t); cats[c] -= n; sources.Refunds -= n; if (cats[c] < .005) delete cats[c]; if (sources.Refunds < .005) delete sources.Refunds; });
   return { income, spent, invested, left: income - spent - invested, cats, sources };
 }
 export const months = () => { const first = monthOf(db.tx.reduce((a, t) => t.date < a ? t.date : a, today())), out = []; for (let m = monthOf(today()); m >= first && out.length < 240; m = shiftMonth(m, -1)) out.push(m); return out.reverse(); }; // counted back from now, so this month is always one of them
@@ -937,12 +955,29 @@ export function dividends(place) {
 }
 
 /* ---------- bills and paydays: found in your history ---------- */
-const EVERY = { weekly: 7, biweekly: 14 };
+const EVERY = { weekly: 7, biweekly: 14 }, STEP = { monthly: 1, quarterly: 3, halfyear: 6, yearly: 12 };
+/* twice a month carries its two days in its name, as in twice:1-15. 31 is the last day of any month */
+export const twoDays = every => { const m = /^twice:(\d\d?)-(\d\d?)$/.exec(every || ''), a = m && +m[1], b = m && +m[2]; return m && a >= 1 && a < b && b <= 31 ? [a, b] : null; };
+export const isEvery = e => Object.hasOwn(EVERY, e) || Object.hasOwn(STEP, e) || !!twoDays(e);
+export const pairFor = d => { const n = +d.slice(8); return n === 1 ? 'twice:1-15' : n === 15 || n >= 28 ? 'twice:15-31' : n < 15 ? `twice:${n}-${n + 15}` : `twice:${n - 15}-${n}`; };
+const nth = n => n === 31 ? 'last day' : n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+export const daysSaid = e => { const p = twoDays(e); return p ? `${nth(p[0])} and ${nth(p[1])}` : ''; };
+export const everySaid = e => twoDays(e) ? `on the ${daysSaid(e)}` : { weekly: 'every week', biweekly: 'every two weeks', monthly: 'every month', quarterly: 'every three months', halfyear: 'every six months', yearly: 'every year' }[e] || '';
+export const HOW_OFTEN = [['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['twice', 'Twice a month'], ['monthly', 'Every month'], ['quarterly', 'Every three months'], ['halfyear', 'Every six months'], ['yearly', 'Every year']];
+/* the pairs of days people are usually paid on, with any other one already in use */
+export const dayPairs = (...also) => [...new Set(['twice:1-15', 'twice:15-31', 'twice:5-20', 'twice:7-22', 'twice:10-25', ...also.filter(twoDays)])].map(e => [e, daysSaid(e).replace(/^./, c => c.toUpperCase())]);
+function twiceOn(d, [a, b], n) {
+  for (let k = 0; k < Math.abs(n); k++) { const m = monthOf(d), l = [onDay(m, a), onDay(m, b)]; d = n > 0 ? l.find(x => x > d) || onDay(shiftMonth(m, 1), a) : l.reverse().find(x => x < d) || onDay(shiftMonth(m, -1), b); }
+  return d;
+}
 /* Schedules keep the day of the month they were set on: the 31st is the 28th or 29th in February, then the 31st again. */
 const onDay = (m, dom) => `${m}-${String(Math.min(dom, daysIn(m))).padStart(2, '0')}`;
-export const nextDate = (d, every, dom = +d.slice(8), n = 1) => EVERY[every] ? addDays(d, EVERY[every] * n) : onDay(shiftMonth(monthOf(d), (every === 'yearly' ? 12 : 1) * n), dom);
+export const nextDate = (d, every, dom = +d.slice(8), n = 1) => EVERY[every] ? addDays(d, EVERY[every] * n) : twoDays(every) ? twiceOn(d, twoDays(every), n) : onDay(shiftMonth(monthOf(d), (STEP[every] || 1) * n), dom);
+/* the first of its days on or after a date */
+export const firstOf = (every, from = today()) => twoDays(every) ? twiceOn(addDays(from, -1), twoDays(every), 1) : from;
 /* the first date on or after `now` in a schedule that started on d */
 export function upcoming(d, every, now = today(), dom = +d.slice(8)) {
+  if (twoDays(every)) return d >= now ? firstOf(every, d) : firstOf(every, now);
   for (let k = 0, at = d; k < 3000; at = nextDate(d, every, dom, ++k)) if (at >= now) return at;
   return d;
 }
@@ -998,12 +1033,13 @@ export function skip(item) {
    A payment made from Bills says which date (t.due). Any other settles the date it is nearest to, or the one
    after that if the nearest is already paid. So paying early never moves the schedule. */
 function schedule(list, every) {
-  const dates = list.map(t => t.due || t.date), gap = EVERY[every], span = gap || (every === 'yearly' ? 365.25 : 30.44);
+  const dates = list.map(t => t.due || t.date), gap = EVERY[every], two = twoDays(every), span = gap || (two ? 15.22 : 30.44 * (STEP[every] || 1));
   const fits = gap ? d => Math.round(day(d) / 864e5) % gap : null, tried = new Map();
   for (const d of [...dates].reverse()) tried.set(gap ? fits(d) : +d.slice(8), 0); // newest first, so it wins a tie
   for (const c of tried.keys()) tried.set(c, dates.filter(d => gap ? fits(d) === c : d === onDay(monthOf(d), c)).length);
   const best = [...tried].sort((a, b) => b[1] - a[1] || (gap ? 0 : b[0] - a[0]))[0][0];
-  const from = [...dates].reverse().find(d => gap ? fits(d) === best : d === onDay(monthOf(d), best)), dom = gap ? 0 : best;
+  const near = d => { const a = firstOf(every, d), b = nextDate(a, every, 0, -1); return daysBetween(d, a) <= daysBetween(b, d) ? a : b; };
+  const from = two ? near(dates[dates.length - 1]) : [...dates].reverse().find(d => gap ? fits(d) === best : d === onDay(monthOf(d), best)), dom = gap || two ? 0 : best;
   const at = k => k ? nextDate(from, every, dom, k) : from;
   const nearest = d => { const k = Math.round(daysBetween(from, d) / span); return [k + 1, k, k - 1].reduce((a, b) => Math.abs(daysBetween(at(b), d)) < Math.abs(daysBetween(at(a), d)) ? b : a); };
   let paid = null, before = null;
@@ -1030,6 +1066,12 @@ export function couldBe(b, t) {
 }
 export const askedOf = b => (b = db.bills.find(x => x.id === b.id)) && db.tx.findLast(t => couldBe(b, t));
 export function paidWith(id, tx) { const b = db.bills.find(x => x.id === id); if (!b) return; reconcile(anchor(b)); moveOn(b, { id: tx }); return b; }
+/* paid on the same two days of each month, a little early when one falls on a weekend. Two weeks apart to the day is something else */
+function twiceSeen(dates, gaps) {
+  if (dates.length < 4 || gaps.some(g => g < 11 || g > 19) || gaps.every(g => g % 7 === 0)) return '';
+  const day_ = l => { const n = l.map(d => +d.slice(8)), top = Math.max(...n); return top - Math.min(...n) > 3 ? 0 : top >= 28 ? 31 : top; };
+  const p = [day_(dates.filter((_, i) => i % 2)), day_(dates.filter((_, i) => !(i % 2)))].sort((a, b) => a - b), e = `twice:${p[0]}-${p[1]}`; return p[0] && twoDays(e) ? e : '';
+}
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 export function recurring() {
   const now = today(), found = new Map();
@@ -1060,7 +1102,7 @@ export function recurring() {
     const due = t => t.due || t.date; // gaps are measured between the dates settled, so paying early does not look irregular
     list.sort((a, b) => due(a) < due(b) ? -1 : 1);
     const recent = list.slice(-6), gaps = recent.slice(1).map((t, i) => daysBetween(due(recent[i]), due(t))), g = median(gaps);
-    const every = g >= 6 && g <= 8 ? 'weekly' : g >= 13 && g <= 15 ? 'biweekly' : g >= 27 && g <= 33 ? 'monthly' : g >= 355 && g <= 375 ? 'yearly' : null;
+    const every = twiceSeen(recent.map(due), gaps) || (g >= 6 && g <= 8 ? 'weekly' : g >= 13 && g <= 15 ? 'biweekly' : g >= 27 && g <= 33 ? 'monthly' : g >= 88 && g <= 94 ? 'quarterly' : g >= 178 && g <= 187 ? 'halfyear' : g >= 355 && g <= 375 ? 'yearly' : null);
     // one gap in three or more may be odd: that is what paying once early or late looks like
     if (!every || gaps.filter(x => Math.abs(x - g) > 4).length > (gaps.length >= 3 ? Math.max(1, Math.floor(gaps.length / 4)) : 0)) continue;
     const amts = recent.map(t => t.amount), mid = median(amts);
@@ -1073,7 +1115,7 @@ export function recurring() {
   }
   return out.sort((a, b) => a.next < b.next ? -1 : 1);
 }
-export const monthlyCost = b => b.amount * ({ weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, yearly: 1 / 12 })[b.every];
+export const monthlyCost = b => b.amount * (twoDays(b.every) ? 2 : { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, quarterly: 1 / 3, halfyear: 1 / 6, yearly: 1 / 12 }[b.every]);
 /* due holds every occurrence before payday, so a weekly bill can be in it more than once. Each carries its own date as `next`. */
 export function untilPayday() {
   const all = recurring(), after = addDays(today(), 1);
@@ -1085,6 +1127,13 @@ export function untilPayday() {
   for (const t of db.tx) if (t.due && t.type === 'expense' && t.date > today() && t.date < until) due.push({ id: 'set:' + t.id, desc: t.desc, amount: t.amount, type: t.type, category: t.category, account: t.account, next: t.date, set: true });
   due.sort((a, b) => a.next < b.next ? -1 : 1);
   return { pay, until, due, owing: Math.round(due.reduce((s, b) => s + b.amount, 0) * 100) / 100 };
+}
+
+/* What the everyday account has once the bills due before payday are paid from it. Only when someone has said what is in it */
+export function afterBills() {
+  const a = everyday(); if (!a || !(a.opening || a.on || db.tx.some(t => anchored(t) && t.account === a.id))) return null;
+  const p = untilPayday(), owing = p.due.filter(b => !b.account || b.account === a.id).reduce((s, b) => s + b.amount, 0);
+  return { account: a, free: Math.round((balance(a) - owing) * 100) / 100, owing, until: p.until, pay: !!p.pay, days: Math.max(1, daysBetween(today(), p.until)) };
 }
 
 /* ---------- budgets ---------- */

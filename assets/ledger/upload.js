@@ -379,7 +379,7 @@ export async function openUpload(ctx, given) {
       return made.get(name).id;
     };
     const done = list.map(r => {
-      const f = files.find(f => f.rows.includes(r)), account = into(f), t = { id: S.uid(), date: r.date, desc: r.desc || 'No description', amount: r.amount, type: r.way === 'in' ? 'income' : r.way === 'move' ? 'transfer' : 'expense', category: r.way === 'move' ? '' : r.category, account, notes: r.notes || '', read: { ...r.read, account } };
+      const f = files.find(f => f.rows.includes(r)), account = into(f), t = { id: S.uid(), date: r.date, desc: r.desc || 'No description', amount: r.amount, type: r.way === 'in' ? 'income' : r.way === 'move' ? 'transfer' : 'expense', category: r.way === 'move' ? '' : r.category, account, notes: r.notes || '', read: { ...r.read, account } }; if (t.category === 'Refunds') { const c = S.refundFor(r.desc) || S.refundFor(r.read.desc); if (c) t.of = c; }
       if (r.way === 'move') { const from = r.move ? r.move.side === 'from' : f.doc.kind === 'card'; t.account = from ? r.other : account; t.to = from ? account : r.other; }
       return t;
     });

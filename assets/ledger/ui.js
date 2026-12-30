@@ -142,3 +142,9 @@ export const ghost = {
   lines: (n, says = 'Loading headlines') => bones('g-lines', says, Array.from({ length: n }, () => raw('<div aria-hidden="true"><i></i><i></i><i></i></div>'))),
   moves: n => bones('g-moves', 'Loading prices', Array.from({ length: n }, () => raw('<div aria-hidden="true"><i></i><i></i><i></i><i></i></div>')), true)
 };
+
+/* Opened from a link in another app, a page runs in that app's own small browser, and what it stores stays there. The name of the app, or '' */
+const agent = navigator.userAgent;
+export const inApp = /LinkedInApp/.test(agent) ? 'LinkedIn' : /Instagram/.test(agent) ? 'Instagram' : /FBAN|FBAV|FB_IAB/.test(agent) ? 'Facebook' : /Twitter/.test(agent) ? 'X' : /; wv\)/.test(agent) ? 'another app' : '';
+/* Safari on a phone or iPad may clear a site that has not been opened for a week, unless it was put on the Home Screen */
+export const safariTab = !inApp && (/iPhone|iPad/.test(agent) || /Macintosh/.test(agent) && navigator.maxTouchPoints > 1) && !navigator.standalone;
