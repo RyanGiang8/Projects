@@ -134,6 +134,15 @@
       ]
     },
     {
+      "source": "/ski/sw.js",
+      "headers": [
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/ski"
+        }
+      ]
+    },
+    {
       "source": "/ski/assets/(.*)",
       "headers": [
         {

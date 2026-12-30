@@ -19871,7 +19871,7 @@ async function handler(req, res) {
 	const r = await handleWeather(new URL(req.url ?? "/", "http://x").searchParams.get("part") ?? "");
 	res.statusCode = r.code;
 	res.setHeader("content-type", "application/json");
-	res.setHeader("cache-control", r.code === 200 ? "public, max-age=300, s-maxage=1800, stale-while-revalidate=36000" : "no-store");
+	res.setHeader("cache-control", r.code === 200 ? "public, max-age=300, s-maxage=7200, stale-while-revalidate=36000" : "no-store");
 	res.end(JSON.stringify(r.body));
 }
 module.exports = handler;
