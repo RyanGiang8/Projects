@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {material} from './materials.js';import {maybe} from './work.js';
+import {material} from './materials.js';import {maybe,work} from './work.js';
 export const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-export const loadGLB=async f=>{try{const r=await(early[f]||fetch('assets/models/'+f+'.gz'));delete early[f];if(!r.ok)return null;return (await loader.parseAsync(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),'')).scene}catch(e){console.warn(f,e.message);return null}};
+const PLAIN=new Set(['plow.glb']); // already squeezed another way
+const fetchGLB=async f=>{if(!PLAIN.has(f))return (await work('model',f)).buffer;const r=await fetch('assets/models/'+f+'.gz');if(!r.ok)throw Error(r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()};
+export const loadGLB=async f=>{try{const b=await(early[f]||fetchGLB(f));delete early[f];return (await loader.parseAsync(b,'')).scene}catch(e){console.warn(f,e.message);return null}};
 /** a squeezed car from tools/pack-cars.mjs: [near parts, far parts] */
 export async function loadCar(id){try{const r=await fetch('assets/models/car_'+id+'.bin.gz');if(!r.ok)return null;const b=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),hl=b[0]|b[1]<<8|b[2]<<16,out=[[],[]];let o=4+hl;
   for(const [lod,mat,nv,ni] of JSON.parse(new TextDecoder().decode(b.subarray(4,o)))){await maybe();const p=new Float32Array(nv*3),n=new Float32Array(nv*3),ix=new Uint32Array(ni),ab=[new Float32Array(nv),new Float32Array(nv)];
@@ -27,7 +29,7 @@ export class Batches{
   /** items: {name, matrix, mirror, tint:{mat:Color}, hide:distance} */
   async build(lib,items,{shadowSkip=new Set()}={}){this.group=new THREE.Group();this.items=items;const mats=new Map(),geos=new Map();
     const G=(name,part,mir)=>{const k=name+'|'+part+'|'+mir;let g=geos.get(k);if(!g)geos.set(k,g=clean(lib.t[name][part].geo,mir));return g};
-    for(const it of items){await maybe();it.parts=[];const add=(nm,lod)=>lib.t[nm].forEach((p,i)=>{const g=G(nm,i,!!it.mirror),m=mats.get(p.mat)||mats.set(p.mat,{geo:new Map(),n:0,list:[]}).get(p.mat);m.geo.set(g,0);m.list.push([it,g,lod])});if(!lib.t[it.name])continue;add(it.name,0);if(lib.t[it.name+'_lod']){it.hasLod=true;add(it.name+'_lod',1)}}
+    for(const it of items){await maybe();it.own=this;it.parts=[];const add=(nm,lod)=>lib.t[nm].forEach((p,i)=>{const g=G(nm,i,!!it.mirror),m=mats.get(p.mat)||mats.set(p.mat,{geo:new Map(),n:0,list:[]}).get(p.mat);m.geo.set(g,0);m.list.push([it,g,lod])});if(!lib.t[it.name])continue;add(it.name,0);if(lib.t[it.name+'_lod']){it.hasLod=true;add(it.name+'_lod',1)}}
     this.count=0;for(const [name,m] of mats){let v=0,ix=0;for(const g of m.geo.keys()){v+=g.attributes.position.count;ix+=g.index.count}
       const b=new THREE.BatchedMesh(m.list.length,v,ix,material(name));b.name='batch_'+name;b.sortObjects=false;b.perObjectFrustumCulled=true;b.frustumCulled=false;b.castShadow=!shadowSkip.has(name);b.receiveShadow=true;for(const g of m.geo.keys()){await maybe();m.geo.set(g,b.addGeometry(g))}
       for(const [it,g,lod] of m.list){const id=b.addInstance(m.geo.get(g));b.setMatrixAt(id,it.matrix);const c=it.tint?.[name];if(c)b.setColorAt(id,c);it.parts.push([b,id,lod]);it.state=-1;this.count++}
@@ -38,4 +40,4 @@ export class Batches{
   move(it,m){it.matrix.copy(m);for(const [b,id] of it.parts)b.setMatrixAt(id,m)}
 }
 const early={};/** start the big downloads straight away */
-export const preload=()=>{for(const f of ['tractor','blower','houses','props'])early[f+'.glb']=fetch('assets/models/'+f+'.glb.gz')};
+export const preload=()=>{for(const f of ['tractor','blower','houses','props'])(early[f+'.glb']=fetchGLB(f+'.glb')).catch(()=>{})};

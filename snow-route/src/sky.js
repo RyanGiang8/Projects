@@ -40,7 +40,9 @@ export class Sky{
     this.sun.color.copy(p.sun);this.sun.intensity=p.sunI;
     const up=Math.max(0,d.y)*p.sunI/Math.PI;u.ground.value.setRGB(p.sun.r*up*.85,p.sun.g*up*.86,p.sun.b*up*.9).add(new THREE.Color(p.fog.r*.55,p.fog.g*.58,p.fog.b*.62)).multiplyScalar(p.bounce);U.skyAmb.value.setRGB(p.fog.r,p.fog.g,p.fog.b);
     const old=this.env;this.env=this.pmrem.fromScene(this.envScene,.0,.1,200);this.scene.environment=this.env.texture;old?.dispose();return p}
-  update(focus){const d=U.sunDir.value,c=this.camera.position;this.dome.position.copy(c);this.sun.position.copy(c).addScaledVector(d,200);this.sun.target.position.copy(c);this.sun.target.updateMatrixWorld()}
+  /** the near shadows are redrawn every frame; the far ones hardly change, so they take turns */
+  turns(){const l=this.csm.lights;if(!l?.length)return;const n=this.tick=(this.tick||0)+1,all=n<8||this.id!==this.was;this.was=this.id;l.forEach((x,i)=>{const s=x.shadow,k=i?(i===1?2:4)+(this.lazy?1:0):1;if(!s)return;s.autoUpdate=false;if(all||n%k===(i===1?0:i===2?1:3))s.needsUpdate=true})}
+  update(focus){this.turns();const d=U.sunDir.value,c=this.camera.position;this.dome.position.copy(c);this.sun.position.copy(c).addScaledVector(d,200);this.sun.target.position.copy(c);this.sun.target.updateMatrixWorld()}
 }
 /** Weather in North Vancouver right now, matched to the nearest preset. No key, nothing about the player is sent. */
 export async function liveWeather(){const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=49.35&longitude=-123.07&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,is_day&timezone=America%2FVancouver');if(!r.ok)throw Error('weather '+r.status);const c=(await r.json()).current,w=c.weather_code,wet=w>=51,heavy=[55,65,75,82,86,95,96,99].includes(w);

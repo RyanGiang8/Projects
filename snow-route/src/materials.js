@@ -1,21 +1,23 @@
 // Every surface in the game by name (see SPEC.md), so models carry no textures of their own
 import * as THREE from 'three';
-import {texture,uv,vec2,vec3,vec4,float,mix,smoothstep,clamp,positionWorld,cameraPosition,normalWorldGeometry,normalWorld,normalMap,normalize,cross,dot,abs,min,max,floor,step,fract,sin,time,positionLocal,normalView,Fn,length,faceDirection,attribute,screenUV,color as col} from 'three/tsl';
+import {texture,uv,vec2,vec3,vec4,float,mix,smoothstep,clamp,uniform,positionWorld,cameraPosition,normalWorldGeometry,normalWorld,normalMap,normalize,cross,dot,abs,min,max,floor,step,fract,sin,time,positionLocal,normalView,Fn,length,faceDirection,attribute,screenUV,color as col} from 'three/tsl';
 import {U,set,tex,hash2,grain,still,toView} from './env.js';
 const M={};
 const std=(o={})=>new THREE.MeshStandardNodeMaterial(o);
+// numbers go in as uniforms, so every paint of one kind shares a single shader: far fewer to build on a first visit
+const F=v=>uniform(v),C3=a=>uniform(new THREE.Vector3(...a));
 let ride=false; // set while building a material for something that moves: its pattern then rides along
 const wxz=()=>ride?positionLocal.xz.add(positionLocal.y.mul(.73)):positionWorld.xz.add(positionWorld.y.mul(.73));
 /** photo-scanned set on metre UVs, optionally tinted and desaturated */
-function scan(n,{s=1,tint=[1,1,1],sat=1,rough=1,bump=1,dirt=.25}={}){const t=set(n),u=uv().mul(s),m=std();let c=texture(t.d,u).rgb;if(sat<1)c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,sat);
-  m.colorNode=c.mul(vec3(...tint)).mul(grain(wxz(),.07).mul(dirt*2).add(1-dirt));const a=texture(t.arm,u);m.roughnessNode=clamp(a.g.mul(rough),.05,1);m.aoNode=a.r;m.normalNode=normalMap(texture(t.n,u),vec2(bump));return m}
+function scan(n,{s=1,tint=[1,1,1],sat=1,rough=1,bump=1,dirt=.25}={}){const t=set(n),u=uv().mul(F(s)),m=std();let c=texture(t.d,u).rgb;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,F(sat));
+  m.colorNode=c.mul(C3(tint)).mul(grain(wxz(),.07).mul(F(dirt*2)).add(F(1-dirt)));const a=texture(t.arm,u);m.roughnessNode=clamp(a.g.mul(F(rough)),.05,1);m.aoNode=a.r;m.normalNode=normalMap(texture(t.n,u),vec2(F(bump)));return m}
 /** painted boards: real grooves worked out from the metre UVs. dir 0 = lap siding, 1 = vertical boards */
-function boards(rgb,pitch,dir,gap=.06,batten=false){const m=std(),t=set('weathered_plank_siding'),q=dir?uv().x:uv().y,f=fract(q.div(pitch)),id=floor(q.div(pitch));
+function boards(rgb,pitch,dir,gap=.06,batten=false){pitch=F(pitch);gap=F(gap);const m=std(),t=set('weathered_plank_siding'),q=dir?uv().x:uv().y,f=fract(q.div(pitch)),id=floor(q.div(pitch));
   const g=batten?smoothstep(.10,.13,f).mul(smoothstep(.34,.31,f)).oneMinus():smoothstep(0,gap,f),v=hash2(vec2(id,3.7)).mul(.1).add(.93),w=grain(dir?uv().mul(vec2(2.4,.25)):uv().mul(vec2(.25,2.4)),1);
-  m.colorNode=vec3(...rgb).mul(v).mul(w.mul(.24).add(.86)).mul(batten?float(1):g.mul(.55).add(.45));m.roughnessNode=w.mul(.25).add(.55);
-  const sl=batten?smoothstep(.09,.12,f).mul(smoothstep(.15,.12,f)).sub(smoothstep(.29,.32,f).mul(smoothstep(.35,.32,f))).mul(-.9):(dir?smoothstep(gap,0,f).mul(-.8):smoothstep(gap*1.4,0,f).mul(.9).sub(.09));
+  m.colorNode=C3(rgb).mul(v).mul(w.mul(.24).add(.86)).mul(batten?float(1):g.mul(.55).add(.45));m.roughnessNode=w.mul(.25).add(.55);
+  const sl=batten?smoothstep(.09,.12,f).mul(smoothstep(.15,.12,f)).sub(smoothstep(.29,.32,f).mul(smoothstep(.35,.32,f))).mul(-.9):(dir?smoothstep(gap,0,f).mul(-.8):smoothstep(gap.mul(1.4),0,f).mul(.9).sub(.09));
   m.normalNode=normalMap(vec3(dir?sl.mul(.5).add(.5):w.sub(.5).mul(.12).add(.5),dir?w.sub(.5).mul(.12).add(.5):sl.mul(.5).add(.5),1));return m}
-const plain=(rgb,r=.6,me=0,n=.12)=>{const m=std();const g=grain(wxz(),1.9);m.colorNode=vec3(...rgb).mul(g.mul(n*2).add(1-n));m.roughnessNode=clamp(float(r).add(g.sub(.5).mul(.22)),.04,1);m.metalnessNode=float(me);return m};
+const plain=(rgb,r=.6,me=0,n=.12)=>{const m=std();const g=grain(wxz(),1.9);m.colorNode=C3(rgb).mul(g.mul(F(n*2)).add(F(1-n)));m.roughnessNode=clamp(F(r).add(g.sub(.5).mul(.22)),.04,1);m.metalnessNode=F(me);return m};
 /** glass with a lit room behind it, traced per pixel */
 function rooms(w,h,d,garage=false){const m=std(),n=normalWorldGeometry,V=normalize(positionWorld.sub(cameraPosition)),r=normalize(cross(vec3(0,1,0),n)),id=floor(vec2(positionWorld.y.div(2.9),dot(positionWorld,r).div(4.2)).add(dot(floor(positionWorld.xz.div(24)),vec2(3.1,7.7))));
   const u=uv(),o=vec3(u.x.mul(w),u.y.mul(h),0),dir=vec3(dot(V,r),V.y,dot(V,n).negate().max(.05)),inv=vec3(1).div(dir),tx=max(o.x.negate().mul(inv.x),float(w).sub(o.x).mul(inv.x)),ty=max(o.y.negate().mul(inv.y),float(h).sub(o.y).mul(inv.y)),tz=float(d).mul(inv.z),t=min(tx,min(ty,tz)),p=o.add(dir.mul(t));
@@ -28,11 +30,11 @@ function rooms(w,h,d,garage=false){const m=std(),n=normalWorldGeometry,V=normali
   m.normalNode=normalMap(vec3(grain(positionWorld.xy.add(positionWorld.z),.35).sub(.5).mul(.035).add(.5),grain(positionWorld.zy.add(positionWorld.x),.31).sub(.5).mul(.035).add(.5),1));m.envMapIntensity=1.25;return m}
 const snowMat=(blue=1)=>{const m=std(),q=positionWorld.xz.add(positionWorld.y.mul(.6)),t=set('snow_02'),a=texture(t.n,q.mul(.6)).xy.mul(2).sub(1),b=texture(t.n,q.mul(2.3)).xy.mul(2).sub(1);m.colorNode=vec3(.89,.915,.94);m.roughnessNode=float(.8);m.normalNode=toView(normalize(normalWorld.add(vec3(a.x,0,a.y).mul(.32)).add(vec3(b.x,0,b.y).mul(.18))));m.emissiveNode=vec3(.9,.94,1).mul(U.skyAmb).mul(.045);return m};
 /** settled snow on whatever faces up */
-export function dusted(m,amount=1){const c=m.colorNode??vec3(m.color.r,m.color.g,m.color.b),r=m.roughnessNode??float(m.roughness),q=ride?positionLocal.xz:positionWorld.xz,f=smoothstep(.62,.86,normalWorldGeometry.y.add(grain(q,.9).sub(.5).mul(.45))).mul(U.carSnow).mul(amount).clamp(0,1);
+export function dusted(m,amount=1){amount=F(amount);const c=m.colorNode??vec3(m.color.r,m.color.g,m.color.b),r=m.roughnessNode??float(m.roughness),q=ride?positionLocal.xz:positionWorld.xz,f=smoothstep(.62,.86,normalWorldGeometry.y.add(grain(q,.9).sub(.5).mul(.45))).mul(U.carSnow).mul(amount).clamp(0,1);
   m.colorNode=mix(vec4(c,1).xyz,vec3(.89,.915,.94),f);m.roughnessNode=mix(r,float(.85),f);if(m.metalnessNode||m.metalness)m.metalnessNode=(m.metalnessNode??float(m.metalness)).mul(f.oneMinus());return m}
-function cards(n,rgb){const m=std({side:THREE.DoubleSide}),t=tex(n,true);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const s=texture(t,uv());m.colorNode=s.rgb.mul(vec3(...rgb));m.opacityNode=s.a;m.alphaTest=.42;m.roughnessNode=float(.85);m.emissiveNode=s.rgb.mul(U.sunColor).mul(U.sunI).mul(.012);m.normalNode=toView(normalize(normalWorld.mul(.4).add(vec3(0,.75,0)).add(normalize(positionWorld.sub(cameraPosition)).mul(-.35))));return m}
-const glow=(rgb,k,base=[.8,.8,.8])=>{const m=std({roughness:.3});m.colorNode=vec3(...base);m.emissiveNode=vec3(...rgb).mul(k);return m};
-export const L={head:null};import {uniform} from 'three/tsl';
+function cards(n,rgb){const m=std({side:THREE.DoubleSide}),t=tex(n,true);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const s=texture(t,uv());m.colorNode=s.rgb.mul(C3(rgb));m.opacityNode=s.a;m.alphaTest=.42;m.roughnessNode=float(.85);m.emissiveNode=s.rgb.mul(U.sunColor).mul(U.sunI).mul(.012);m.normalNode=toView(normalize(normalWorld.mul(.4).add(vec3(0,.75,0)).add(normalize(positionWorld.sub(cameraPosition)).mul(-.35))));return m}
+const glow=(rgb,k,base=[.8,.8,.8])=>{const m=std({roughness:.3});m.colorNode=C3(base);m.emissiveNode=C3(rgb).mul(k);return m};
+export const L={head:null};
 for(const k of ['head','work','brake','turnL','beacon','carHead','alarm'])L[k]=uniform(0);
 const make={
   brick_red:()=>scan('red_brick',{s:.45,tint:[.86,.8,.78]}),brick_brown:()=>scan('brick_wall_10',{s:.5,tint:[1.5,1.4,1.32],sat:.6}),brick_white:()=>scan('white_bricks',{s:.5,tint:[1.1,1.08,1.04],sat:.35}),
@@ -63,14 +65,14 @@ const make={
   car_glass:()=>dusted(std({color:0x07090b,roughness:.04,metalness:0}),.85),car_black:()=>plain([.018,.018,.02],.5),car_chrome:()=>std({color:0xdcdcdc,roughness:.12,metalness:1}),car_rim:()=>std({color:0x8c9096,roughness:.28,metalness:.95}),car_tire:()=>plain([.02,.02,.021],.85),car_light:()=>{const m=std({color:0xcfd6dc,roughness:.08,metalness:.4});m.emissiveNode=vec3(1,.95,.85).mul(.04);return m},car_tail:()=>{const m=std({color:0x6e0508,roughness:.12});m.emissiveNode=vec3(1,.02,.01).mul(.05);return m},car_interior:()=>plain([.05,.047,.045],.8),car_paint:()=>{const m=new THREE.MeshPhysicalNodeMaterial();m.colorNode=vec3(1);m.roughnessNode=float(.33);m.metalnessNode=float(.45);m.clearcoat=1;m.clearcoatRoughness=.04;return dusted(m)},car_plate:()=>plain([.75,.78,.82],.4),
 };
 /** glossy truck paint, and paint that has had years of gravel and salt */
-function enamel(rgb){const m=new THREE.MeshPhysicalNodeMaterial(),g=grain(positionLocal.xz.add(positionLocal.y),.8);m.colorNode=vec3(...rgb).mul(g.mul(.12).add(.94));m.roughnessNode=g.mul(.16).add(.30);m.clearcoat=.5;m.clearcoatRoughness=.12;m.envMapIntensity=.8;return m}
-function worn(rgb){const m=std(),g=grain(positionLocal.xy.mul(1.2).add(positionLocal.z),1.1),k=grain(positionLocal.xy.add(positionLocal.z.mul(.6)),4.7),s=smoothstep(.70,.80,k.mul(.6).add(g.mul(.4)));m.colorNode=mix(vec3(...rgb).mul(g.mul(.35).add(.78)),vec3(.17,.12,.09),s.mul(.8));m.roughnessNode=mix(float(.42),float(.75),s);m.metalnessNode=s.mul(.35);return m}
+function enamel(rgb){const m=new THREE.MeshPhysicalNodeMaterial(),g=grain(positionLocal.xz.add(positionLocal.y),.8);m.colorNode=C3(rgb).mul(g.mul(.12).add(.94));m.roughnessNode=g.mul(.16).add(.30);m.clearcoat=.5;m.clearcoatRoughness=.12;m.envMapIntensity=.8;return m}
+function worn(rgb){const m=std(),g=grain(positionLocal.xy.mul(1.2).add(positionLocal.z),1.1),k=grain(positionLocal.xy.add(positionLocal.z.mul(.6)),4.7),s=smoothstep(.70,.80,k.mul(.6).add(g.mul(.4)));m.colorNode=mix(C3(rgb).mul(g.mul(.35).add(.78)),vec3(.17,.12,.09),s.mul(.8));m.roughnessNode=mix(float(.42),float(.75),s);m.metalnessNode=s.mul(.35);return m}
 /** like plain, but the grain rides with a moving object */
-function plainL(rgb,r=.6,me=0,n=.1){const m=std(),g=grain(positionLocal.xy.add(positionLocal.z.mul(.7)),2.3);m.colorNode=vec3(...rgb).mul(g.mul(n*2).add(1-n));m.roughnessNode=clamp(float(r).add(g.sub(.5).mul(.2)),.04,1);m.metalnessNode=float(me);return m}
+function plainL(rgb,r=.6,me=0,n=.1){const m=std(),g=grain(positionLocal.xy.add(positionLocal.z.mul(.7)),2.3);m.colorNode=C3(rgb).mul(g.mul(F(n*2)).add(F(1-n)));m.roughnessNode=clamp(F(r).add(g.sub(.5).mul(.2)),.04,1);m.metalnessNode=F(me);return m}
 /** moulded grain, triplanar so it needs no UVs */
-function leather(rgb,r,s){const m=std(),t=set('snow_02').n,p=positionLocal.mul(s),n=abs(normalWorldGeometry),a=texture(t,p.xz).xy.sub(.5),b=texture(t,p.zy).xy.sub(.5),c=texture(t,p.xy).xy.sub(.5),k=n.y;const q=a.mul(k).add(b.mul(n.x)).add(c.mul(n.z));m.colorNode=vec3(...rgb).mul(grain(positionLocal.xz.add(positionLocal.y),1.2).mul(.25).add(.87));m.roughnessNode=float(r);m.normalNode=normalize(normalView.add(vec3(q,0).mul(.42)));return m}
-function weave(rgb,s){const m=std(),p=positionLocal.mul(s),w=sin(p.x.add(p.y)).mul(sin(p.z.add(p.y.mul(.6)))).mul(.5).add(.5);m.colorNode=vec3(...rgb).mul(w.mul(.55).add(.7));m.roughnessNode=float(.95);m.normalNode=normalize(normalView.add(vec3(sin(p.x.add(p.y)).mul(.16),sin(p.z.add(p.y.mul(.6))).mul(.16),0)));return m}
+function leather(rgb,r,s){const m=std(),t=set('snow_02').n,p=positionLocal.mul(F(s)),n=abs(normalWorldGeometry),a=texture(t,p.xz).xy.sub(.5),b=texture(t,p.zy).xy.sub(.5),c=texture(t,p.xy).xy.sub(.5),k=n.y;const q=a.mul(k).add(b.mul(n.x)).add(c.mul(n.z));m.colorNode=C3(rgb).mul(grain(positionLocal.xz.add(positionLocal.y),1.2).mul(.25).add(.87));m.roughnessNode=F(r);m.normalNode=normalize(normalView.add(vec3(q,0).mul(.42)));return m}
+function weave(rgb,s){const m=std(),p=positionLocal.mul(F(s)),w=sin(p.x.add(p.y)).mul(sin(p.z.add(p.y.mul(.6)))).mul(.5).add(.5);m.colorNode=C3(rgb).mul(w.mul(.55).add(.7));m.roughnessNode=float(.95);m.normalNode=normalize(normalView.add(vec3(sin(p.x.add(p.y)).mul(.16),sin(p.z.add(p.y.mul(.6))).mul(.16),0)));return m}
 export const moving=new Set(['jd_green','jd_yellow','jd_black','decal_yellow','tractor_metal','steel_worn','chrome','tire','rubber','cab_plastic','cab_plastic_light','cab_fabric','seat_fabric','seat_leather','light_head','light_work','light_tail','light_turn','beacon','knob_yellow','knob_orange','knob_red','knob_green','blower_red','blower_paint','snow_heap','plow_red','plow_white','plow_yellow','plow_blade','plow_rubber','plow_marker','salt_heap','cat_yellow']);
 export function material(name){if(M[name])return M[name];const f=make[name];if(!f)console.warn('unknown material',name);const m=f?f():std({color:0x888888,roughness:.6});m.name=name;if(!moving.has(name))still(m);return M[name]=m}
 /** the same surface for a vehicle you drive, with its own colour */
-export function rideMaterial(name,tint){if(moving.has(name))return material(name);const k=name+'@'+(tint?tint.getHexString():'');if(M[k])return M[k];if(!make[name])return material(name);ride=true;const m=make[name]();ride=false;if(tint)m.colorNode=m.colorNode.mul(vec3(tint.r,tint.g,tint.b));m.name=k;return M[k]=m}
+export function rideMaterial(name,tint){if(moving.has(name))return material(name);const k=name+'@'+(tint?tint.getHexString():'');if(M[k])return M[k];if(!make[name])return material(name);ride=true;const m=make[name]();ride=false;if(tint)m.colorNode=m.colorNode.mul(C3([tint.r,tint.g,tint.b]));m.name=k;return M[k]=m}

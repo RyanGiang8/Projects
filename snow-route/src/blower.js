@@ -10,7 +10,7 @@ export class Blower{
   /** chute angle runs from ahead-left, round behind, to ahead-right (radians, a quarter turn is straight left). It cannot swing across the cab */
   turn(d){this.chuteT=clamp1(this.chuteT+d,.42,Math.PI*2-.42)}
   /** where the snow will come down, in metres from the chute */
-  reach(){const d=this.defl;if(this.rd!==d){this.rd=d;const e=.349-(.42-.78*d),sp=3+13.5*(.5+.5*d);let x=0,y=2.3,u=Math.cos(e)*sp,v=Math.sin(e)*sp;for(let i=0;i<400&&y>.3;i++){const q=.022*Math.hypot(u,v);u-=u*q*.02;v-=(9.81+v*q)*.02;x+=u*.02;y+=v*.02}this.rr=x}return this.rr}
+  reach(d=this.defl){d=Math.round(d*256)/256;const C=this.rc??=new Map();if(!C.has(d)){const e=.349-(.42-.78*d),sp=3+13.5*(.5+.5*d);let x=0,y=2.3,u=Math.cos(e)*sp,v=Math.sin(e)*sp;for(let i=0;i<400&&y>.3;i++){const q=.022*Math.hypot(u,v);u-=u*q*.02;v-=(9.81+v*q)*.02;x+=u*.02;y+=v*.02}C.set(d,x)}return C.get(d)}
   // h: 0 carried, 1 on the ground
   step(dt){const {tr,snow,map}=this;this.h+=clamp1(this.target-this.h,-dt*1.05,dt*1.05);tr.tool=this.h;this.chute+=clamp1(this.chuteT-this.chute,-dt*1.25,dt*1.25);this.defl+=clamp1(this.deflT-this.defl,-dt*.9,dt*.9);this.spin+=tr.ptoN*dt*56;
     const lift=(1-this.h)*.52,[cx,cz]=tr.pt(0,this.Z),fwd=tr.vs>.04,back=tr.vs<-.04;let got=0;tr.resist=0;

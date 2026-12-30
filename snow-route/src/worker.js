@@ -2,6 +2,7 @@
 import {readMap,buildMap} from './map.js';import {initialSnow} from './snowfall.js';import {rings} from './terrain.js';import {half} from './half.js';
 let base='';const at=u=>new URL(u,base).href,bufs=o=>{const s=new Set(),f=v=>{if(ArrayBuffer.isView(v))s.add(v.buffer);else if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)Object.values(v).forEach(f)};f(o);return [...s]};
 const px=async(n,S)=>{const b=await createImageBitmap(await(await fetch(at(`assets/tex/${n}.webp`))).blob(),{resizeWidth:S,resizeHeight:S,resizeQuality:'high'}),c=new OffscreenCanvas(S,S).getContext('2d',{willReadFrequently:true});c.drawImage(b,0,0);b.close();return c.getImageData(0,0,S,S).data};
+const gunzip=async u=>{const r=await fetch(at(u));if(!r.ok)throw Error(u+' '+r.status);return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())};
 const jobs={
   async land(){const raw=await readMap(at('assets/map/')),map=buildMap(raw),{H,hx,hz,HS}=map,hg=new Uint16Array(H.length),nm=new Uint16Array(hx*hz*2);for(let i=0;i<H.length;i++)hg[i]=half(H[i]);
     for(let k=0;k<hz;k++)for(let i=0;i<hx;i++){const a=k*hx+Math.max(0,i-1),b=k*hx+Math.min(hx-1,i+1),c=Math.max(0,k-1)*hx+i,d=Math.min(hz-1,k+1)*hx+i,o=(k*hx+i)*2;nm[o]=half((H[a]-H[b])/(2*HS));nm[o+1]=half((H[c]-H[d])/(2*HS))}
@@ -9,9 +10,15 @@ const jobs={
   hills:(W,D)=>rings(W,D),
   async hard(S){const N=['asphalt_02','clean_asphalt','stone_tile_wall'],col=new Uint8Array(S*S*12),nor=new Uint8Array(S*S*12);
     await Promise.all(N.map(async(n,l)=>{const [d,k,a]=await Promise.all([px(n+'_d',S),px(n+'_n',S),px(n+'_arm',S)]),o=S*S*4*l;for(let i=0;i<S*S*4;i+=4){col[o+i]=d[i];col[o+i+1]=d[i+1];col[o+i+2]=d[i+2];col[o+i+3]=a[i+1];nor[o+i]=k[i];nor[o+i+1]=255-k[i+1];nor[o+i+2]=a[i];nor[o+i+3]=255}}));return {S,col,nor}},
-  /** a photographed sky (Radiance file), bottom row first, and where its sun is */
-  async sky(n){const b=new Uint8Array(await(await fetch(at(`assets/tex/${n}.hdr`))).arrayBuffer());let p=0;const line=()=>{let s='';while(b[p]!==10)s+=String.fromCharCode(b[p++]);p++;return s};while(line()!=='');const [,h,w]=line().match(/-Y (\d+) \+X (\d+)/).map(Number),data=new Uint16Array(w*h*4),row=new Uint8Array(w*4);let best=-1,bi=0;
-    for(let y=0;y<h;y++){if(b[p]!==2||b[p+1]!==2||(b[p+2]<<8|b[p+3])!==w)throw Error('sky format');p+=4;for(let c=0;c<4;c++)for(let x=0;x<w;){let k=b[p++];if(k>128){k-=128;const v=b[p++];while(k--)row[c*w+x++]=v}else while(k--)row[c*w+x++]=b[p++]}
-      for(let x=0,o=(h-1-y)*w*4;x<w;x++,o+=4){const e=row[3*w+x]?2**(row[3*w+x]-136):0,r=row[x]*e,g=row[w+x]*e;data[o]=half(r);data[o+1]=half(g);data[o+2]=half(row[2*w+x]*e);data[o+3]=15360;if(y<h/2&&r+g>best){best=r+g;bi=x}}}
-    return {data,w,h,at:bi/w}}};
+  /** a photographed sky from tools/sky.py: detail as a picture, brightness of each patch as a float. Bottom row first */
+  async sky(n){const [b,m]=await Promise.all([fetch(at(`assets/tex/${n}.sky.webp`)).then(r=>r.blob()).then(b=>createImageBitmap(b,{colorSpaceConversion:'none',premultiplyAlpha:'none'})),gunzip(`assets/tex/${n}.sky.bin`)]),w=b.width,h=b.height,c=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});c.drawImage(b,0,0);b.close();const px=c.getImageData(0,0,w,h).data,v=new DataView(m.buffer),gw=v.getUint16(0,true),gh=v.getUint16(2,true),sun=v.getFloat32(4,true),M=new Float32Array(gw*gh);
+    for(let y=0,o=8;y<gh;y++)for(let x=0,p=0;x<gw;x++,o++){p=p+(m[o]|m[o+gw*gh]<<8)&65535;M[y*gw+x]=2**(p/3000-14)}
+    const data=new Uint16Array(w*h*4),sq=Float32Array.from({length:256},(_,i)=>i*i/65025);for(let y=0;y<h;y++){const gy=(y+.5)*gh/h-.5,y0=Math.floor(gy),fy=gy-y0,a=Math.max(0,y0)*gw,d=Math.min(gh-1,y0+1)*gw;for(let x=0,i=y*w*4,o=(h-1-y)*w*4;x<w;x++,i+=4,o+=4){const gx=(x+.5)*gw/w-.5,x0=Math.floor(gx),fx=gx-x0,p=(x0+gw)%gw,q=(x0+1)%gw,e=(M[a+p]*(1-fx)+M[a+q]*fx)*(1-fy)+(M[d+p]*(1-fx)+M[d+q]*fx)*fy;data[o]=half(sq[px[i]]*e);data[o+1]=half(sq[px[i+1]]*e);data[o+2]=half(sq[px[i+2]]*e);data[o+3]=15360}}
+    return {data,w,h,at:sun}},
+  /** a model from tools/pack.mjs, put back together as an ordinary .glb */
+  async model(f){const b=await gunzip('assets/models/'+f+'.pk'),hl=b[0]|b[1]<<8|b[2]<<16,{g,size,plan}=JSON.parse(new TextDecoder().decode(b.subarray(4,4+hl))),js=new TextEncoder().encode(g+' '.repeat(3)),jl=js.length&~3,out=new Uint8Array(28+jl+size),D=new DataView(out.buffer);[0x46546C67,2,out.length,jl,0x4E4F534A].forEach((v,i)=>D.setUint32(i*4,v,true));out.set(js.subarray(0,jl),20);D.setUint32(20+jl,size,true);D.setUint32(24+jl,0x004E4942,true);const B=28+jl;
+    let o=4+hl;const col=(n,k,fn)=>{let v=0;for(let i=0;i<n;i++){const u=k===3?b[o+i]|b[o+n+i]<<8|b[o+2*n+i]<<16:b[o+i]|b[o+n+i]<<8;v+=u&1?-(u+1)/2:u/2;fn(i,v)}o+=n*k},set=(p,v)=>D.setFloat32(B+p,v,true);
+    for(const [nv,ni,P,N,T,I,wide] of plan){for(let c=0;c<3;c++)col(nv,3,(i,v)=>set(P+i*12+c*4,v/1e4));if(N>=0){const X=new Float32Array(nv);col(nv,2,(i,v)=>X[i]=v/250);col(nv,2,(i,v)=>{let x=X[i],y=v/250;const z=1-Math.abs(x)-Math.abs(y);if(z<0){const t=x;x=(1-Math.abs(y))*(x<0?-1:1);y=(1-Math.abs(t))*(y<0?-1:1)}const l=Math.hypot(x,y,z)||1;set(N+i*12,x/l);set(N+i*12+4,y/l);set(N+i*12+8,z/l)})}
+      if(T>=0)for(let c=0;c<2;c++)col(nv,3,(i,v)=>set(T+i*8+c*4,v/4096));for(let i=0,top=0;i<ni;i++){const d=b[o+i]|b[o+ni+i]<<8|b[o+2*ni+i]<<16,v=d?top-d:top++;wide?D.setUint32(B+I+i*4,v,true):D.setUint16(B+I+i*2,v,true)}o+=ni*3}
+    return out}};
 onmessage=async({data:m})=>{base=m.base;try{const out=await jobs[m.what](...m.a);postMessage({id:m.id,out},bufs(out))}catch(e){postMessage({id:m.id,error:e.message})}};
