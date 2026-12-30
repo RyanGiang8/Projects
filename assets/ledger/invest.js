@@ -18,7 +18,7 @@ export default function (ctx) {
     const last = p[p.length - 1], best = two.filter(k => last.you > last[k]), names = two.map(k => `the ${MARKS[k][0]}`);
     keys.innerHTML = html`${key('--action', 'You', last.you)}${two.map(k => key(MARKS[k][1], MARKS[k][0], last[k]))}`;
     line(node, { series: [{ name: 'Your holdings', color: css('--action'), points: p.map(x => [x.x, x.you]) }, ...two.map(k => ({ name: MARKS[k][0], color: css(MARKS[k][1]), points: p.map(x => [x.x, x[k]]) }))], height, yFmt: pctAxis, vFmt: n => pct(n), xFmt: x => date(x, p.length > 300 ? 'msy' : 'md'), label: `Your holdings compared with ${names.join(' and ')}, in percent` });
-    note.innerHTML = html`<b>${best.length === 2 ? `You’re ahead of ${names.join(' and ')}.` : best.length ? `You’re ahead of the ${MARKS[best[0]][0]} and behind the ${MARKS[two.find(k => k !== best[0])][0]}.` : `You’re behind ${names.join(' and ')}.`}</b> Prices only, in ${MONEY[S.home()]}, without dividends. Money you add or take out doesn’t count as a gain or a loss.`;
+    note.innerHTML = html`<b>${best.length === 2 ? `You’re ahead of ${names.join(' and ')}.` : best.length ? `You’re ahead of the ${MARKS[best[0]][0]} and behind the ${MARKS[two.find(k => k !== best[0])][0]}.` : `You’re behind ${names.join(' and ')}.`}</b> Prices only, in ${MONEY[S.home()]}, without dividends. Money you add or take out doesn’t count as a gain or a loss.${S.heldAt(place).some(h => !h.cash && h.trades.some(t => t.opening)) ? ' What you added without a date is counted as held the whole time.' : ''}`;
   }
 
   /* ---------- coming up ---------- */

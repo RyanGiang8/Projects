@@ -66,7 +66,7 @@ async function doRefresh() {
       const q = S.quote(h.symbol); if (!q) continue;
       if (q.type === 'CRYPTOCURRENCY') h.sector = 'Crypto';
       else if (q.type === 'EQUITY') h.sector = (await api('search', { q: h.symbol })).results.find(r => r.symbol === h.symbol)?.sector || '';
-      h.looked = true; S.save();
+      h.looked = true; S.save(); if (h.sector) soften();
     }
     S.market.rates = await api('rates').catch(() => S.market.rates); S.saveMarket();
   } catch { if (net.state === 'loading') { net.state = 'offline'; paintBoard(false); } }
@@ -139,7 +139,7 @@ function flowParts(m) {
   const dests = S.GROUPS.flatMap(g => g.cats.filter(c => f.cats[c] > 0).map(c => ({ id: c, name: c, group: g.id, color: col(g.id), amount: f.cats[c], href: `#/activity?cat=${encodeURIComponent(c)}&when=${m}` })).sort((a, b) => b.amount - a.amount));
   if (f.left > 0) dests.push({ id: 'left', name: 'Left over', group: 'kept', color: col('kept'), amount: f.left, href: '#/activity?when=' + m });
   const sources = Object.entries(f.sources).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
-  if (out > f.income) sources.push({ name: 'From your balance', amount: out - f.income });
+  if (out > f.income) sources.push({ name: 'Money you had', amount: out - f.income, had: true });
   return { f, dests, sources };
 }
 /* what the year came to, and the months that stand out. Each month opens */
@@ -150,38 +150,42 @@ function yearFacts(f) {
     ${b ? html`<p class="h-avg">${Math.abs(d) < 1 ? 'The same as' : `${round(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than`} you had saved ${b.end.endsWith('12-31') ? 'in' : `by ${date(b.end)},`} ${f.y - 1}.</p>` : ''}`;
 }
 /* the daily question, answered in one line that opens Plan */
-function leftLine(l, m, shown) {
+function leftLine(l, m, shown, tight) {
+  if (tight?.free <= .5) return html`<a class="h-left" href="#/plan/bills"><span><b class="down">${tight.name} is ${round(Math.max(1, -tight.free))} short</b> of the bills due before ${tight.by}</span>${icon('next')}</a>`;
   if (!l.limit) return '';
   const only = l.cats.length < 3 ? l.cats.join(' and ') : '', of = shown === m ? '' : ` in ${date(m, 'm')}`; // named only when the rest of the page is about another month
-  const end = date(m + '-' + S.daysIn(m)), n = Math.round(l.left), [lead, rest] = n < 0 ? [`${round(-n)} over`, only ? `your ${only} ${l.cats.length > 1 ? 'limits' : 'limit'}${of}` : `your everyday budget${of || ' this month'}`] : !n ? [`Nothing left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, `until ${end}`] : [`${round(n)} left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, l.days > 1 && l.perDay < 1 ? `until ${end}` : l.days > 1 ? of ? `about ${round(l.perDay)} a day`.replaceAll(' ', '\u00a0') : html`about ${round(l.perDay)} a day<span class="long"> until ${end}</span>` : of ? '' : 'for the last day of the month'];
+  const end = date(m + '-' + S.daysIn(m)).replace(' ', '\u00a0'), n = Math.round(l.left), [lead, rest] = n < 0 ? [`${round(-n)} over`, only ? `your ${only} ${l.cats.length > 1 ? 'limits' : 'limit'}${of}` : `your everyday budget${of || ' this month'}`] : !n ? [`Nothing left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, `until ${end}`] : [`${round(n)} left ${only ? 'for ' + only : 'in your everyday budget'}${of}`, tight || l.days > 1 && l.perDay < 1 ? `until ${end}` : l.days > 1 ? of ? `about ${round(l.perDay)} a day`.replaceAll(' ', '\u00a0') : html`<span class="long">about </span>${round(l.perDay)} a day<span class="long"> until ${end}</span>` : of ? '' : 'for the last day of the month'];
   return html`<a class="h-left" href="#/plan"><span><b class="${n < 0 ? 'down' : ''}">${lead}</b>${n > 0 && l.days > 1 ? ', ' : ' '}${rest}</span>${icon('next')}</a>`;
 }
 /* a budget can say there is money left when the bank account cannot cover it before payday. Said only then */
+function tightness(l) {
+  const b = S.afterBills(); if (!b || !(l.left > 0) || b.free >= l.perDay * Math.min(l.days, b.days)) return null;
+  return { free: b.free, name: b.account.name, by: (b.pay ? `payday on ${date(b.until)}` : date(b.until)).replace(/ (\d+)$/, '\u00a0$1') };
+}
 function shortOf(l) {
-  const b = S.afterBills(); if (!b || !(l.left > 0) || b.free >= l.perDay * Math.min(l.days, b.days)) return '';
-  const by = b.pay ? `payday on ${date(b.until)}` : date(b.until);
-  return html`<p class="h-short">${b.free > .5 ? `${b.account.name} has ${round(b.free)} for that once the bills due before ${by} are paid.` : `${b.account.name} is ${round(Math.max(1, -b.free))} short of the bills due before ${by}.`}</p>`;
+  const b = tightness(l); if (!b) return '';
+  return html`<p class="h-short">${b.free > .5 ? `${b.name} has ${round(b.free)} for that once the bills due before ${b.by} are paid.` : `${b.name} is ${round(Math.max(1, -b.free))} short of the bills due before ${b.by}.`}</p>`;
 }
 function overview() {
-  const zero = untouched(), tip = inApp && safety() || nudge() || safety(), short_ = untouched() ? '' : shortOf(S.leftToSpend(S.monthOf(S.today())));
+  const zero = untouched(), tip = inApp && safety() || nudge() || safety(), tight = zero ? null : tightness(S.leftToSpend(S.monthOf(S.today()))), short_ = tight ? shortOf(S.leftToSpend(S.monthOf(S.today()))) : '';
   const now = S.monthOf(S.today());
   ui.month ||= S.monthFigures(now).income > 0 || !S.db.sample && S.inMonth(now).some(t => t.type !== 'adjust' && t.date <= S.today()) || S.months().length < 2 ? now : S.shiftMonth(now, -1);
   if (ui.year && !S.years().includes(ui.year)) ui.year = '';
   const m = ui.year || ui.month, yearly = m.length === 4, { f, dests, sources } = flowParts(m), sofar = yearly || zero ? null : S.yearFigures(m.slice(0, 4)), w = S.worth(), pay = S.untilPayday(), v = S.valued(), left = S.leftToSpend(now), from = pay.pay && S.db.accounts.find(a => a.id === pay.pay.account), so = m === now || m === now.slice(0, 4) ? ' so far' : '';
-  const says = !dests.length ? `Nothing recorded for ${yearly ? m : date(m, 'my')} yet.` : yearly ? f.left >= 0 && f.income ? `You saved ${round(f.left)}${so} in ${m}.` : f.income ? `You spent ${round(-f.left)} more than came in${so} in ${m}.` : `You spent ${round(f.out)}${so} in ${m}, and no income is recorded.` : !f.income ? `You spent ${round(f.spent + f.invested)}, and no income is recorded.` : f.left >= 0 ? `You saved ${round(f.left)} of the ${round(f.income)} that came in${so}.` : `You spent ${round(-f.left)} more than came in${so}.`;
+  const says = !dests.length ? `Nothing recorded for ${yearly ? m : date(m, 'my')} yet.` : yearly ? f.left >= 0 && f.income ? `You saved ${round(f.left)}${so} in ${m}.` : f.income ? `You spent ${round(-f.left)} more than came in${so} in ${m}.` : `You spent ${round(f.out)}${so} in ${m}, and no income is recorded.` : !f.income ? m === now && pay.pay ? `You spent ${round(f.spent + f.invested)} so far. Payday is ${date(pay.until).replace(' ', '\u00a0')}.` : `You spent ${round(f.spent + f.invested)}, and no income is recorded.` : f.left >= 0 ? `You saved ${round(f.left)} of the ${round(f.income)} that came in${so}.` : `You spent ${round(-f.left)} more than came in${so}.`;
   const past = S.db.holdings.length > 0 || S.db.tx.some(t => t.date < S.today()); // two different days, or there is no line to draw
   const moved = v.rows.filter(r => r.dayPct != null && (!r.session || r.session === v.session)).sort((a, b) => Math.abs(b.dayPct) - Math.abs(a.dayPct)).slice(0, 4);
   const flowKey = JSON.stringify([m, sources, dests, getComputedStyle(document.documentElement).fontSize]), kept = flowing?.key === flowKey ? $('#flow') : null; // new prices leave the picture alone: it goes on flowing, or resting, where it was
   main.innerHTML = html`${invest.alertBanner()}${tip}
     <section class="plate"><div class="wrap">
-      ${zero ? '' : monthPicker(m)}<h1>${zero ? 'Start with your own numbers' : says}</h1>${yearly ? yearFacts(f) : html`${leftLine(left, now, m)}${m === now ? short_ : ''}`}
+      ${zero ? '' : monthPicker(m)}<h1>${zero ? 'Start with your own numbers' : says}</h1>${yearly ? yearFacts(f) : html`${leftLine(left, now, m, tight)}${m === now && tight?.free > .5 ? short_ : ''}`}
       ${dests.length ? html`<div class="flow ${yearly ? 'yearly' : ''}" id="flow"></div><p class="flow-note" id="flow-note" aria-live="polite"></p>
         <div class="h-under"><details class="as-table"><summary>Read this ${yearly ? 'year' : 'month'} as a table${chev}</summary><table><thead><tr><th>Category</th><th class="n">Amount</th><th class="n">Share</th></tr></thead><tbody>${dests.map(d => html`<tr><td>${d.name}</td><td class="n">${cash(d.amount)}</td><td class="n">${pct(d.amount / dests.reduce((s, x) => s + x.amount, 0) * 100, false)}</td></tr>`)}</tbody></table></details>${sofar?.count > 1 ? html`<button type="button" class="h-sofar" data-act="span" data-v="year"><span>${sofar.y}${sofar.y === now.slice(0, 4) ? ' so far' : ''}: <b>${round(Math.abs(sofar.left))}</b> ${sofar.left < 0 ? 'more out than in' : 'saved'}</span>${icon('next')}</button>` : ''}</div>`
       : html`<p class="lede">${zero ? 'Answer four short questions and this page fills in.' : 'Add a transaction, or upload a statement, a receipt or a screenshot.'}</p><div class="row">${zero ? html`<button class="solid" data-act="setup">Answer the questions</button><a class="quiet" href="#/start">See all the steps</a>` : html`<button class="${tip ? 'quiet' : 'solid'}" data-act="add">Add a transaction</button><button class="quiet" data-act="import">Upload a file</button>`}</div>`}${zero ? '' : news.homeLine}
     </div></section>
     ${zero ? '' : html`    <div class="wrap h-grid">
       <section class="p-sec h-pay"><h2><a href="#/plan/bills">${pay.pay ? `Before payday on ${date(pay.until)}` : 'Next two weeks'}${icon('next')}</a></h2>
-        ${pay.due.length ? html`<p class="h-due">${cash(pay.owing)} due</p>` : html`<p>No bills are due before then.</p>`}
+        ${pay.due.length ? html`<p class="h-due">${cash(pay.owing)} due</p>` : html`<p>No bills are due.</p>`}
         ${from && !short_ && S.balance(from) < pay.owing ? html`<p>${from.name} has <span class="down">${cash(S.balance(from))}</span> now.</p>` : ''}
         ${pay.due.length ? html`<ul class="h-bills">${pay.due.slice(0, 5).map(b => html`<li><a href="#/plan/bills"><span class="gut"><b>${+b.next.slice(8)}</b><small>${date(b.next, 'ms')}</small></span><span>${b.desc}${b.next < S.today() ? html`<small class="warn">Late</small>` : ''}</span><b>${cash(b.amount)}</b>${icon('next')}</a></li>`)}</ul>${pay.due.length > 5 ? html`<a class="h-more" href="#/plan/bills">${pay.due.length - 5} more</a>` : ''}` : ''}</section>
       <section class="panel sheet h-worth"><div class="head"><h2>Net worth</h2></div>
@@ -196,7 +200,7 @@ function overview() {
     const all = dests.reduce((s, d) => s + d.amount, 0), prev = yearly ? '' : S.shiftMonth(m, -1), upto = yearly ? '' : m === now ? `${prev}-${String(Math.min(S.daysIn(prev), +S.today().slice(8))).padStart(2, '0')}` : prev + '-31';
     if (flowing?.m !== m) { flowing = { m, pour: !poured.has(m) }; poured.add(m); }
     flowing.key = flowKey;
-    if (kept?.querySelector('canvas')) $('#flow').replaceWith(kept); else flow($('#flow'), { sources, dests, groups: S.GROUPS, run: flowing, onHover: id => {
+    if (kept?.querySelector('canvas')) $('#flow').replaceWith(kept); else flow($('#flow'), { sources, dests, groups: S.GROUPS, run: flowing, room: firstScreen, onHover: id => {
       const n = $('#flow-note'), d = dests.find(x => x.id === id); if (!n) return; if (!d) { n.textContent = ''; return; }
       if (yearly) { n.textContent = `${d.name}: ${pct(d.amount / all * 100, false)} of the year, about ${round(d.amount / f.count)} a month.`; return; }
       const was = id === 'left' ? null : S.monthFigures(prev, upto).cats[id] || 0, diff = was == null ? 0 : d.amount - was;
@@ -207,6 +211,8 @@ function overview() {
 }
 /* each month's flow streams in the first time it is opened; after that only a ripple runs through it, and nothing is hidden */
 const poured = new Set(); let flowing = null;
+/* phones: how much taller the chart can be so that the part above News fills the space over the tabs, instead of News being cut in half there */
+const firstScreen = h => { const n = $('#flow'), next = $('.h-under'), nav = $('#nav'); if (!matchMedia('(max-width:760px)').matches || !n || !next || !nav) return 0; const more = Math.floor(innerHeight - nav.offsetHeight + 1 - (n.getBoundingClientRect().top + scrollY) - h - (next.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom)); return more > 0 && more <= 60 ? more : 0; };
 /* the introduction has just closed: the flow streams in again, now or when Home is next opened */
 const pour = () => { const n = $('#flow'); if (n?.replay) n.replay(); else { poured.clear(); flowing = null; } };
 const spanFmt = s => x => date(x, s.length > 300 ? 'msy' : 'md');
@@ -259,8 +265,8 @@ function holdingRow(r) {
 /* one tab for each portfolio, with what it comes to. Everything on the page follows the one picked */
 function folioTabs(m, wait) {
   const l = S.folios(); if (!l.some(f => f.name)) return html`<div class="f-tabs"><button type="button" class="link" data-act="folio">${icon('plus')}Add a portfolio</button></div>`;
-  const tab = (v, name, worth) => html`<button type="button" data-act="place" data-v="${v}" aria-pressed="${String((ui.place ?? '*') === v)}"><span>${name}</span><b>${wait ? '' : m.round(worth)}</b></button>`;
-  return html`<div class="f-tabs" role="group" aria-label="Portfolio">${tab('*', 'All', S.valued().value)}${l.map(f => tab(f.name, f.name || 'No account', S.valued(f.name).value))}<button type="button" class="f-new" data-act="folio" aria-label="Add a portfolio">${icon('plus')}</button></div>`;
+  const tab = (v, name, worth) => html`<button type="button" data-act="place" data-v="${v}" aria-pressed="${String((ui.place ?? '*') === v)}"><span>${name}</span><b>${wait ? '' : worth == null ? '–' : m.round(worth)}</b></button>`;
+  return html`<div class="f-tabs" role="group" aria-label="Portfolio">${tab('*', 'All', S.valued().value)}${l.map(f => { const w = S.valued(f.name); return tab(f.name, f.name || 'No account', w.rows.length && w.missing.length === w.rows.length ? null : w.value); })}<button type="button" class="f-new" data-act="folio" aria-label="Add a portfolio">${icon('plus')}</button></div>`;
 }
 function portfolio() {
   if (ui.place != null && !S.folios().some(f => f.name === ui.place)) ui.place = null;
@@ -304,7 +310,7 @@ function bars(v, at) {
 const charts = new Map();
 let headlines = { symbol: '', items: null };
 /* Portfolio and Research sit side by side; on a phone this is the way between them */
-const investTabs = on => html`<h1 class="sr">${on === 'research' ? 'Research' : 'Portfolio'}</h1><nav class="tabs v-tabs" aria-label="Invest"><a href="#/portfolio" ${on === 'research' ? '' : raw('aria-current="page"')}>Portfolio</a><a href="#/research" ${on === 'research' ? raw('aria-current="page"') : ''}>Research</a></nav>`;
+const investTabs = on => html`<h1 class="v-h">${on === 'research' ? 'Research' : 'Portfolio'}</h1><nav class="tabs v-tabs" aria-label="Invest"><a href="#/portfolio" ${on === 'research' ? '' : raw('aria-current="page"')}>Portfolio</a><a href="#/research" ${on === 'research' ? raw('aria-current="page"') : ''}>Research</a></nav>`;
 let looks = 'simple'; try { looks = localStorage.getItem('mb_chart') || 'simple'; } catch { /* simple */ }
 const isCoin = s => /-(CAD|USD)$/.test(s), amount = r => isCoin(r.h.symbol) ? `${units(r.shares)} ${r.h.symbol.split('-')[0]}` : `${units(r.shares)} ${r.shares === 1 ? 'share' : 'shares'}`;
 /* where today's price stands between the lowest and highest of the past year, with the numbers under it */
@@ -400,7 +406,8 @@ const chartKey = symbol => symbol + ':' + ui.chart + (looks === 'advanced' ? ':a
 function paintPrice(symbol) {
   const box = $('#price'), got_ = chartFor(symbol); if (!box || !got_) return;
   // the chart and the figure above it are asked for separately. The chart ends on the price shown, so the two never disagree
-  const q = S.quote(symbol), c = { ...got_ }, end = q?.price; if (end) { if (c.bars?.length) { const b = c.bars[c.bars.length - 1]; if (Math.abs(end / b[4] - 1) < .05) c.bars = [...c.bars.slice(0, -1), [b[0], b[1], Math.max(b[2], end), Math.min(b[3], end), end, b[5]]]; } if (c.points?.length) { const l = c.points[c.points.length - 1]; if (Math.abs(end / l[1] - 1) < .05) c.points = [...c.points.slice(0, -1), [l[0], end]]; } }
+  const q = S.quote(symbol), c = { ...got_ }, end = q?.price, z = c.bars?.at(-1); if (z && c.bars.length > 2 && /^[15]d$/.test(ui.chart) && !z[5] && z[1] === z[2] && z[2] === z[3] && z[3] === z[4]) c.bars = c.bars.slice(0, -1); // the closing price is sent as a bar of its own, with nothing traded in it
+   if (end) { if (c.bars?.length) { const b = c.bars[c.bars.length - 1]; if (Math.abs(end / b[4] - 1) < .05) c.bars = [...c.bars.slice(0, -1), [b[0], b[1], Math.max(b[2], end), Math.min(b[3], end), end, b[5]]]; } if (c.points?.length) { const l = c.points[c.points.length - 1]; if (Math.abs(end / l[1] - 1) < .05) c.points = [...c.points.slice(0, -1), [l[0], end]]; } }
   const first = c.base, over = $('#span-chg'), word = { '5d': 'over 5 days', '1mo': 'over a month', '6mo': 'over 6 months', '1y': 'over a year', '5y': 'over 5 years' }[ui.chart];
   if (over) over.innerHTML = first && end && word ? html`, <span class="${tone(end - first)}">${pct((end / first - 1) * 100)}</span> ${c.whole ? word : `since ${date((c.bars ? c.bars[c.from || 0] : c.points[0])[0], 'mdy')}`}` : '';
   const sign = n => price(n, moneyOf(q) || c.currency);
@@ -449,7 +456,7 @@ function txDialog(t, fresh) {
     title: isNew ? 'Add a transaction' : 'Edit transaction', action: isNew ? 'Add' : 'Save changes', danger: isNew ? null : { label: 'Delete', run: () => remove(t.id) },
     body: html`${isNew && S.db.sample ? html`<p>Joins the sample numbers. <button type="button" class="link" data-act="setup">Use your own</button></p>` : ''}${isNew && !fresh ? html`<button type="button" class="quiet scan" data-act="import">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</button><label class="typed"><span>Type it how you’d say it</span><input name="typed" autocomplete="off" placeholder="farm boy 82.10 yesterday" autofocus></label><p class="typed-note" hidden></p><button type="button" class="quiet as-trade" hidden></button>` : ''}
       <fieldset class="seg"><legend class="sr">Kind</legend>${TYPES.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === t.type ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
-      <div class="two">${field('Amount', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${t.amount}">`)}${field('Description', html`<input name="desc" value="${t.desc}" maxlength="80" autocomplete="off">`)}</div>
+      <div class="two">${field('Amount', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+t.amount ? (+t.amount).toFixed(2) : t.amount}">`)}${field('Description', html`<input name="desc" value="${t.desc}" maxlength="80" autocomplete="off">`)}</div>
       ${isNew && !fresh ? html`<button type="button" class="tx-sum" aria-expanded="false"><span></span><b>Change</b></button>` : ''}
       <div class="more-box tx-more" ${isNew && !fresh ? raw('hidden') : ''}><div class="two">${field('Date', html`<input name="date" type="date" value="${t.date}" max="2100-01-01">`)}<div data-for="cat">${field('Category', html`<select name="category"></select>`)}</div><div data-for="of" hidden>${field('Refund for', html`<select name="of">${options([['', 'None of these'], ...S.SPEND_CATS.filter(c => c !== 'Investing').map(c => [c, c])], t.of || '')}</select>`)}</div>${field('Account', html`<select name="account">${options(accts, t.account)}</select>`)}<div data-for="to">${field('To', html`<select name="to">${options(accts, t.to || accts[1]?.[0])}</select>`)}</div></div>
       ${t.notes ? '' : html`<button type="button" class="link add-note">Add a note</button>`}<div class="note" ${t.notes ? '' : raw('hidden')}>${field('Note', html`<input name="notes" value="${t.notes || ''}" maxlength="200">`)}</div></div>${isNew && !fresh ? html`<label class="check rep" hidden><input type="checkbox" name="repeats" checked><span></span></label>` : ''}`,
@@ -477,7 +484,7 @@ function txDialog(t, fresh) {
     onSubmit: (v, f) => {
       const amount = Math.round(+v.amount * 100) / 100; if (!(amount > 0)) return ['Enter an amount above zero.', 'amount']; if (!v.date) f.unfold?.(); if (!v.date) return ['Pick a date.', 'date']; if (v.type === 'transfer' && v.account === v.to) return ['Pick two different accounts to move money between.', 'to'];
       const key = [v.type, amount, v.date, S.merchant(v.desc)].join(), same = isNew && !t.billId && v.desc.trim() && twice !== key && S.db.tx.find(x => x.type === v.type && x.amount === amount && x.date === v.date && S.merchant(x.desc) === S.merchant(v.desc));
-      const back = S.addMonths(S.today(), -60), far = isNew && v.date < back && twice !== v.date + key; if (far) { twice = v.date + key; f.unfold?.(); return [`That is ${date(v.date, 'mdy')}. Press Add again if the year is right.`, 'date']; }
+      const back = S.addMonths(S.today(), -11), far = isNew && v.date < back && twice !== v.date + key; if (far) { twice = v.date + key; f.unfold?.(); return [`That is ${date(v.date, 'mdy')}. Press Add again if the year is right.`, 'date']; }
       if (same && twice !== v.date + key) { twice = key; return [`You already have ${same.desc}, ${cash(amount)} on ${date(v.date, 'md')}. Press Add again if this is another one.`, 'desc']; }
       const n = { id: isNew ? S.uid() : t.id, date: v.date, desc: v.desc.trim() || (v.type === 'transfer' ? 'Transfer' : v.category), amount, type: v.type, category: v.type === 'transfer' ? '' : v.category, account: v.account, notes: v.notes.trim(), ...(v.type === 'transfer' ? { to: v.to } : {}), ...(v.type === 'income' && v.category === 'Refunds' && v.of ? { of: v.of } : {}), ...(t.due ? { due: t.due } : {}), ...(!isNew && t.read ? { read: t.read } : {}), ...(t.holding && v.type === 'income' ? { holding: t.holding, ...(t.place != null ? { place: t.place } : {}) } : {}) };
       const i = isNew ? -1 : S.db.tx.findIndex(x => x.id === t.id);
@@ -548,14 +555,14 @@ function landed(list) {
   }] };
 }
 /* take something out of a list, with a way to put it back */
-function drop(list, item, msg) { const i = list().indexOf(item); if (i < 0) return; list().splice(i, 1); commit(msg, () => { list().splice(i, 0, item); commit(); }); }
+function drop(list, item, msg, back) { const i = list().indexOf(item); if (i < 0) return; list().splice(i, 1); commit(msg, () => { list().splice(i, 0, item); back?.(); commit(); }); }
 function remove(id) { const rows = [...main.querySelectorAll('.t-row[data-id]')], at = rows.findIndex(e => e.dataset.id === id), beside = (rows[at + 1] || rows[at - 1])?.dataset.id; if (at >= 0) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) (beside && $(`.t-row[data-id="${CSS.escape(beside)}"]`))?.focus({ preventScroll: true }); }, 60); const i = S.db.tx.findIndex(t => t.id === id), t = S.db.tx[i]; if (i < 0) return; S.db.tx.splice(i, 1); commit(`Deleted ${t.desc}`, () => { S.db.tx.splice(i, 0, t); commit(); }); }
 function accountDialog(id) {
   const a = S.db.accounts.find(x => x.id === id), b = a ? S.balance(a) : 0, used = a && (S.db.tx.some(t => t.account === id || t.to === id) || S.db.holdings.some(h => h.trades.some(t => t.money === id)));
   // a debt is shown as what you owe, so an overpaid one reads as a minus number and saving it unchanged changes nothing
   const shown = a ? ((a.kind === 'debt' ? -b : b).toFixed(2)).replace(/^-(0\.00)$/, '$1') : '';
   dialog({
-    title: a ? a.name : 'Add an account', action: a ? 'Save changes' : 'Add account', danger: a && !used && S.db.accounts.length > 1 ? { label: 'Delete', run: () => drop(() => S.db.accounts, a, 'Account deleted') } : null,
+    title: a ? a.name : 'Add an account', action: a ? 'Save changes' : 'Add account', danger: a && !used && S.db.accounts.length > 1 ? { label: 'Delete', run: () => { const g = S.db.goals.filter(x => x.account === a.id), had = Math.max(0, S.balance(a)); g.forEach(x => { x.saved = had; x.account = ''; }); drop(() => S.db.accounts, a, 'Account deleted', () => g.forEach(x => { const y = S.db.goals.find(o => o.id === x.id); if (y) y.account = a.id; })); } } : null,
     body: html`${field('Name', html`<input name="name" value="${a?.name || ''}" placeholder="Savings" maxlength="40">`)}${field('Kind', html`<select name="kind">${options([['cash', 'Cash: chequing or savings'], ['debt', 'Debt: card, loan or mortgage'], ['asset', 'Property or other']], a?.kind)}</select>`)}${field('Balance today ($)', html`<input name="bal" type="number" step="0.01" inputmode="decimal" value="${shown}">`, a ? (a.kind === 'debt' && b > 0 ? 'A minus number means you’ve paid more than you owed. Change it only if your bank differs.' : 'If this differs from your bank, enter the real number. The correction is recorded for you.') : 'For a debt, enter what you owe.')}`,
     onSubmit: v => {
       let undo, fix; if (!v.name.trim()) return ['Give the account a name.', 'name'];
@@ -585,7 +592,7 @@ function billDialog(id, start) {
   const b = S.db.bills.find(x => x.id === id), t = b || start || {};
   dialog({
     title: b ? b.desc : 'Add a bill', action: b ? 'Save changes' : 'Add bill', danger: b ? { label: 'Delete', run: () => drop(() => S.db.bills, b, 'Bill deleted') } : null,
-    body: html`${b ? '' : html`<fieldset class="seg"><legend class="sr">Kind</legend>${[['expense', 'A bill'], ['income', 'Your pay']].map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t.type || 'expense') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>`}${field('Name', html`<input name="desc" value="${t.desc || ''}" maxlength="60" autocomplete="off">`)}<div class="two">${field('Amount ($)', html`<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${t.amount || ''}">`)}${field('How often', html`<select name="every">${options(S.HOW_OFTEN, S.twoDays(t.every) ? 'twice' : t.every || 'monthly')}</select>`)}</div><div class="two"><div data-for="pair">${field('On the', html`<select name="pair">${options(S.dayPairs(t.every, t.next && S.pairFor(t.next)), S.twoDays(t.every) ? t.every : S.pairFor(t.next || S.today()))}</select>`)}</div>${field(b?.type === 'income' ? 'Next payday' : 'Next due', html`<input name="next" type="date" value="${t.next || S.today()}">`)}${field('Category', html`<select name="category">${options(b?.type === 'income' ? S.INCOME_CATS : S.SPEND_CATS, t.category || 'Other')}</select>`)}</div>${field(b?.type === 'income' ? 'Paid into' : 'Paid from', html`<select name="account">${options(S.db.accounts.map(a => [a.id, a.name]), t.account)}</select>`)}`,
+    body: html`${b ? '' : html`<fieldset class="seg"><legend class="sr">Kind</legend>${[['expense', 'A bill'], ['income', 'Your pay']].map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t.type || 'expense') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>`}${field('Name', html`<input name="desc" value="${t.desc || ''}" maxlength="60" autocomplete="off">`)}<div class="two">${field('Amount ($)', html`<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${+t.amount ? (+t.amount).toFixed(2) : ''}">`)}${field('How often', html`<select name="every">${options(S.HOW_OFTEN, S.twoDays(t.every) ? 'twice' : t.every || 'monthly')}</select>`)}</div><div class="two"><div data-for="pair">${field('On the', html`<select name="pair">${options(S.dayPairs(t.every, t.next && S.pairFor(t.next)), S.twoDays(t.every) ? t.every : S.pairFor(t.next || S.today()))}</select>`)}</div>${field(b?.type === 'income' ? 'Next payday' : 'Next due', html`<input name="next" type="date" value="${t.next || S.today()}">`)}${field('Category', html`<select name="category">${options(b?.type === 'income' ? S.INCOME_CATS : S.SPEND_CATS, t.category || 'Other')}</select>`)}</div>${field(b?.type === 'income' ? 'Paid into' : 'Paid from', html`<select name="account">${options(S.db.accounts.map(a => [a.id, a.name]), t.account)}</select>`)}`,
     ready: f => {
       const pairs = () => { const two = f.elements.every.value === 'twice'; $('[data-for=pair]', f).hidden = !two; f.elements.next.closest('label').hidden = two; }; pairs(); f.elements.every.addEventListener('change', pairs); f.pairs = pairs;
       if (b) return; let picked = !!t.category; const e = f.elements, kind = () => e.type.value, name = (k, s) => { e[k].closest('label').querySelector('span').textContent = s; };
@@ -610,7 +617,7 @@ function symbolSearch(f, onPick, custom) {
       box.innerHTML = html`${r?.length ? r.map(x => html`<button type="button" data-s="${x.symbol}"><b>${x.symbol}</b><span>${x.name}</span><small>${x.exchange || ''}</small></button>`) : html`<p class="empty">${r ? 'No match. Try the company name.' : 'Search is unavailable right now.'}</p>`}${own ? html`<button type="button" class="own"><b>Not listed</b><span>Add “${q}” and set its price yourself</span></button>` : ''}`;
       box.querySelectorAll('button').forEach((b, i) => { b.onclick = e => { const x = r?.[i] || own; onPick(x); input.value = x.custom ? x.name : `${x.symbol}, ${x.name}`; box.replaceChildren(); if (!e.detail) (f.elements.shares || $('footer .solid', f))?.focus(); }; }); }, 250); });
 }
-const finder = html`<label class="field"><span>Stock, fund or coin</span><input name="find" autocomplete="off" placeholder="Shopify, XEQT, bitcoin" autofocus></label><div class="found"></div><input type="hidden" name="symbol">`;
+const finder = html`<label class="field"><span>Name or symbol</span><input name="find" autocomplete="off" placeholder="Shopify, XEQT, bitcoin" autofocus></label><div class="found"></div><input type="hidden" name="symbol">`;
 /* which portfolio something is in: the ones already here, then the kinds of account where the person lives, then one of their own naming */
 const NEW = '+new', placeIn = v => v.place === NEW ? (v.newplace || '').trim().slice(0, 30) : v.place || '';
 function placeField(now) {
@@ -642,15 +649,22 @@ function cashDialog(id) {
   const h = S.db.holdings.find(x => x.id === id && x.cash), had = h ? S.position(h).shares : 0;
   dialog({
     title: h ? 'Cash' : 'Add a holding', action: h ? 'Save' : 'Add cash',
-    danger: h ? { label: 'Remove', run: () => { const i = S.db.holdings.indexOf(h); if (i < 0) return; S.db.holdings.splice(i, 1); commit('Cash removed', () => { S.db.holdings.splice(i, 0, h); commit(); }); } } : null,
+    danger: h ? { label: 'Remove', run: () => { const i = S.db.holdings.indexOf(h); if (i < 0) return; const linked = S.db.holdings.flatMap(x => x.trades).filter(t => h.trades.some(c => c.by === t.id)); S.db.holdings.splice(i, 1); linked.forEach(t => { delete t.money; }); commit('Cash removed', () => { linked.forEach(t => { t.money = S.INSIDE; }); S.db.holdings.splice(i, 0, h); commit(); }); } } : null,
     body: html`${h ? '' : ownKind('cash')}<div class="two">${field('Amount', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${h ? Math.round(had * 100) / 100 : ''}" autofocus>`)}${h ? field('Currency', html`<input value="${h.currency}" disabled>`) : field('Currency', html`<select name="cur">${options(moneys(S.home()), S.home())}</select>`)}</div>
       ${placeField(h ? h.account : ui.place || '')}<p class="hint">For money inside an investment account. Bank balances go on Home.</p>`,
     ready: f => { placeReady(f); f.elements.what?.forEach(x => x.addEventListener('change', () => { if (x.value === 'stock' && x.checked) tradeDialog(); })); },
     onSubmit: v => {
       const amount = Math.round(+v.amount * 100) / 100, account = placeIn(v); if (v.place === NEW && !account) return ['Give the account a name.', 'newplace']; if (!(amount > 0)) return [h ? 'Enter an amount above zero, or choose Remove.' : 'Enter an amount above zero.', 'amount'];
       if (h && (!S.db.holdings.includes(h) || S.removedElsewhere(d => d.holdings.some(x => x.id === h.id)))) return void toast('That one was deleted in another tab.');
+      // moved to another account: this one is emptied and that one gets it, so money that came from sales moves too
+      if (h && account !== h.account && (h.trades.some(t => t.by) || S.db.holdings.some(x => x !== h && x.cash && x.currency === h.currency && x.account.toLowerCase() === account.toLowerCase()))) {
+        const now = S.today(), fxs = h.currency === S.home() || !S.fx(h.currency) ? {} : { fx: S.fx(h.currency), fxOn: now, fxFor: h.currency, ...S.toHome() }, line = (type, shares) => ({ id: S.uid(), type, shares, price: 1, fee: 0, date: now, ...fxs }), out = line('sell', Math.round(had * 100) / 100), inn = line('buy', amount);
+        let to = S.db.holdings.find(x => x !== h && x.cash && x.currency === h.currency && x.account.toLowerCase() === account.toLowerCase()); if (!to) S.db.holdings.push(to = { id: S.uid(), symbol: 'Cash ' + S.uid(), name: 'Cash', sector: 'Cash', type: 'Cash', currency: h.currency, account, manual: 1, custom: true, cash: true, trades: [] });
+        h.trades.push(out); to.trades.push(inn); return commit(`Moved to ${account || 'no account'}`, () => { S.db.holdings.forEach(x => { x.trades = x.trades.filter(t => t.id !== out.id && t.id !== inn.id); }); commit(); });
+      }
       const cur = h ? h.currency : v.cur, own = h || S.db.holdings.find(x => x.cash && x.currency === cur && x.account.toLowerCase() === account.toLowerCase()), rate = cur === S.home() ? null : S.fx(cur), diff = h ? amount - had : amount;
-      const move = { id: S.uid(), type: diff < 0 ? 'sell' : 'buy', shares: Math.abs(diff), price: 1, fee: 0, date: S.today(), ...(rate ? { fx: rate, fxOn: S.today(), fxFor: cur, ...S.toHome() } : {}) }, was = own?.account, fresh = own ? null : { id: S.uid(), symbol: 'Cash ' + S.uid(), name: 'Cash', sector: 'Cash', type: 'Cash', currency: cur, account, manual: 1, custom: true, cash: true, trades: [move] };
+      // the first amount was there already: it is what the account starts with, not money made today
+      const move = !own ? { id: S.uid(), type: 'buy', shares: amount, price: 1, fee: 0, date: '2000-01-01', opening: true } : { id: S.uid(), type: diff < 0 ? 'sell' : 'buy', shares: Math.abs(diff), price: 1, fee: 0, date: S.today(), ...(rate ? { fx: rate, fxOn: S.today(), fxFor: cur, ...S.toHome() } : {}) }, was = own?.account, fresh = own ? null : { id: S.uid(), symbol: 'Cash ' + S.uid(), name: 'Cash', sector: 'Cash', type: 'Cash', currency: cur, account, manual: 1, custom: true, cash: true, trades: [move] };
       if (own) { if (Math.abs(diff) > .004) own.trades.push(move); if (h) own.account = account; } else S.db.holdings.push(fresh);
       const key = (own || fresh).id;
       commit(h ? 'Cash updated' : own ? `Added to your ${own.account || cur} cash` : 'Cash added', () => { const x = S.db.holdings.find(o => o.id === key); if (x) { x.trades = x.trades.filter(t => t.id !== move.id); if (own) x.account = was; if (!x.trades.length) S.db.holdings = S.db.holdings.filter(o => o !== x); } commit(); });
@@ -668,8 +682,10 @@ addEventListener('hashchange', e => { const a = new URL(e.oldURL).hash.split('/'
 const crumb = () => html`<a class="crumb" href="#/${came || 'portfolio'}">${icon('back')}${CAME[came] || 'Portfolio'}</a>`;
 function tradeDialog(symbol, id, start) {
   const h = S.db.holdings.find(x => x.symbol === symbol), t = h?.trades.find(x => x.id === id); let hit = null;
-  const into = moneyAccounts(t?.money), has = v => into.some(x => x[0] === v), used = has(S.db.settings.moneyAccount) ? S.db.settings.moneyAccount : '';
-  const paying = t ? t.money || '' : h ? used : '', receiving = used || (has(S.db.settings.lastAccount) ? S.db.settings.lastAccount : into[0]?.[0]), dividends = !!h && !t && into.length > 0, places = h ? [...new Set(h.trades.map(x => x.place || ''))] : [];
+  const into = moneyAccounts(t?.money), from = [[S.INSIDE, 'Cash in the same account'], ...into], has = v => into.some(x => x[0] === v), can = v => from.some(x => x[0] === v), used = has(S.db.settings.moneyAccount) ? S.db.settings.moneyAccount : '';
+  // a sale leaves its money in the account unless it was last sent somewhere else
+  const usual = k => k === 'sell' ? S.db.settings.saleTo === '' || can(S.db.settings.saleTo) ? S.db.settings.saleTo : S.INSIDE : h ? can(S.db.settings.moneyAccount) ? S.db.settings.moneyAccount : '' : '';
+  const paying = t ? t.money || '' : usual(start?.type || 'buy'), receiving = used || (has(S.db.settings.lastAccount) ? S.db.settings.lastAccount : into[0]?.[0]), dividends = !!h && !t && into.length > 0, places = h ? [...new Set(h.trades.map(x => x.place || ''))] : [];
   const kinds = [['buy', 'Bought'], ['sell', 'Sold'], ...(dividends ? [['dividend', 'Dividend']] : [])];
   /* the rate of past days, asked as soon as the date is chosen so it is normally there on saving */
   const dayRates = new Map();
@@ -694,6 +710,7 @@ function tradeDialog(symbol, id, start) {
   const draft = (v, day, cur) => { const own = rateFor(day, cur, !!v.money || !!v.pcur && v.pcur !== cur), as = typedAs(v, day, cur); return { ...draft_(v, day), ...own, ...as, ...(as.typed && S.typedPrice(as.typed, cur, own.fx) || {}) }; };
   /* the total can be typed in place of the price, which is then worked out from it */
   let byTotal = false; const figures = v => byTotal && +v.price > 0 && +v.shares > 0 ? { ...v, price: String(+(+v.price / +v.shares).toPrecision(9)) } : v;
+  const noDay = t?.opening && t.date === '2000-01-01'; // held already, bought on a day nobody gave: the date stays blank
   const draft_ = (v, day) => ({ id: t?.id || S.uid(), type: v.type || 'buy', shares: +v.shares, price: +v.price, fee: +v.fee || 0, date: day, ...(t?.opening && t.date === day ? { opening: true } : {}), ...(t?.split && t.date === day ? { split: t.split } : {}), ...(t?.nosplit && t.date === day ? { nosplit: t.nosplit } : {}), ...(v.money ? { money: v.money } : {}), place: placeIn(v) });
   /* what Activity already has that looks like this money, as last shown in the form */
   const shown = { trade: '', dividend: '' }; let onChange = () => {};
@@ -707,17 +724,19 @@ function tradeDialog(symbol, id, start) {
   const fee = field('Fee', html`<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" value="${t?.typed?.fee ?? (t?.fee || '')}" placeholder="0.00">`);
   dialog({
     title: t ? 'Edit trade' : h ? 'Record a trade' : 'Add a holding', action: t ? 'Save changes' : h ? 'Record trade' : 'Add holding',
-    danger: t && h.trades.length > 1 ? { label: 'Delete', run: () => { if (S.oversold(h.trades.filter(x => x !== t)) && !S.oversold(h.trades)) return toast('A later sale needs these shares. Delete that sale first.'); drop(() => h.trades, t, 'Trade deleted'); } } : null,
+    danger: t && h.trades.length > 1 ? { label: 'Delete', run: () => { if (S.oversold(h.trades.filter(x => x !== t)) && !S.oversold(h.trades)) return toast('A later sale needs these shares. Delete that sale first.'); if (S.cashShort(l => { const x = l.find(o => o.symbol === h.symbol); x.trades = x.trades.filter(o => o.id !== t.id); })) return toast('Money from this sale has been spent since. Delete that purchase first, or add cash.', null, 6000); drop(() => h.trades, t, 'Trade deleted'); } } : null,
     body: html`${h ? html`<p class="sub">${symbol}, ${h.name}</p><fieldset class="seg"><legend class="sr">Kind</legend>${kinds.map(([v, l]) => html`<label><input type="radio" name="type" value="${v}" ${v === (t?.type || start?.type || 'buy') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>` : html`${symbol ? '' : ownKind('stock')}${finder}`}
       <div data-for="trade"><div class="two">${field('Shares or units', html`<input name="shares" type="number" step="any" min="0" inputmode="decimal" value="${t?.shares ?? start?.shares ?? ''}">`)}${field(h ? 'Price each' : 'Price you paid each', html`<input name="price" type="number" step="any" min="0" inputmode="decimal" value="${t?.typed?.price ?? t?.price ?? start?.price ?? ''}">`, html`<span id="cur"></span><button type="button" class="link" id="use-now" hidden></button>`)}</div>${t ? '' : html`<button type="button" class="link by-total">Enter the total you paid instead</button>`}
         <div class="${h ? 'two' : ''}">${field('Currency', html`<select name="pcur">${options(moneys(h && S.currencyOf(h), S.home()), t?.typed?.cur || h && S.currencyOf(h) || S.home())}</select>`)}${h ? fee : ''}</div></div>
       ${dividends ? html`<div data-for="dividend" hidden>${field('Amount received ($)', html`<input name="amount" type="number" step="0.01" min="0" inputmode="decimal">`, `In ${MONEY[S.home()]}, as it reached the account.`)}</div>` : ''}
-      <div class="two">${field(h ? 'Date' : 'Date you bought', html`<input name="date" type="date" value="${t?.date || start?.date || S.today()}" max="${S.today()}">`)}</div>${dividends && places.length > 1 ? html`<div data-for="dividend" hidden>${field('Held in', html`<select name="at">${options(places.map(p => [p, p || 'No account']), places.includes(ui.place) ? ui.place : placeNow(h))}</select>`)}</div>` : ''}<div data-for="trade">${placeField(t ? t.place || '' : start?.place ?? ui.place ?? (h ? placeNow(h) : S.folios().some(x => x.name === S.db.settings.lastPlace) ? S.db.settings.lastPlace : S.folios().length === 1 ? S.folios()[0].name : ''))}</div>
-      ${h ? '' : html`<button type="button" class="link add-note more-pay">Add a fee${into.length ? ' or take it from an account' : ''}</button>`}<div class="more-box" ${h ? '' : raw('hidden')}>${h ? '' : fee}${into.length ? html`<div data-for="trade">${field('Paid from', html`<select name="money">${options([['', 'None, no balance changes'], ...into], paying)}</select>`, html`<span id="money-note"></span>`)}<label class="check" data-same="trade" hidden><input type="checkbox" name="counted"> <span></span></label></div>` : ''}</div>
+      <div class="two">${field(h ? 'Date' : 'Date you bought', html`<input name="date" type="date" value="${noDay ? '' : t?.date || start?.date || (h ? S.today() : '')}" max="${S.today()}">`, h && !noDay ? '' : 'Leave it blank if you don’t remember.')}</div>${dividends && places.length > 1 ? html`<div data-for="dividend" hidden>${field('Held in', html`<select name="at">${options(places.map(p => [p, p || 'No account']), places.includes(ui.place) ? ui.place : placeNow(h))}</select>`)}</div>` : ''}<div data-for="trade">${placeField(t ? t.place || '' : start?.place ?? ui.place ?? (h ? placeNow(h) : S.folios().some(x => x.name === S.db.settings.lastPlace) ? S.db.settings.lastPlace : S.folios().length === 1 ? S.folios()[0].name : ''))}</div>
+      ${h ? '' : html`<button type="button" class="link add-note more-pay">Add a fee or take it from an account</button>`}<div class="more-box" ${h ? '' : raw('hidden')}>${h ? '' : fee}<div data-for="trade">${field('Paid from', html`<select name="money">${options([['', 'None, no balance changes'], ...from], paying)}</select>`, html`<span id="money-note"></span>`)}<label class="check" data-same="trade" hidden><input type="checkbox" name="counted"> <span></span></label></div></div>
       ${dividends ? html`<div data-for="dividend" hidden>${field('Paid into', html`<select name="into">${options(into, receiving)}</select>`)}<label class="check" data-same="dividend" hidden><input type="checkbox" name="samediv"> <span></span></label></div>` : ''}`,
     ready: f => {
       placeReady(f); f.elements.what?.forEach(x => x.addEventListener('change', () => { if (x.value === 'cash' && x.checked) cashDialog(); }));
-      const kind = () => f.elements.type?.value || 'buy', pcur = f.elements.pcur; let chosen = !!t;
+      const kind = () => f.elements.type?.value || 'buy', pcur = f.elements.pcur; let sent = !!t; f.elements.money.addEventListener('change', () => { sent = true; });
+      const holdsIt = () => { const at = f.elements.place, p = at?.value; if (!t && h && kind() === 'sell' && at && p !== NEW && !(S.position({ ...h, trades: h.trades.filter(o => (o.place || '') === p) }).shares > 0) && [...at.options].some(o => o.value === placeNow(h))) at.value = placeNow(h); }; // a sale starts in an account that has some to sell
+      if (h) f.elements.type.forEach(x => x.addEventListener('change', () => { if (!sent && kind() !== 'dividend') f.elements.money.value = usual(kind()); holdsIt(); })); let chosen = !!t;
       /* the currency starts as the one it trades in, until another is picked */
       const trades = c => { if (!c || chosen || !start && f.elements.price.value) return; // a price already typed keeps the currency it was typed in
         if (![...pcur.options].some(o => o.value === c)) pcur.append(new Option(moneys(c)[0][1], c)); pcur.value = c; };
@@ -731,11 +750,13 @@ function tradeDialog(symbol, id, start) {
         f.querySelectorAll('[data-for]').forEach(x => { x.hidden = (x.dataset.for === 'dividend') !== got; });
         if (!t && h) f.querySelector('footer .solid').textContent = got ? 'Add dividend' : 'Record trade';
         const money = f.elements.money, w = Object.fromEntries(new FormData(f)), on = w.date || S.today(), its = currency(h ? symbol : w.symbol, w.pcur);
+        if ($('.more-pay', f) && [its, S.home()].some(c => c && S.cashIn(placeIn(w), c) > 0)) { $('.more-box', f).hidden = false; $('.more-pay', f).remove(); } // there is cash it may have come from, so the question shows
         for (const c of new Set([its, w.pcur])) if (c && c !== S.home() && on < S.today() && (its !== S.home() || w.pcur !== its)) askRate(c, on);
         const q_ = S.quote(h ? symbol : w.symbol), offerNow = !t && !got && q_?.price > 0 && w.price === '' && on === S.today() && (w.pcur || its) === q_.currency && !byTotal, use = $('#use-now', f);
         use.hidden = !offerNow; if (offerNow) { use.textContent = `Use latest, ${price(q_.price, q_.currency)}`; use.onclick = () => { f.elements.price.value = +q_.price.toPrecision(7); sync(); f.elements.price.dispatchEvent(new Event('input', { bubbles: true })); }; }
         $('#cur', f).textContent = offerNow ? '' : say(figures(w), on, its); if (!money) return;
         money.closest('label').querySelector('span').textContent = k === 'sell' ? 'Paid into' : 'Paid from';
+        if (money.value === S.INSIDE) { const v = figures(Object.fromEntries(new FormData(f))), ok = !got && +v.shares > 0 && +v.price > 0 && its, n = ok && draft(v, on, its), c = n && S.cashFor(h || { symbol: v.symbol, currency: its }, n, t), at = placeIn(v); $('#money-note', f).textContent = c ? `${at || 'Portfolio'} cash will be at ${price(c.has + (k === 'sell' ? 1 : -1) * c.amount, c.cur)}${c.cur === S.home() ? '' : ' ' + c.cur}${c.cur === S.home() && its !== c.cur ? ', at that day’s rate' : ''}.` : ''; offer(f, 'trade', null); if (dividends) offer(f, 'dividend', got && +v.amount > 0 ? S.dividendEntry(Math.round(+v.amount * 100) / 100, on, v.into) : null, v.into, 'That is this dividend, so don’t add it again.'); return; }
         const v = figures(Object.fromEntries(new FormData(f))), acc = money.value, day = v.date || S.today(), cur = its;
         const made = acc && +v.shares > 0 && +v.price > 0 && cur ? draft(v, day, cur) : null, moved = made && (cur === S.home() ? 1 : made.fx) * (made.shares * made.price + (k === 'sell' ? -1 : 1) * (made.fee || 0)), left = moved > 0 && !(t && t.money === acc) ? S.balance(S.db.accounts.find(a => a.id === acc)) + (k === 'sell' ? moved : -moved) : null;
         $('#money-note', f).textContent = !acc ? '' : !S.typedSince(acc, day) && left != null && !got ? `${S.accountName(acc)} will be at ${cash(left)}${left < 0 ? ', below zero' : ''}.` : S.typedSince(acc, day) ? `The balance of ${S.accountName(acc)} was typed after that date, so it already includes this and stays as it is.` : pcur.value !== S.home() ? `Moves the amount in ${MONEY[S.home()]} at that day’s rate.` : '';
@@ -751,7 +772,7 @@ function tradeDialog(symbol, id, start) {
       const swap = $('.by-total', f); if (swap) swap.onclick = () => { byTotal = !byTotal; f.elements.price.closest('label').querySelector('span').textContent = byTotal ? (kind() === 'sell' ? 'Total you received' : 'Total you paid') : h ? 'Price each' : 'Price you paid each'; swap.textContent = byTotal ? 'Enter the price each instead' : 'Enter the total you paid instead'; f.elements.price.value = ''; sync(); f.elements.price.focus(); };
       const morePay = $('.more-pay', f); if (morePay) morePay.onclick = () => { $('.more-box', f).hidden = false; morePay.remove(); f.elements.fee.focus(); };
       f.addEventListener('input', e => { if (e.target.matches('[name=shares],[name=price],[name=fee],[name=amount]')) sync(); });
-      onChange = sync; f.addEventListener('change', sync); sync();
+      holdsIt(); onChange = sync; f.addEventListener('change', sync); sync();
       if (!h) {
         symbolSearch(f, async r => { hit = r; f.elements.symbol.value = r.symbol; if (r.custom) return sync(); try { await getQuotes([r.symbol]); const c = S.quote(r.symbol)?.currency; if (S.rateSymbol(c)) await getQuotes([S.rateSymbol(c)]); } catch { /* price stays blank */ } const q = S.quote(r.symbol); if (q && f.isConnected) { trades(q.currency); sync(); } }, true);
         const again = document.createElement('button'); again.className = 'quiet'; again.textContent = 'Add and enter another'; again.onclick = () => { f.again = true; }; $('footer .solid', f).before(again); $('footer .solid', f).addEventListener('click', () => { f.again = false; }); $('footer', f).classList.add('three');
@@ -762,7 +783,7 @@ function tradeDialog(symbol, id, start) {
     },
     onSubmit: (v, f) => {
       v = figures(v); const s = h ? symbol : v.symbol; if (!s) return ['Pick a stock, fund or coin from the list. If it isn’t there, choose Not listed.', 'find'];
-      const day = v.date || S.today(), gone = () => void toast('That one was deleted in another tab.');
+      const undated = (!h || noDay) && !v.date && !v.money, day = v.date || (undated ? '2000-01-01' : S.today()), gone = () => void toast('That one was deleted in another tab.');
       if (h && (!S.db.holdings.includes(h) || S.removedElsewhere(d => d.holdings.some(x => x.id === h.id)))) return gone();
       if (t && (!h.trades.includes(t) || S.removedElsewhere(d => d.holdings.some(x => x.trades.some(o => o.id === t.id))))) return gone();
       if (v.type === 'dividend') {
@@ -780,16 +801,18 @@ function tradeDialog(symbol, id, start) {
       if (v.place === NEW && !placeIn(v)) return ['Give the account a name.', 'newplace']; if (+v.fee < 0) return ['A fee can’t be negative.', 'fee']; if (day > S.today()) return ['Pick today or an earlier date.', 'date'];
       const own = h || S.db.holdings.find(x => x.symbol === s), cur = currency(s, v.pcur) || own?.currency || '';
       if (cur && v.pcur && v.pcur !== cur && (!S.fx(v.pcur) || !S.fx(cur))) { refresh(); return ['The exchange rate hasn’t loaded yet. Try again in a moment.', 'pcur']; }
-      const n = draft(v, day, cur);
+      const n = draft(v, day, cur); if (undated) n.opening = true;
       const after = [...(own?.trades || []).filter(x => x !== t), n], short_ = S.oversold(after);
       if (short_ && (short_ === n || !S.oversold(own.trades))) return [short_ === n ? `That is more than you held${n.place ? ` in ${n.place}` : ''} on that date.` : 'A later sale needs these shares. Change that sale first.', 'shares'];
       // the currency and its rate have to be known before money can move
       if (v.money && !cur) return ['The price hasn’t loaded, so its currency isn’t known yet. Try again in a moment, or choose None.', 'money'];
       if (v.money && cur !== S.home() && !n.fx) return ['The exchange rate hasn’t loaded, so this can’t move money yet. Try again in a moment, or choose None.', 'money'];
-      const same = v.money ? S.entryFor(n, cur) : null;
+      if (v.money === S.INSIDE) { const at = { symbol: s, currency: cur }, c = S.cashFor(at, n, t); if (n.type === 'buy' && c.amount > c.free + .005) return [c.amount <= c.has + .005 ? `${n.place || 'Your portfolio'} had ${price(Math.max(0, c.free), c.cur)} ${c.cur} to spend on ${date(day, 'mdy')}. Change the date, or choose None.` : `${n.place || 'Your portfolio'} has ${price(Math.max(0, c.free), c.cur)} ${c.cur} in cash. Add cash first, or choose None.`, 'money']; if (c.cur !== S.inside(at, n).cur) n.cashCur = c.cur; }
+      if (t && S.cashShort(l => { const x = l.find(o => o.symbol === s); x.trades = x.trades.map(o => o.id === t.id ? structuredClone(n) : o); })) return ['Money from this sale has been spent since. Change that purchase first, or add cash.', 'money'];
+      const same = v.money && v.money !== S.INSIDE ? S.entryFor(n, cur) : null;
       if (same && shown.trade !== same.id) { onChange(); return ['Activity may already have this money. See the choice under the account, then save.', 'money']; }
       if (same && v.counted) n.seen = same.id;
-      if (v.money !== undefined && (h || v.money)) S.db.settings.moneyAccount = v.money; if (!h) S.db.settings.lastPlace = n.place || '';
+      if (v.money !== undefined && !t) { if (n.type === 'sell') S.db.settings.saleTo = v.money; else if (h || v.money) S.db.settings.moneyAccount = v.money; } if (!h) S.db.settings.lastPlace = n.place || '';
       if (own) { if (t) own.trades[own.trades.indexOf(t)] = n; else own.trades.push(n); } else S.db.holdings.push({ id: S.uid(), symbol: s, name: hit?.name || s, sector: hit?.sector || '', type: '', currency: cur || v.pcur || S.home(), account: n.place, manual: hit?.custom ? n.price : null, custom: !!hit?.custom, trades: [n] });
       const watched = S.db.watch.indexOf(s); S.db.watch = S.db.watch.filter(x => x !== s);
       const undo = () => {
@@ -799,16 +822,16 @@ function tradeDialog(symbol, id, start) {
         if (watched >= 0 && !S.db.watch.includes(s)) S.db.watch.splice(watched, 0, s);
         commit(); refresh();
       };
-      const said = t ? 'Changes saved' : 'Trade recorded', stood = v.money && n.fxAbout && !n.seen; // today’s rate moved the account
+      const said = t ? 'Changes saved' : 'Trade recorded', stood = v.money && v.money !== S.INSIDE && n.fxAbout && !n.seen; // today’s rate moved the account
       commit(stood ? `${said}. The rate for ${date(day)} couldn’t be had, so today’s is used for now` : said, undo, stood && 9000); refresh(); fillRates();
-      if (f.again) setTimeout(() => tradeDialog(undefined, null, { place: n.place || '', date: day }), 0);
+      if (f.again) setTimeout(() => tradeDialog(undefined, null, { place: n.place || '', date: undated ? '' : day }), 0);
     }
   });
 }
 /* past exchange rates for trades that do not have theirs yet. Until the feed answers, today's stands in and is said to */
 let filling = false;
 async function fillRates() {
-  const want = Object.entries(S.ratesWanted()); if (filling || !want.length) return;
+  const want = Object.entries(S.ratesWanted()); if (!want.length) delete S.db.settings.steady; if (filling || !want.length) return;
   filling = true; const got = {};
   await Promise.all(want.map(async ([pair, days]) => {
     const list = [...days].sort(); got[pair] = {};
@@ -844,8 +867,9 @@ function regionDialog() {
     onSubmit: v => {
       const old = structuredClone(S.db), moved = v.home !== was, k = moved && v.turn === 'turn' && own ? S.fx(v.home) : null; if (moved && own && v.turn === 'turn' && !k) return ['The exchange rate hasn’t loaded yet. Try again in a moment, or keep the same numbers.', 'home'];
       if (S.db.sample) { const next = S.sample(v.region); next.settings = { ...S.db.settings, ...next.settings }; S.carry(S.joined(S.db), next); S.replaceAll(next); }
-      const had = k ? S.db.accounts.map(a => S.balance(a)) : []; if (k) S.convertHome(1 / k);
-      const s = S.db.settings; s.region = v.region; s.home = v.home; S.db.accounts.forEach((a, i) => { if (!k || had[i] == null) return; const off = Math.round((had[i] / k - S.balance(a)) * 100) / 100; if (off) S.shiftBalance(a, off); }); // shares paid for from an account keep their own day's rate, so the balance itself is what is matched if (moved) delete s.valueIn;
+      const had = moved && own ? S.db.accounts.map(a => S.balance(a)) : []; if (k) S.convertHome(1 / k);
+      const s = S.db.settings; s.region = v.region; s.home = v.home; if (moved && own) S.standIn(); S.db.accounts.forEach((a, i) => { if (had[i] == null) return; const off = Math.round((had[i] / (k || 1) - S.balance(a)) * 100) / 100; if (off) S.shiftBalance(a, off); }); // shares paid for from an account keep their own day's rate, so the balance itself is what is matched
+      if (moved) { delete s.valueIn; if (own) s.steady = true; }
       const redo = () => { ui.place = null; ui.month = ui.when = null; ui.year = ''; news.clear(); news.forget(); localStorage.removeItem('mb_first'); banner(); };
       redo(); commit(`Set to ${REGIONS[v.region]}, in ${MONEY[v.home]}`, () => { S.replaceAll(old); redo(); commit(); refresh(); }, true); paintBoard(null); refresh();
     }
@@ -856,7 +880,7 @@ function settingsDialog() {
     title: 'Settings',
     body: html`<fieldset class="seg"><legend>Appearance</legend>${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => html`<label><input type="radio" name="theme" value="${v}" ${v === (S.db.settings.theme || '') ? raw('checked') : ''}><span>${l}</span></label>`)}</fieldset>
       <h3>Region and currency</h3><div class="s-list"><button type="button" id="s-where">${icon('globe')}<span><b>${REGIONS[S.region()]}, ${MONEY[S.home()]}</b><small>Sets your currency, accounts and news</small></span>${icon('next')}</button></div>
-      <h3>Your data</h3><div class="s-list"><button type="button" id="s-out">${icon('download')}<span><b>Download a backup</b><small>One file with everything, to keep or to move to another device${S.db.settings.backupAt && !S.db.sample ? `. Last one ${date(S.db.settings.backupAt, 'mdy')}` : ''}</small></span>${icon('next')}</button><label class="filebtn">${icon('upload')}<span><b>Restore a backup</b><small>Puts back what is in that file</small></span>${icon('next')}<input type="file" id="s-in" accept="application/json,.json"></label></div><p>Everything is stored in this browser on this device. Prices and news are looked up by ticker symbol, news section, article link or search words only; your balances and transactions are never sent.</p>
+      <h3>Your data</h3><div class="s-list"><button type="button" id="s-out">${icon('download')}<span><b>Download a backup</b><small>One file with everything, to keep or to move to another device${S.db.settings.backupAt && !S.db.sample ? `. Last one ${date(S.db.settings.backupAt, 'mdy')}` : ''}</small></span>${icon('next')}</button><label class="filebtn">${icon('upload')}<span><b>Restore a backup</b><small>Puts back what is in that file</small></span>${icon('next')}<input type="file" id="s-in" accept="application/json,.json"></label></div><p>Everything is stored in this browser on this device. Prices and news are looked up by stock symbol, news section, article link or search words only; your balances and transactions are never sent.</p>
       <h3>Start over</h3><div class="s-list" id="s-over"><button type="button" id="s-sample">${icon('refresh')}<span><b>Load sample data</b><small>Look around with made-up numbers</small></span>${icon('next')}</button><button type="button" class="danger" id="s-clear">${icon('trash')}<span><b>Erase everything</b><small>Removes all of it from this browser</small></span>${icon('next')}</button></div>
       <div id="s-sure" hidden><p></p><div class="row"><button type="button" class="quiet" id="s-keep">Cancel</button><button type="button" class="quiet" id="s-first">Download a backup first</button><button type="button" class="quiet danger" id="s-yes"></button></div></div>
       <details class="s-src"><summary>Where prices and news come from${chev}</summary><p>Prices, company reports, earnings dates and company headlines: Yahoo Finance. Dividend dates: TMX Money. News: The Globe and Mail, Financial Post, CBC News, CTV News, Global News, BNN Bloomberg, MoneySense, Toronto Star, CityNews, CNBC, Reuters, MarketWatch, The Northern Miner, the US Federal Reserve and Google News. Canadian figures and dates: Statistics Canada and the Bank of Canada. US news, figures and dates: NPR, CBS News, The New York Times, the Associated Press, NBC News, USA Today, CNN, the Bureau of Labor Statistics, the Bureau of Economic Analysis, the New York Fed and Freddie Mac. Prices can be delayed.</p></details>`,
@@ -893,7 +917,7 @@ const act = {
   notbill: b => { S.db.notBills.push(b.dataset.id); commit('Hidden from bills', () => { S.db.notBills = S.db.notBills.filter(k => k !== b.dataset.id); commit(); }); },
   paybill: b => { const x = S.recurring().find(r => r.id === b.dataset.id); txDialog({ desc: x.desc, amount: x.amount, type: x.type, category: x.category, account: x.account, date: S.today(), due: x.next, billId: x.manual ? x.id : null }, true); },
   watchtoggle: b => { const s = b.dataset.v, on = S.db.watch.includes(s); S.db.watch = on ? S.db.watch.filter(x => x !== s) : [...S.db.watch, s]; commit(on ? 'Stopped watching' : `Watching ${short(s)}`); },
-  dropholding: b => { const i = S.db.holdings.findIndex(h => h.symbol === b.dataset.v), h = S.db.holdings[i]; if (i < 0) return; S.db.holdings.splice(i, 1); S.save(); location.hash = '#/portfolio'; toast(h.trades.some(t => t.money) ? `Removed ${short(h.symbol)}. Its trades no longer change your balances` : `Removed ${short(h.symbol)}`, () => { S.db.holdings.splice(i, 0, h); commit(); }); },
+  dropholding: b => { const i = S.db.holdings.findIndex(h => h.symbol === b.dataset.v), h = S.db.holdings[i]; if (i < 0) return; if (S.cashShort(l => l.splice(l.findIndex(x => x.symbol === h.symbol), 1))) return toast('Money from selling this has been spent since. Delete that purchase first, or add cash.', null, 6000); S.db.holdings.splice(i, 1); S.save(); location.hash = '#/portfolio'; toast(h.trades.some(t => t.money) ? `Removed ${short(h.symbol)}. Its trades no longer change your balances` : `Removed ${short(h.symbol)}`, () => { S.db.holdings.splice(i, 0, h); commit(); }); },
   moreheads: () => { ui.heads = ui.symbol; const n = $('#own-news').querySelectorAll('.story').length; drawNews(ui.symbol).then(() => $('#own-news').querySelectorAll('.story .t')[n]?.focus({ preventScroll: true })); },
   retry: () => { news.clear(); refresh(); keep(); }, retryprice: () => { const b = $('#price'); b.className = 'tall'; b.innerHTML = ghost.chart(priceHeight()); drawPrice(ui.symbol); facts.delete(ui.symbol); $('#key').innerHTML = keyNumbers(ui.symbol); drawFacts(ui.symbol); askPrice(ui.symbol); if (!headlines.items) drawNews(ui.symbol); }, retrynews: () => { $('#own-news').innerHTML = ghost.lines(4); drawNews(ui.symbol); },
   copylink: async () => { const url = location.origin + '/my-budget'; try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it into Safari or Chrome.'); } catch { toast(`Open ${url.replace(/^https?:\/\//, '')} in Safari or Chrome.`); } },
@@ -906,7 +930,7 @@ const keep = () => {
   render(); scrollTo(0, y); if (!sel) return;
   let next = $(sel); if (next?.disabled) next = next.parentNode.querySelector('[data-act]:not(:disabled)'); next?.focus({ preventScroll: true });
 };
-const ctx = { shortOf, moved: () => { news.clear(); news.forget(); localStorage.removeItem('mb_first'); paintBoard(null); refresh(); }, shown, pour, investTabs, chev, grown: sel => grown($(sel)), before: () => figures(main), after: old => { roll(main, old); title(main); }, shift: d => shift(main, d), ui, main, slide, monthPicker, txDialog, accountDialog, commit, remove, banner, toast, keep, api, listed, short, link, moneyOf, compact, finder, figuresOf, peek, symbolSearch, loadFacts: drawFacts, needQuotes: async l => { const w = l.filter(s => !S.quote(s) || Date.now() - S.market.at > 12e4); if (!w.length) return false; try { await getQuotes(w); return true; } catch { return false; } } }, invest = makeInvest(ctx), news = makeNews(ctx), activity = makeActivity(ctx), plan = makePlan(ctx), research = makeResearch(ctx), start = makeStart(ctx);
+const ctx = { shortOf, tightness, billDialog, moved: () => { news.clear(); news.forget(); localStorage.removeItem('mb_first'); paintBoard(null); refresh(); }, shown, pour, investTabs, chev, grown: sel => grown($(sel)), before: () => figures(main), after: old => { roll(main, old); title(main); }, shift: d => shift(main, d), ui, main, slide, monthPicker, txDialog, accountDialog, commit, remove, banner, toast, keep, api, listed, short, link, moneyOf, compact, finder, figuresOf, peek, symbolSearch, loadFacts: drawFacts, needQuotes: async l => { const w = l.filter(s => !S.quote(s) || Date.now() - S.market.at > 12e4); if (!w.length) return false; try { await getQuotes(w); return true; } catch { return false; } } }, invest = makeInvest(ctx), news = makeNews(ctx), activity = makeActivity(ctx), plan = makePlan(ctx), research = makeResearch(ctx), start = makeStart(ctx);
 Object.assign(act, invest.act, research.act, news.act, activity.act, plan.act, start.act);
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { act[b.dataset.act]?.(b); return; } });
 document.addEventListener('change', e => {
@@ -941,10 +965,11 @@ document.querySelectorAll('[data-icon]').forEach(n => { n.innerHTML = icon(n.dat
 const paintBoard = board($('#board'), S.quote, S.region);
 document.querySelectorAll('[data-app]').forEach(n => { n.textContent = APP; });
 S.onSave(warn); S.onChange(catchUp);
-keepTidy(main); const how = S.load(); if (window.mbFirst?.data?.quotes) take(window.mbFirst.data.quotes); bare = !Object.keys(S.market.history).length; theme(); banner(); render(true); warn(); status(); paintBoard(null); refresh(); start.greet();
 /* the frosted header would trap a fixed child, so on phones the tab bar moves out of it */
 const phone = matchMedia('(max-width:760px)'), dock = () => { phone.matches ? $('.chrome').append($('#nav')) : $('#bar .tools').before($('#nav')); slide(); };
-dock(); phone.addEventListener('change', () => { dock(); render(); });
+dock();
+keepTidy(main); const how = S.load(); if (window.mbFirst?.data?.quotes) take(window.mbFirst.data.quotes); bare = !Object.keys(S.market.history).length; theme(); banner(); render(true); warn(); status(); paintBoard(null); refresh(); start.greet();
+phone.addEventListener('change', () => { dock(); render(); });
 /* the bar and the price board step aside while you read down, and come back when you scroll up */
 let lastY = 0, run = 0;
 const chrome = $('.chrome'), tuck = on => chrome.classList.toggle('tuck', on);
@@ -970,3 +995,4 @@ async function beat() { if (document.hidden || refreshing || document.documentEl
 setInterval(beat, 3e4); document.addEventListener('visibilitychange', beat);
 if (how === 'moved') toast('Your data from the previous version is here');
 setInterval(() => { if (!document.hidden) refresh(); }, 5 * 6e4);
+main.addEventListener('focusin', e => { if (e.target.closest('.f-tabs') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); // the row of portfolios can run past the edge of a phone

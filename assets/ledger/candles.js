@@ -1,6 +1,6 @@
 /* My Budget: the advanced price chart. Candles, volume, moving averages, and the levels and slopes where the price has turned around. */
 import { css, stage, chartEl as el, niceTicks } from './charts.js';
-import { cash, pct } from './ui.js';
+import { cash, pct, tell } from './ui.js';
 
 export const AVERAGES = [[20, '--g-living'], [50, '--g-invested'], [200, '--g-fun']];
 const mean = (bars, n) => { let sum = 0; return bars.map((b, i) => { sum += b[4]; if (i >= n) sum -= bars[i - n][4]; return i >= n - 1 ? sum / n : null; }); };
@@ -51,7 +51,7 @@ export function candles(node, { bars, from, height, xFmt, tipX, label, read, key
     const all = [lowest, highest, ...ma.flatMap(a => a.v.filter(near))], lo = Math.min(...all) - reach * .2, hi = Math.max(...all) + reach * .2, inside = k => niceTicks(lo, hi, k).filter(t => t >= lo && t <= hi), ticks = [5, 7, 9, 12].map(inside).find(t => t.length > 3) || inside(5), dec = ticks[1] - ticks[0] < 1 ? 2 : 0;
     const says = ticks.map(t => { const f = fmt(t); return dec || /\.\d{3,}/.test(f) ? f : f.replace(/\.00(?=p?$)/, ''); }), right = 17 + Math.max(...says.map(s => s.length), fmt(shown[n - 1][4]).length, ...flat.map(l => money(l.y).length)) * 7 * z, W = width - right, h = height - foot - volH - 14, slot = W / n, by = wider && slot < 3.1 ? wider : '', G = gather(shown, by), wide = slot * n / G.length, bw = Math.max(1, Math.min(13, wide * .68));
     const X = i => slot * (i + .5), top_ = 12 * z, Y = v => top_ + (1 - (v - lo) / (hi - lo)) * (h - top_), at = g => X((g.a + g.z) / 2), most = Math.max(1, ...G.map(g => g.b[5])), base = height - foot; step?.(by);
-    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: 0, 'aria-label': `${label(by)}. ${found.flat.map(l => `${l.kind} near ${money(l.y)}`).join(', ')}` }, node);
+    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: 0, 'aria-label': `${label(by)}. ${fmt(shown[0][1])} at the start, ${fmt(shown[n - 1][4])} at the end, lowest ${fmt(lowest)}, highest ${fmt(highest)}. Arrow keys read each candle. ${found.flat.map(l => `${l.kind} near ${money(l.y)}`).join(', ')}` }, node);
     /* prices on the right: today's first, then the levels, then the scale wherever there is room left */
     const ny = Y(shown[n - 1][4]), taken = [ny], clear = (y, gap = 20) => y > 10 * z && y < h + 6 && taken.every(t => Math.abs(t - y) >= gap * z);
     const tags = flat.map(l => ({ ...l, py: Y(l.y) })).filter(l => l.py > 4 && l.py < h + 4).sort((a, b) => Math.abs(a.py - ny) - Math.abs(b.py - ny)).map(l => { let y = l.py; if (Math.abs(y - ny) < 21 * z) y = l.kind === 'Resistance' ? ny - 21 * z : ny + 21 * z; if (!clear(y, 19)) return { ...l, tag: null }; taken.push(y); return { ...l, tag: y }; });
@@ -73,7 +73,7 @@ export function candles(node, { bars, from, height, xFmt, tipX, label, read, key
     const show = (i, py) => { on = i; const b = G[i].b, x = at(G[i]), y = py == null ? Y(b[4]) : Math.max(4, Math.min(h + 2, py)); cross.setAttribute('visibility', 'visible'); v.setAttribute('x1', x); v.setAttribute('x2', x); u.setAttribute('y1', y); u.setAttribute('y2', y); box.setAttribute('y', y - 10 * z); says_.setAttribute('y', y + 4 * z); says_.textContent = py == null ? fmt(b[4]) : fmt(lo + (1 - (y - top_) / (h - top_)) * (hi - lo)); say(i); };
     const hide = () => { cross.setAttribute('visibility', 'hidden'); on = -1; say(G.length - 1); }; say(G.length - 1);
     svg.onpointermove = svg.onpointerdown = e => { const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / slot))); show(G.findIndex(g => g.z >= i), e.pointerType === 'mouse' ? e.clientY - r.top : null); }; svg.onpointerleave = svg.onblur = hide;
-    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(G.length - 1, (on < 0 ? G.length - 1 : on) + d))); } if (e.key === 'Escape') hide(); };
+    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(G.length - 1, (on < 0 ? G.length - 1 : on) + d))); const b = G[on].b; tell(`${tipX(b[0], by)}, open ${fmt(b[1])}, high ${fmt(b[2])}, low ${fmt(b[3])}, close ${fmt(b[4])}`); } if (e.key === 'Escape') hide(); };
   });
   return { flat, slopes, ma };
 }

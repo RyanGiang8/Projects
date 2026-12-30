@@ -159,6 +159,9 @@ const has = (re, s) => re.test(flat(s));
 const PAID = /\b(payment|paiement|pymt|pmt|autopay|merci|thank you)\b/, BACK = /\b(refund|return|remboursement|reversal|rebate|cash ?back|credit voucher)\b/;
 const OWN = /\b(transfer|tfr|trf|virement|xfer)\b/, PERSON = /e-?(transfer|tfr|trf)|virement interac|interac|etransfer|funds transfer|\b(pay|payroll|paie)\b/;
 const CARDS = /\b(visa|master ?card|m\/c|mc|amex|american express|credit card|carte de credit)\b/;
+/* Some card statements never say so: purchases are plain and only what came back has a minus. `back` is the lines with a minus, `rest` the others.
+   It takes a payment that is thanked for or received, nothing with a minus that a bank account would pay out, and nothing among the rest that only a bank account is paid. */
+const cardByLines = (back, rest) => back.length > 0 && back.length < rest.length && back.some(s => has(PAID, s) && has(/thank you|merci|received|recu/, s)) && back.every(s => has(PAID, s) && !has(CARDS, s) || has(BACK, s) || has(/credit\b/, s) && !has(CARDS, s)) && !rest.some(s => has(/payroll|salary|deposit|depot|\bpaie\b|e-?transfer|interest (paid|earned)|\bgst\b|govt|gouv/, s));
 /* money moved between the person's own accounts rather than spent or earned. `to` is the word that names the other side */
 function moved(row, kind) {
   const d = flat(row.desc);
@@ -314,7 +317,8 @@ function statement(lines, opt) {
   hang();
 
   let kind = cols && (cols.out || cols.bal) ? (cardWords && !cols.bal ? 'card' : 'bank') : cardWords || two > rows.length * .6 && !rows.some(r => r.bal) ? 'card' : 'bank';
-  const minus = rows.some(r => r.amt.sign === '-');
+  const minus = rows.some(r => r.amt.sign === '-'), said_ = r => r.parts.map(p => p.name).join(' ');
+  if (kind === 'bank' && !cols?.out && !cols?.bal && minus && !rows.some(r => r.bal || r.way || r.amt.sign === '+') && (cardByLines(rows.filter(r => signFrom(r.amt) < 0).map(said_), rows.filter(r => signFrom(r.amt) >= 0).map(said_)) || /\b(credit card|card) (account )?statement\b/.test(low) && !/\bdebit card statement\b/.test(low))) kind = 'card';
   const out = rows.map(r => {
     const names = r.parts.map(p => p.foreign ? p.name.replace(new RegExp(`\\b(${CODES}|UNITED STATES DOLLARS?|US DOLLARS?|DOLLARS? US|FOREIGN CURRENCY|exchange rate|taux de change)\\b.*`, 'i'), '').replace(/[\s@*=\d.,$-]+$/, '') : p.name).filter(s => /[a-zà-ÿ0-9]/i.test(s));
     const s = signFrom(r.amt); let sign, guess = false;
@@ -432,7 +436,7 @@ function list(lines, opt) {
     if (near) (near.r.texts ||= []).push(t);
   }
   const minus = real.some(r => r.m.sign === '-'), plus = real.some(r => r.m.sign === '+');
-  const cardLike = /\b(credit card|visa|mastercard|amex|credit limit|available credit|carte de credit|statement balance|minimum payment)\b/.test(low) && !/visa debit/.test(low);
+  const cardLike = /\b(credit card|visa|mastercard|amex|credit limit|available credit|carte de credit|statement balance|minimum payment)\b/.test(low) && !/visa debit/.test(low) || minus && !plus && cardByLines(real.filter(r => r.m.sign === '-').map(r => (r.texts || []).map(t => t.s).join(' ')), real.filter(r => r.m.sign !== '-').map(r => (r.texts || []).map(t => t.s).join(' ')));
   // on a card, a list may mark payments with a minus and purchases with nothing
   const paid = real.filter(r => r.m.sign === '-'), flipped = cardLike && minus && !plus && paid.length < real.length / 2 && paid.every(r => (r.texts || []).some(t => has(PAID, t.s) || has(BACK, t.s) || has(/credit/, t.s)));
   const rows = real.map(r => {
@@ -506,6 +510,8 @@ function receipt(lines, opt) {
 }
 
 /* ---------- putting it together ---------- */
+/* a line read again after its direction was turned */
+export const moveOf = moved;
 function finish(doc) {
   if (doc.kind === 'bank') doc.brand = '';
   for (const r of doc.rows) { r.move = doc.kind === 'receipt' ? null : moved(r, doc.kind); delete r.guess; delete r.fits; }

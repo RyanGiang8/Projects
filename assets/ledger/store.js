@@ -101,11 +101,11 @@ export function parseEntry(text) {
   // 12/03 or 3/12/2026 can be read two ways: the one that is nearest behind today
   take(/\s(?:on\s)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=\s)/, m => {
     if (!m[3] && !/\d/.test(s.replace(m[0], ' '))) return false;
-    const made = (mo, d) => { for (const y of m[3] ? [+(m[3].length === 2 ? '20' + m[3] : m[3])] : [+today().slice(0, 4), +today().slice(0, 4) - 1]) { const k = dated(y, mo, d); if (k && (m[3] || k <= today())) return k; } return ''; };
-    const l = [made(+m[1], +m[2]), made(+m[2], +m[1])].filter(Boolean).sort((a, b) => (a > today()) - (b > today()) || Math.abs(daysBetween(a, today())) - Math.abs(daysBetween(b, today()))); if (!l.length) return false; date = l[0];
+    const made = (mo, d) => { if (!m[3]) { const k = dated(+today().slice(0, 4), mo, d), next = dated(+today().slice(0, 4) + 1, mo, d); if (k && next && k < addDays(today(), -300) && next <= addDays(today(), 60)) return next; } for (const y of m[3] ? [+(m[3].length === 2 ? '20' + m[3] : m[3])] : [+today().slice(0, 4), +today().slice(0, 4) - 1]) { const k = dated(y, mo, d); if (k && (m[3] || k <= today())) return k; } return ''; };
+    const l = [made(+m[1], +m[2]), made(+m[2], +m[1])].filter(Boolean).sort((a, b) => (m[3] ? (a > today()) - (b > today()) : 0) || Math.abs(daysBetween(a, today())) - Math.abs(daysBetween(b, today()))); if (!l.length) return false; date = l[0];
   });
   take(/\s(a|an|one|two|three|\d{1,2}) (day|week)s? ago\s/i, m => { const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]; date = addDays(today(), -n * (/w/i.test(m[2]) ? 7 : 1)); });
-  const said = (mo, d, y) => { const n = MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, now = +today().slice(0, 4), k = dated(+y || now, n, +d); if (!k) return false; date = !y && k > addDays(today(), 1) ? dated(now - 1, n, +d) || k : k; };
+  const said = (mo, d, y) => { const n = MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, now = +today().slice(0, 4), k = dated(+y || now, n, +d); if (!k) return false; const next = !y && dated(now + 1, n, +d); date = !y && k > addDays(today(), 1) ? dated(now - 1, n, +d) || k : next && k < addDays(today(), -300) && next <= addDays(today(), 60) ? next : k; }; // around New Year, "jan 5" is next week and not eleven months ago
   take(new RegExp(`\\s(?:on\\s)?(${MONTH_SAID})\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s(20\\d\\d))?,?(?=\\s)`, 'i'), m => said(m[1], m[2], m[3]));
   take(new RegExp(`\\s(?:on\\s)?(?:the\\s)?(\\d{1,2})(?:st|nd|rd|th)?\\s(?:of\\s)?(${MONTH_SAID})\\.?(?:,?\\s(20\\d\\d))?(?=\\s)`, 'i'), m => said(m[2], m[1], m[3]));
   take(/\s(on\s|last\s)?(sun|mon|tue|wed|thu|fri|sat)(s|r|rs|day|sday|nesday|rsday|urday)?(?=\s)/i, m => {
@@ -318,7 +318,7 @@ function clean(d) {
       if (!str(t.id) || !isDate(t.date) || !['buy', 'sell'].includes(t.type) || !num(t.shares) || !num(t.price)) return false;
       t.shares = +t.shares; t.price = +t.price;
       optional(t, 'fee', num); if (t.fee !== undefined) t.fee = +t.fee;
-      optional(t, 'money', str); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'typed', x => obj(x) && /^[A-Za-z]{3}$/.test(x.cur) && num(x.price)); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
+      optional(t, 'money', str); optional(t, 'by', str); optional(t, 'cashCur', x => /^[A-Z]{3}$/.test(x)); optional(t, 'cashAmt', num); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'typed', x => obj(x) && /^[A-Za-z]{3}$/.test(x.cur) && num(x.price)); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
     });
     if (!h.cash) h.trades.forEach(t => { if (typeof t.place !== 'string') t.place = h.account; }); // which account a trade is in used to be said once for the whole holding
     if (had && !h.trades.length) h.gone = true;
@@ -407,7 +407,41 @@ function stamp() {
   }
 }
 /* false when it did not reach storage. The change stays in memory either way */
+/* A trade can be paid from, or into, the cash of the account it is in. That cash follows from the trades, so it is worked out again
+   on every save, and a trade changed, deleted or put back takes its money with it. `by` names the trade a line of cash came from */
+export const INSIDE = '@cash';
+/* `cashCur` is set when a US share was paid for with home money: that much of it, at the day's rate, leaves instead */
+export const inside = (h, t) => { const cur = currencyOf(h), p = cur === 'GBp'; if (t.cashCur && t.cashCur !== (p ? 'GBP' : cur)) return { cur: t.cashCur, amount: t.cashCur === home() ? (t.type === 'sell' ? 1 : -1) * tradeMoney(t, cur) : t.cashAmt || 0 }; return { cur: p ? 'GBP' : cur, amount: Math.round((t.shares * t.price + (t.type === 'sell' ? -1 : 1) * (t.fee || 0)) * (p ? 1 : 100)) / 100 }; };
+export const cashIn = (place, cur) => { const h = db.holdings.find(x => x.cash && x.currency === cur && (x.account || '').toLowerCase() === place.toLowerCase()); return h ? position(h).shares : 0; };
+/* which cash a trade uses: its own currency first, then home money when only that is there. `was` is the trade before a change, so its
+   money counts as back. `has` is what the cash comes to now, `free` the least it comes to from that trade's day on */
+export function cashFor(h, n, was) {
+  const place = (n.place || '').toLowerCase(), held = cur => {
+    const l = (db.holdings.find(x => x.cash && x.currency === cur && (x.account || '').toLowerCase() === place)?.trades || []).filter(t => !was || t.by !== was.id); let sum = 0, free = null;
+    for (const t of ordered(l)) { if (t.date > n.date && free == null) free = sum; sum += t.type === 'buy' ? t.shares : -t.shares; if (t.date > n.date) free = Math.min(free, sum); }
+    return { has: cents(sum), free: cents(free ?? sum) };
+  };
+  const [a, b] = [...new Set([inside(h, { ...n, cashCur: '' }).cur, home()])].map(cur => { const x = inside(h, { ...n, cashCur: cur }); return { ...x, ...held(x.cur) }; });
+  return !b || a.free + .005 >= a.amount && n.type !== 'sell' || n.type === 'sell' && (a.has > 0 || !(b.has > 0)) ? a : n.type === 'sell' || b.free + .005 >= b.amount || !(a.has > 0) && b.has > 0 ? b : a;
+}
+/* would this change leave some account's cash spent before it was there? Tried on a copy. Accounts already like that are not counted */
+const cashGaps = () => new Set(db.holdings.filter(h => h.cash && oversold(h.trades.map(t => t.type === 'sell' ? { ...t, shares: t.shares - .005 } : t))).map(h => h.currency + ' ' + (h.account || '').toLowerCase()));
+export function cashShort(change) {
+  const keep = db.holdings;
+  try { db.holdings = structuredClone(keep); settleCash(); const had = cashGaps(); change(db.holdings); settleCash(); return [...cashGaps()].some(k => !had.has(k)); } finally { db.holdings = keep; }
+}
+function settleCash() {
+  for (const h of db.holdings) if (h.cash) h.trades = h.trades.filter(t => !t.by);
+  for (const h of [...db.holdings]) if (!h.cash) for (const t of h.trades) if (t.money === INSIDE) {
+    const { cur, amount } = inside(h, t), place = t.place || ''; if (!(amount > 0)) continue; if (t.cashCur === home()) t.cashAmt = amount; // kept, for when home changes
+    let c = db.holdings.find(x => x.cash && x.currency === cur && (x.account || '').toLowerCase() === place.toLowerCase());
+    if (!c) db.holdings.push(c = { id: uid(), symbol: 'Cash ' + uid(), name: 'Cash', sector: 'Cash', type: 'Cash', currency: cur, account: place, manual: 1, custom: true, cash: true, trades: [] });
+    c.trades.push({ id: 'in-' + t.id, by: t.id, type: t.type === 'sell' ? 'buy' : 'sell', shares: amount, price: 1, fee: 0, date: t.date, ...(t.fx && t.fxFor === cur ? { fx: t.fx, fxOn: t.fxOn, fxFor: cur, ...(t.fxTo ? { fxTo: t.fxTo } : {}) } : {}) });
+  }
+  if (db.holdings.some(h => h.cash && !h.trades.length)) db.holdings = db.holdings.filter(h => !h.cash || h.trades.length);
+}
 export function save() {
+  settleCash();
   db.bills.forEach(reconcile); // an entry that paid a bill may just have been deleted, or put back
   if (held) return told(false);
   stamp();
@@ -426,7 +460,7 @@ export function joined(d) {
 /* puts those into another set of numbers. The sample accounts go to the ones that stand for them */
 export function carry(got, next) {
   if (!got) return 0;
-  const c = copy(got), has = id => next.accounts.some(a => a.id === id), to = id => has(id) ? id : id === 'visa' && has('card') ? 'card' : next.accounts[0].id;
+  const c = copy(got), has = id => next.accounts.some(a => a.id === id), to = id => has(id) || id === INSIDE ? id : id === 'visa' && has('card') ? 'card' : next.accounts[0].id;
   for (const t of c.tx) { t.account = to(t.account); if (t.to) { t.to = to(t.to); if (t.to === t.account) continue; } next.tx.push(t); }
   c.bills.forEach(b => { b.account = to(b.account); next.bills.push(b); });
   c.goals.forEach(g => { if (g.account && !has(g.account)) { g.saved = 0; g.account = ''; } next.goals.push(g); });
@@ -634,7 +668,7 @@ function holds(acc) {
 export function shiftBalance(acc, by) { acc.opening = cents(acc.opening + by); for (const t of db.tx) if (anchored(t) && t.account === acc.id) t.start = cents(t.start + by); }
 /* today's balance: something dated ahead stays listed but has not happened yet */
 export const balance = (acc, until = today()) => holds(acc)(until);
-export const accountName = id => db.accounts.find(a => a.id === id)?.name || '';
+export const accountName = id => id === INSIDE ? 'cash' : db.accounts.find(a => a.id === id)?.name || '';
 
 /* ---------- currency and prices ---------- */
 export const quote = s => market.quotes[s];
@@ -660,6 +694,8 @@ export function tradeRate(t, cur) {
   if (settled(t, cur)) return { rate: t.fx, rough: false };
   return { rate: keptRate(t) && t.fxFor === cur ? t.fx : fx(cur), rough: t.date < today() };
 }
+/* today's rate stands in, and stays put, on every trade whose own day's rate is not to hand yet */
+export function standIn() { for (const h of db.holdings) { const cur = currencyOf(h), rate = cur === home() ? null : fx(cur); if (rate) for (const t of h.trades) if (!t.opening && t.date <= today() && !settled(t, cur)) { t.fx = rate; t.fxOn = t.date; t.fxFor = cur; delete t.fxTo; Object.assign(t, toHome(), t.date < today() ? { fxAbout: true } : {}); } } }
 /* days whose rate is still to be fetched, by rate symbol. A starting position has no real date, so it has no rate */
 export function ratesWanted() {
   const out = {}, now = today();
@@ -674,7 +710,7 @@ export function ratesWanted() {
 }
 /* got: { symbol: { date: rate } } as the feed gave them. True if any trade changed */
 export function keepRates(got) {
-  let changed = false;
+  let changed = false; const steady = db.settings.steady ? db.accounts.map(x => balance(x)) : null; // the home currency was just changed: balances were settled then, so a rate that comes in later must not move them
   for (const h of db.holdings) {
     const cur = currencyOf(h), rates = got[rateSymbol(cur)];
     for (const t of h.trades) {
@@ -684,6 +720,7 @@ export function keepRates(got) {
     }
   }
   if (changed) settleTyped(true);
+  if (steady) { db.accounts.forEach((x, i) => { const off = cents(steady[i] - balance(x)); if (off) shiftBalance(x, off); }); if (!Object.keys(ratesWanted()).length) { delete db.settings.steady; changed = true; } }
   return changed;
 }
 /* A price can be typed in another currency than the one it trades in. What was typed is kept as it was, in t.typed, and the trade's
@@ -1369,7 +1406,7 @@ export function sample(where = guessRegion()) {
     else add(on(12), 'Visa payment', 820, 'transfer', '', 'main', 'visa');
   }
   s.tx = tx;
-  s.budgets = { Housing: 1725, Utilities: 210, Insurance: 30, Subscriptions: 35, Groceries: 460, 'Food & Dining': 180, Transportation: 130, Health: 80, Entertainment: 70, Shopping: 120, Investing: 500 };
+  s.budgets = { Housing: 1725, Utilities: 210, Insurance: 30, Subscriptions: 35, Groceries: 560, 'Food & Dining': 180, Transportation: 130, Health: 80, Entertainment: 70, Shopping: 120, Investing: 500 };
   s.goals = [{ id: uid(), name: 'Emergency fund', target: 15000, date: addMonths(end, 10), account: 'save' }, { id: uid(), name: 'Trip to Japan', target: 5200, saved: 1850, date: addMonths(end, 9) }];
   const hold = (symbol, name, sector, currency, account, ...t) => ({ id: uid(), symbol, name, sector, currency, account, type: '', manual: t[t.length - 1][2], trades: t.map(([ago, shares, price, type = 'buy']) => ({ id: uid(), date: addDays(end, -ago), type, shares, price, place: account })) });
   s.holdings = us ? [

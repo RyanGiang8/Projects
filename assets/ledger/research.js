@@ -80,7 +80,7 @@ export default function (ctx) {
   function words(m) {
     const [k, , when] = SPANS[ui.span], l = m.items.filter(i => i[k] != null), up = l.filter(i => i[k] > 0).length, sum = l.reduce((s, i) => s + i[3], 0), day = new Date(m.time), now = S.isToday({ time: m.time, currency: 'USD' }), g = [...new Set(l.map(i => i[2]))].map(n => { const x = l.filter(i => i[2] === n), c = x.reduce((s, i) => s + i[3], 0); return [n, x.reduce((s, i) => s + i[k] * i[3], 0) / c]; }).sort((a, b) => b[1] - a[1]);
     const time = ui.span !== 'd' ? when : now ? 'today' : `on ${date(m.time, 'wd').split(',')[0]}`, share = up / l.length;
-    $('#r-says').textContent = `${share > .75 ? 'Most' : share > .55 ? 'More than half' : share > .45 ? 'About half' : share > .25 ? 'Fewer than half' : 'Few'} big ${ui.where === 'ca' ? 'Canadian' : 'US'} companies rose ${time}.`;
+    $('#r-says').textContent = `${share > .75 ? 'Most' : share > .55 ? 'More than half the' : share > .45 ? 'About half the' : share > .25 ? 'Fewer than half the' : 'Few'} big ${ui.where === 'ca' ? 'Canadian' : 'US'} companies rose ${time}.`;
     const top = g[0], low = g[g.length - 1]; $('#r-more').innerHTML = html`${up} of ${l.length} went up. ${top[0]} did best, <span class="${tone(top[1])}">${pct(top[1])}</span>, and ${low[0].toLowerCase()} did worst, <span class="${tone(low[1])}">${pct(low[1])}</span>.`;
   }
   /* the ticker as large as its tile allows, and the change under it whenever both can be read */

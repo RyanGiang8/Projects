@@ -25,7 +25,7 @@ export function nudge() {
 
 /* where numbers are typed decides where they are kept, so it is said before the first one */
 const theirs = inApp === 'another app' ? 'another app’s' : inApp + '’s';
-const keepNote = () => inApp ? html`<div class="keep-note"><p><b>You’re in ${theirs} browser.</b> Numbers you add here stay in here. Open the link in Safari or Chrome first to keep them.</p><button type="button" class="quiet" data-act="copylink">Copy the link</button></div>` : safariTab ? html`<div class="keep-note"><p><b>Add ${APP} to your Home Screen first.</b> Tap Share, then Add to Home Screen, and start from there. Safari can clear a site you haven’t opened in about a week.</p></div>` : '';
+const keepNote = () => inApp ? html`<div class="keep-note"><p><b>You’re in ${theirs} browser.</b> Numbers you add here stay in here. Open the link in Safari or Chrome first to keep them.</p><button type="button" class="quiet" data-act="copylink">Copy the link</button></div>` : safariTab ? html`<div class="keep-note"><p><b>To keep your numbers, start from your Home Screen.</b> Tap Share, then Add to Home Screen, and open ${APP} there to carry on. Safari can clear a site you haven’t opened in about a week.</p></div>` : '';
 
 export default function (ctx) {
   const { ui, main } = ctx;
@@ -96,7 +96,7 @@ export default function (ctx) {
         for (let i = 0; i < 4; i++) if (n('a' + i) && v['n' + i]) { const desc = v['b' + i].trim() || 'Bill'; d.bills.push({ id: S.uid(), type: 'expense', desc, amount: n('a' + i), every: 'monthly', next: S.upcoming(v['n' + i], 'monthly'), category: S.guessCategory(desc), account: 'main' }); }
         for (const k in v) if (k.startsWith('l-') && n(k)) d.budgets[k.slice(2)] = n(k);
         const added = S.carry(S.joined(old), d), said = `${v.empty ? 'Ready for your first entry' : 'Your numbers are in'}${added ? `, with the ${added === 1 ? 'one entry' : added + ' entries'} you added` : ''}`, kept = S.replaceAll(d); ui.month = ui.when = ui.sel = null; ui.year = ''; ui.step = null; ctx.banner(); if (v.region !== was) ctx.moved();
-        if (location.hash === '#/start') ctx.commit(kept && said, undo); else { visit('#/start'); if (kept) ctx.toast(said, undo); }
+        const to = v.empty ? '#/start' : '#/overview'; if (location.hash === to) ctx.commit(kept && said, undo); else { visit(to); if (kept) ctx.toast(said, undo); } // their own first picture, or the steps when nothing was typed
         function undo() { S.replaceAll(old); if (v.region !== was) ctx.moved(); ui.when = ui.month = null; ui.year = ''; ctx.banner(); ctx.commit(); }
       }
     });

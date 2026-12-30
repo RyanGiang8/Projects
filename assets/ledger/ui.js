@@ -32,13 +32,29 @@ export const date = (d, k = 'md') => F[k].format(typeof d === 'string' ? new Dat
 /* stay: true keeps it until it is closed or another one replaces it, for undoing something big; a number is how many ms it stays */
 export function toast(text, undo, stay, more) {
   $('.toast:not(#unsaved)')?.remove();
-  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); const say = document.createElement('span'); say.append(text); t.append(say); if (undo && more) t.classList.add('duo');
-  const button = (label, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { t.remove(); run?.(); }; t.append(b); };
+  const t = document.createElement('div'); t.className = 'toast'; const say = document.createElement('span'); say.append(text); t.append(say); if (undo && more) t.classList.add('duo');
+  /* where the person was, taken when they leave it for this message. A list may have been drawn again since, so its row is found by what it opens */
+  let from = document.activeElement; const again = () => { const { act, id, v } = from?.dataset || {}; return act ? document.querySelector(`[data-act="${CSS.escape(act)}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''}${v != null ? `[data-v="${CSS.escape(v)}"]` : ''}`) : null; };
+  const home = () => { const at = from?.isConnected && from !== document.body ? from : again() || $('#main') || $('main'); at?.focus({ preventScroll: at.tagName === 'MAIN' }); };
+  const button = (label, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { const had = t.contains(document.activeElement); t.remove(); run?.(); if (had && document.activeElement === document.body) home(); }; t.append(b); };
   if (more) button(...more);
   if (undo) button('Undo', undo);
   if (stay === true) button('Dismiss');
   const bar = $('#unsaved'); if (bar) t.style.marginBottom = bar.offsetHeight + 8 + 'px';
-  document.body.append(t); if (stay !== true) setTimeout(() => { t.classList.add('away'); setTimeout(() => t.remove(), 200); }, stay || (undo || more ? 7000 : 3200));
+  document.body.append(t); tell(say.textContent + (undo && keys ? '. Undo is the next Tab stop.' : ''));
+  /* it waits while it is pointed at or focused, and longer for someone using the keyboard, whose next Tab goes to it */
+  const all = [...t.querySelectorAll('button')], ms = stay || (undo || more ? keys ? 25000 : 12000 : 3200); let timer = 0;
+  const go = () => { t.classList.add('away'); setTimeout(() => t.remove(), 200); }, wait = () => { clearTimeout(timer); if (stay !== true) timer = setTimeout(go, ms); };
+  t.onpointerenter = t.onfocus = () => clearTimeout(timer); t.addEventListener('focusin', () => clearTimeout(timer)); t.onpointerleave = wait; t.addEventListener('focusout', wait); wait();
+  if (all.length) { let been = false; const tab = e => { if (!t.isConnected) return document.removeEventListener('keydown', tab, true); if (e.key !== 'Tab' || $('dialog[open]')) return; const i = all.indexOf(document.activeElement); if (i < 0 && !been && !e.shiftKey) { been = true; e.preventDefault(); if (document.activeElement !== document.body) from = document.activeElement; all[0].focus(); } else if (i >= 0 && (e.shiftKey ? i === 0 : i === all.length - 1)) { e.preventDefault(); home(); } }; document.addEventListener('keydown', tab, true); }
+}
+/* read out, never shown. One place that is always on the page, since a screen reader can miss a message that arrives with its own box */
+let teller = null, telling = 0, keys = false;
+addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') keys = true; }, true); addEventListener('pointerdown', () => { keys = false; }, true);
+export function tell(text) {
+  if (!teller) { teller = document.createElement('div'); teller.className = 'sr'; teller.setAttribute('role', 'status'); }
+  const top = [...document.querySelectorAll('dialog[open]:not([data-bye])')].pop() || document.body, moved = teller.parentNode !== top; if (moved) top.append(teller); // the page behind an open window is not read out
+  teller.textContent = ''; clearTimeout(telling); telling = setTimeout(() => { teller.textContent = text; }, moved ? 160 : 80);
 }
 /* Back (a button, a key or a swipe on a phone) closes the pop-up and leaves the page behind it alone.
    An open pop-up holds one step in the browser's history, and one more for each question inside it. Closing it any other way takes those steps out again. */

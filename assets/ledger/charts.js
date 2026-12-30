@@ -1,5 +1,5 @@
 /* My Budget: hand-drawn charts. No library. */
-import { html, axis, cash, round, date, icon, $ } from './ui.js';
+import { html, axis, cash, round, date, icon, $, tell } from './ui.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (n, a = {}, parent) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent?.append(e); return e; };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -62,7 +62,7 @@ function strands(g, lines, of, hot, one, w, h) {
   lines.filter(l => of(l) === hot).forEach(one);
 }
 /* run: how far along its opening the picture is. It is kept by the caller, so a redraw in the middle carries on instead of starting over. pour: the threads stream in; otherwise only the wave runs through them */
-export function flow(node, { sources: every, dests, groups = [], run, onHover, onUnit }) {
+export function flow(node, { sources: every, dests, groups = [], run, room, onHover, onUnit }) {
   const total = Math.max(1, dests.reduce((s, d) => s + d.amount, 0));
   let hot = null, raf = 0, shown = '';
   const draw = width => {
@@ -74,7 +74,7 @@ export function flow(node, { sources: every, dests, groups = [], run, onHover, o
       const l = [...node.children]; need = { w: Math.ceil(Math.max(...l.map(e => e.offsetWidth))), h: Math.ceil(Math.max(...l.map(e => e.offsetHeight))) };
     }
     const lots = !large && width < 560 && groups.length > 0; // on a phone the threads land in a handful of groups, so they get the room; pick one to see what is in it
-    const sources = lots && every.length > 2 ? [every[0], { name: 'Everything else', amount: every.slice(1).reduce((s, x) => s + x.amount, 0) }] : every; // two at most on a phone, one above the threads and one below
+    const own = every[every.length - 1]?.had && every[every.length - 1], sources = lots && every.length > 2 ? own ? [{ name: 'Money in', amount: every.slice(0, -1).reduce((s, x) => s + x.amount, 0) }, own] : [every[0], { name: 'Everything else', amount: every.slice(1).reduce((s, x) => s + x.amount, 0) }] : every; // two at most on a phone, one above the threads and one below
     const D = lots ? groups.map(x => ({ id: x.id, name: x.name, group: x.id, items: dests.filter(d => d.group === x.id) })).filter(x => x.items.length).map(x => ({ ...x, color: x.items[0].color, amount: x.items.reduce((s, d) => s + d.amount, 0) })) : dests;
     const label = d => html`<i style="background:${d.color}"></i><span>${d.name}</span><b>${cash(d.amount)}${lots ? icon(d.items[1] ? 'down' : 'next') : ''}</b>`; node.classList.toggle('lots', lots);
     if (lots) { node.innerHTML = D.map(d => `<span class="flow-dest">${label(d)}</span>`).join(''); const l = [...node.children]; need = { w: Math.ceil(Math.max(...l.map(e => e.getBoundingClientRect().width))) + 1, h: Math.ceil(Math.max(...l.map(e => e.offsetHeight))) + 6 }; }
@@ -83,6 +83,7 @@ export function flow(node, { sources: every, dests, groups = [], run, onHover, o
     const gap = small ? 2.4 : 1.36, padL = small ? 0 : 158 * wide, padR = need ? Math.min(width - 60, need.w + 14) : small ? 188 : 236 * wide, minH = need ? need.h + 12 : small ? 36 : 27 * wide;
     let y = 6, prev = null;
     const slots = D.map((d, i) => { if (prev && prev !== d.group) y += small ? 7 : 18; prev = d.group; const h = Math.max(minH, right[i] * gap + 8), s = { d, top: y, h, mid: y + h / 2 }; y += h; return s; });
+    if (lots && room && slots.length > 1) { const more = room(y + 6); if (more > 0) { slots.forEach((o, i) => { const d = more * i / (slots.length - 1); o.top += d; o.mid += d; }); y += more; } } // a little taller when that lets the first screen end cleanly
     const srcGap = small ? 56 : 34, srcH = left.reduce((s, n) => s + n * gap, 0) + srcGap * (sources.length - 1), H = Math.ceil(Math.max(y + 6, large ? 0 : small ? slots.length < 4 ? srcH + 92 : 0 : 48)), low = (H - y - 6) / 2;
     if (low > 1) slots.forEach(o => { o.top += low; o.mid += low; });
     let sy = (H - srcH) / 2;
@@ -169,7 +170,7 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
     const z = chartText(), says = labelled(ticks, yFmt), m = { t: pins.length ? 26 * z : 12, r: 14, b: 6 + 20 * z, l: 12 + Math.max(...says.map(s => s.length)) * 7.6 * z }, W = width - m.l - m.r, h = height - m.t - m.b;
     const xa = xs[0], xb = xs[xs.length - 1], X = x => m.l + (x - xa) / (xb - xa) * W, Y = y => m.t + (1 - (y - lo) / (hi - lo || 1)) * h;
     node.replaceChildren(); node.classList.add('chart');
-    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: 0, 'aria-label': label }, node);
+    const svg = el('svg', { width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: 0, 'aria-label': `${label}. ${series.map(s => { const v = s.points.map(p => p[1]).filter(x => x != null); return v.length ? `${s.name}: ${vFmt(v[0])} at the start, ${vFmt(v[v.length - 1])} at the end, lowest ${vFmt(Math.min(...v))}, highest ${vFmt(Math.max(...v))}` : ''; }).filter(Boolean).join('. ')}. Arrow keys read each point.` }, node);
     ticks.forEach((t, i) => { el('line', { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), class: 'grid' }, svg); el('text', { x: m.l - 8, y: Y(t) + 4 * z, 'text-anchor': 'end' }, svg).textContent = says[i]; });
     const n = xTicks ? 0 : Math.max(2, Math.min(6, Math.floor(W / (105 * z)))), marks = xTicks || [...new Set(Array.from({ length: Math.min(n, xs.length) }, (_, i) => xs[Math.round(i * (xs.length - 1) / (Math.min(n, xs.length) - 1))]))];
     marks.forEach((x, i) => { el('text', { x: X(x), y: height - 6, 'text-anchor': i === 0 ? 'start' : i === marks.length - 1 ? 'end' : 'middle' }, svg).textContent = xFmt(x); });
@@ -199,8 +200,9 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
     };
     const hide = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; at = -1; };
     svg.onpointermove = svg.onpointerdown = e => { const r = svg.getBoundingClientRect(); show(nearest(xa + (e.clientX - r.left - m.l) / W * (xb - xa))); };
-    svg.onpointerleave = svg.onblur = hide;
-    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(xs.length - 1, (at < 0 ? xs.length - 1 : at) + d))); } if (e.key === 'Escape') hide(); };
+    // a finger lifting is not a mouse leaving: what was tapped stays until the next tap somewhere else
+    svg.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); }; svg.onblur = hide; const elsewhere = e => { if (!svg.isConnected) document.removeEventListener('pointerdown', elsewhere); else if (!svg.contains(e.target)) hide(); }; document.addEventListener('pointerdown', elsewhere, { passive: true });
+    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(xs.length - 1, (at < 0 ? xs.length - 1 : at) + d))); tell([tipX(xs[at]), ...series.filter(s => s.points[at]?.[1] != null).map(s => `${s.name} ${vFmt(s.points[at][1])}`), ...(byX.get(at) || []).slice(0, 3).map(p => p.title)].join(', ')); } if (e.key === 'Escape') hide(); };
   });
   return off;
 }

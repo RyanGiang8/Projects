@@ -58,7 +58,7 @@
 .up-edit{grid-column:1/-1;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:14px;margin:2px 0 14px;border-radius:18px;background:var(--well)}
 .up-edit input:not([type=radio]),.up-edit select{background-color:var(--solid)}
 .up-edit .quiet{justify-self:start;background:var(--solid)}
-.up-edit .seg{background:var(--solid)}
+.up-edit .seg{background:var(--solid)}.up-edit .seg :checked+span{background:var(--action)!important;color:var(--on-action)!important}
 .up-edit .seg span{text-align:center;line-height:1.2;min-height:44px}
 .up-more{margin-top:2px}
 .from-file .filebtn input{width:100%;min-height:0;font-size:16px}

@@ -256,7 +256,41 @@ button.v-row{text-align:left}.v-row .n{text-align:right}.v-trades+p{padding-top:
 .chrome.rest{position:relative}.chrome.rest::before{display:none}
 .chrome.rest .bar{background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}.chrome.rest .brand{transform:translateX(-16px)}.chrome.rest .tools{transform:translateX(17px)}
 .chrome.cut .bar,.chrome.cut .board{transition:none}
-.quiet-top #status:not(.offline){display:none}
+#status:not(.offline){display:none}
 /* the quick look at a stock fills the phone's width like every other window */
 dialog.wide.peek{width:100%}}
 @media (max-width:760px) and (prefers-reduced-motion:reduce){.bar,.brand,.tools{transition:none}}
+/* phones: the tabs fill the bottom of the screen edge to edge, so nothing shows beneath them, and adding sits at the top right */
+@media (max-width:760px){
+nav.mainnav.mainnav.mainnav{left:0;right:0;bottom:0;height:auto;border-radius:0;padding:5px max(8px,(100vw - 520px)/2) max(6px,env(safe-area-inset-bottom) - 10px);gap:2px;background:var(--ground);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 40px 0 var(--ground)}
+nav.mainnav.mainnav.mainnav::before{content:"";position:absolute;left:0;right:0;bottom:calc(100% - 1px);height:26px;background:linear-gradient(to top,var(--ground),color-mix(in srgb,var(--ground) 0%,transparent));pointer-events:none}
+nav.mainnav.mainnav a{flex:1 1 0;min-height:52px;padding-inline:2px}nav.mainnav.mainnav.mainnav .tab-add{display:none}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}.toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+.bar .solid.add{display:grid;place-content:center;place-items:center;gap:0;line-height:0;width:38px;height:38px;min-height:38px;padding:0;margin:0 1px 0 6px;border-radius:50%;font-size:0;position:relative}.bar .solid.add::after{content:"";position:absolute;inset:-4px}.bar .add span{display:grid;padding:0;line-height:0}.bar .add .i{width:22px;height:22px;stroke-width:2;margin:0;transform-origin:50% 50%}
+.chrome{margin-bottom:-14px}.chrome.rest{margin-bottom:0}.chrome.rest .bar{margin-top:0;height:48px}.chrome.rest .tools{transform:translateX(7px)}}
+
+/* round 40 */
+/* bills: the tick takes the arrow's place, so every amount ends on the same line */
+.u-row{grid-template-columns:36px minmax(0,1fr) auto 28px;gap:14px 12px}.u-row>.i{justify-self:center}.u-line:has(.u-tick) .u-row{grid-template-columns:36px minmax(0,1fr) auto;padding-right:0}.u-line:has(.u-tick) .u-row>.i{display:none}.u-tick{margin-left:2px}
+/* Portfolio and Research are both in the menu on a computer, so the page says its name there instead of offering the choice twice */
+@media (min-width:761px){.v-top .v-tabs{display:none}}
+@media (max-width:760px){.v-h{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  /* the round plus is always there on a phone, so the buttons that add something else say so in words only */
+  .v-add .i,.p-top .quiet:is([data-act=bill],[data-act=goal]) .i{display:none}.v-add,.p-top .quiet:is([data-act=bill],[data-act=goal]){padding-inline:17px}}
+@media (max-width:384px){.v-add,.big .v-add{width:auto;padding-inline:13px}.v-add span,.big .v-add span{display:inline}}
+@media (max-width:760px){.big .v-add{width:auto;padding-inline:15px}.big .v-add span{display:inline}}
+/* phones: the way to compare months is named, and is there in a month as well as a year */
+@media (max-width:760px){.a-year:is(.a-wide,.a-one){display:grid;justify-items:center;align-content:center;gap:1px;position:absolute;z-index:1;top:calc(100% + 10px);right:-6px;width:auto;min-width:52px;height:46px;padding:0 4px}.a-year:is(.a-wide,.a-one) .i{display:block}.a-year:is(.a-wide,.a-one) span{display:inline;font-size:var(--f0);line-height:1.2}.a-year:is(.a-wide,.a-one) .a-long{display:none}.a-head:has(.a-year)+.a-grid .a-sum{padding-right:52px}}
+/* what the keyboard reaches is never behind a bar: the page, and a pop-up, keep that much clear when they scroll to it */
+html{scroll-padding:124px 0 24px}dialog{scroll-padding:76px 0 88px}@media (max-width:760px){html{scroll-padding:72px 0 calc(100px + env(safe-area-inset-bottom))}}
+.chart svg:focus:not(:focus-visible){outline:none}
+/* Windows high contrast drops every background, so what is picked gets an outline and the board keeps its arrows */
+@media (forced-colors:active){[aria-current]:not([aria-current=false]),[aria-pressed=true],.seg label:has(:checked){outline:2px solid Highlight;outline-offset:-2px}.q .m i,.meter,.meter i,.flow canvas,.chart,.r-bar i{forced-color-adjust:none}:focus-visible{outline:3px solid Highlight}}
+/* an opened entry's buttons sit two by two on a phone, so none runs past the edge */
+@media (max-width:760px){.t-acts:not(:has(>:only-child)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.t-acts .quiet{justify-content:center}.big .t-acts:not(:has(>:only-child)){grid-template-columns:minmax(0,1fr)}}
+/* a name runs to a second line on a phone before it is cut, and a message's button is a full thumb wide */
+@media (max-width:760px){.t-d{white-space:normal;overflow-wrap:break-word}.t-d small{display:block;white-space:nowrap}}
+.toast button{position:relative}.toast button::after{content:"";position:absolute;inset:-13px -10px}
+/* what is picked in a switch has an edge of its own, not only a lighter fill */
+.thumb,.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 24%,transparent),0 1px 3px rgba(20,32,24,.16)}
+.up-doc h3:focus,.up-wrong:focus{outline:none}.f-tabs{scroll-padding:0 24px}

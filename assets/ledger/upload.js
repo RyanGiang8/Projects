@@ -259,6 +259,13 @@ export async function openUpload(ctx, given) {
     f.rows = doc.rows.map(x => ({ date: x.date || '', desc: R.shortName(x.desc), short: R.shortName(x.desc), amount: Math.abs(x.amount), way: x.amount > 0 ? 'in' : 'out', read: { date: x.date || '', desc: x.desc, amount: Math.abs(x.amount), way: x.amount > 0 ? 'in' : 'out' }, move: x.move, other: '', category: 'Other', notes: x.notes, flags: [...x.flags, ...(x.pending && x.date ? ['Still pending, so it may change'] : [])], on: true, open: false }));
     settle(f);
   }
+  /* Told it is a card after all: there, most lines are purchases. So a file that came out mostly as money in was read the wrong way round, and is turned. Back to a bank account turns it back */
+  const mostlyIn = f => f.doc.rows.filter(r => r.amount > 0).length > f.doc.rows.length / 2;
+  function turn(f) { f.doc.rows.forEach(r => { r.amount = -r.amount; r.move = R.moveOf(r, f.doc.kind); }); take(f); }
+  function asCard(f) {
+    const card = S.db.accounts.find(a => a.id === f.account)?.kind === 'debt', { doc } = f;
+    if (card && doc.kind === 'bank' && !doc.check?.ok && mostlyIn(f)) { doc.kind = 'card'; doc.turned = true; turn(f); } else if (!card && doc.turned) { doc.kind = 'bank'; doc.turned = false; turn(f); }
+  }
   /* payments to a card and moves between accounts are neither spending nor income */
   function settle(f) {
     for (const r of f.rows) if (r.move && !r.touched) {
@@ -278,7 +285,7 @@ export async function openUpload(ctx, given) {
     if (job) return reading();
     if (n === 1 && files.length) return check();
     step = 0; d.classList.remove('wide'); foot().hidden = true;
-    box().innerHTML = html`${wrongs()}<label class="up-drop">${icon('file')}<b>Take a photo or choose a file</b><span>A bank or card statement, a receipt, or what you own at a broker. PDFs, photos, screenshots and CSVs all work, several at once.</span><span class="up-desk">You can also drop files here or paste a picture.</span>${accept}</label><p class="up-note">Files are read on this device and never leave it. For investments, only the ticker or name is looked up to get a price.</p>${files.length ? html`<button type="button" class="quiet" data-up="back">Back to the ${all().length + owned().length} found</button>` : note()}`;
+    box().innerHTML = html`${wrongs()}<label class="up-drop">${icon('file')}<b>Take a photo or choose a file</b><span>A bank or card statement, a receipt, or what you own at a broker. PDFs, photos, screenshots and CSVs all work, several at once.</span><span class="up-desk">You can also drop files here or paste a picture.</span>${accept}</label><p class="up-note">Files are read on this device and never leave it. For investments, only the name or symbol is looked up to get a price.</p>${files.length ? html`<button type="button" class="quiet" data-up="back">Back to the ${all().length + owned().length} found</button>` : note()}`;
   }
   function reading() {
     box().innerHTML = html`<div class="up-read"><p class="up-file"></p><progress max="1" value="0" aria-label="Reading"></progress><p class="up-say" role="status">Starting</p><div class="up-ask" hidden></div><button type="button" class="quiet" data-up="stop">Stop</button></div>`; $('[data-up=stop]', form).focus({ preventScroll: true });
@@ -303,6 +310,8 @@ export async function openUpload(ctx, given) {
     if (!off) for (const f of found) { files.push(f); if (f.doc.kind === 'holdings') { f.rows = []; f.hold = f.doc.rows; f.place ||= placeFor(f.name.replace(/[_-]+/g, ' '), true); f.hold.forEach(known); } else { f.account = suggest(f.doc); take(f); } }
     if (found.length && !off) form.dispatchEvent(new Event('input')); // from here there is something to lose
     if (found.length && !off) { if (step === 1) draw(1); else go(1); } else draw(files.length ? step : 0);
+    // the Stop button had the focus and is gone: what was read takes it, so a screen reader starts there
+    setTimeout(() => { if (form.isConnected && (document.activeElement === document.body || document.activeElement?.tagName === 'DIALOG')) { const h = $('.up-wrong', form) || [...form.querySelectorAll('.up-doc h3')].at(-1); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } }, 60);
   }
 
   /* ---------- checking ---------- */
@@ -322,7 +331,7 @@ export async function openUpload(ctx, given) {
     const days = f.rows.map(r => r.date).filter(Boolean).sort(), span = days.length ? days[0] === days[days.length - 1] ? date(days[0], 'mdy') : `${date(days[0], days[0].slice(0, 4) === days[days.length - 1].slice(0, 4) ? 'md' : 'mdy')} to ${date(days[days.length - 1], 'mdy')}` : '';
     return html`<section class="up-doc" data-f="${files.indexOf(f)}"><div><h3>${f.name}</h3><p>${f.rows.length} found${span ? `, ${span}` : ''}</p></div>${verdict(f.doc)}${f.doc.notes.map(n => html`<p class="up-sum"><span>${n}</span></p>`)}
       <div class="two">${field('Account', html`<select data-f-account>${options(names(f), f.account)}</select>`)}${f.doc.again ? field('When was this screenshot taken?', html`<input type="date" data-f-taken value="${f.doc.taken}" max="${S.today()}">`, '“Today” and “Yesterday” count from this day.') : ''}</div><p class="up-tip">Tap a row to change it.</p>
-      ${f.doc.swap ? html`<button type="button" class="quiet" data-up="swap">Swap spent and received</button>` : ''}
+      ${f.doc.swap || f.doc.kind !== 'receipt' && !f.doc.check?.ok && !f.doc.rows.some(r => r.bal != null) && f.rows.length > 2 && mostlyIn(f) ? html`<button type="button" class="quiet" data-up="swap">Swap spent and received</button>` : ''}
       ${part(must.length ? 'Check these first' : '', must)}${part(must.length ? 'The rest' : '', rest)}${part('Already here, left out', here)}</section>`;
   }
   function check() {
@@ -341,7 +350,7 @@ export async function openUpload(ctx, given) {
     const b = e.target.closest('[data-up]'); if (!b) return; const what = b.dataset.up;
     if (what === 'stop') { const j = job; job = null; j?.stop(); draw(files.length ? step : 0); }
     if (what === 'back') go(1);
-    if (what === 'swap') { const f = files[b.closest('.up-doc').dataset.f]; f.doc.rows.forEach(r => { r.amount = -r.amount; }); f.doc.kind = f.doc.kind === 'card' ? 'card' : 'bank'; take(f); check(); }
+    if (what === 'swap') { const f = files[b.closest('.up-doc').dataset.f]; f.doc.turned = false; turn(f); check(); }
     const hl = e.target.closest('[data-h]'); if (hl) { const h = owned()[hl.dataset.h]; h.open = what === 'hold' ? !h.open : false; if (what === 'held') h.flags = h.lost ? h.flags : []; return holdDraw(hl, h, '.up-main'); }
     const at = rowOf(e); if (!at) return;
     if (what === 'open') { at.r.open = !at.r.open; redraw(at.li, at.r, '.up-main'); }
@@ -350,7 +359,7 @@ export async function openUpload(ctx, given) {
   function onChange(e) {
     const x = e.target, sec = x.closest('.up-doc'), f = sec && files[sec.dataset.f];
     if (x.type === 'file') { const l = [...x.files]; x.value = ''; return run(l); }
-    if ('fAccount' in x.dataset) { f.account = x.value; settle(f); check(); return $(`[data-f="${sec.dataset.f}"] [data-f-account]`, form).focus({ preventScroll: true }); }
+    if ('fAccount' in x.dataset) { f.account = x.value; asCard(f); settle(f); check(); return $(`[data-f="${sec.dataset.f}"] [data-f-account]`, form).focus({ preventScroll: true }); }
     if ('fTaken' in x.dataset) { if (!x.value) return; const again = f.doc.again; f.doc = { ...f.doc, ...again(x.value), again, taken: x.value }; take(f); return check(); }
     if (x.name === 'place' || x.name === 'newplace') {
       const doc = x.closest('.up-doc'), f = files[doc.dataset.f], own = $('[name=newplace]', doc), pick = $('[name=place]', doc); own.closest('label').hidden = pick.value !== '+new'; if (x === pick && !own.closest('label').hidden) own.focus();
@@ -391,7 +400,7 @@ export async function openUpload(ctx, given) {
   }
 
   dialog({
-    title: 'Upload a statement', action: 'Add to Activity', body: html`<div id="up"></div>`, onSubmit: add,
+    title: 'Upload a file', action: 'Add to Activity', body: html`<div id="up"></div>`, onSubmit: add,
     ready: (f, t) => {
       form = f; tools = t; const d = f.closest('dialog'); let shut = false; d.classList.add('from-file');
       // brought back with Reopen, it goes straight to the lines

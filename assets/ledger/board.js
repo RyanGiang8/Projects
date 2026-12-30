@@ -14,7 +14,7 @@ export function board(node, quote, region = () => 'ca') {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let anim = null, width = 0, set = null, rate = 1, want = 1, raf = 0, stopped = false, over = false, press = null, drag = null, moved = 0, shown = '', queue = [], ticking = 0;
 
-  const cell = ([s, label]) => { const q = quote(s); return html`<a class="q ${way(q)}" href="#/portfolio/${encodeURIComponent(s)}" data-s="${s}" draggable="false"><b>${label || s}</b><span class="p">${priceOf(q)}</span><span class="m"><i></i><span class="c">${moveOf(q)}</span><span class="k">${num(Math.abs(q.changePct))}%</span></span></a>`; };
+  const cell = ([s, label]) => { const q = quote(s); return html`<a class="q ${way(q)}" href="#/portfolio/${encodeURIComponent(s)}" data-s="${s}" draggable="false"><b>${label || s}</b><span class="p">${priceOf(q)}</span><span class="m"><i></i><span class="sr">${{ up: 'up', down: 'down', flat: 'unchanged' }[way(q)]} </span><span class="c">${moveOf(q)}</span><span class="k">${num(Math.abs(q.changePct))}%</span></span></a>`; };
 
   function build(list) {
     const at = progress();
@@ -59,7 +59,7 @@ export function board(node, quote, region = () => 'ca') {
   const aim = () => { want = stopped || over ? 0 : 1; ease(); };
   lane.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { over = true; aim(); } });
   lane.addEventListener('pointerleave', () => { over = false; if (!drag) aim(); });
-  lane.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { over = true; aim(); } });
+  lane.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { over = true; aim(); if (anim && set?.contains(e.target)) requestAnimationFrame(() => { lane.scrollLeft = 0; const ms = width / SPEED * 1000; cancelAnimationFrame(raf); rate = want = 0; anim.pause(); anim.currentTime = ms * 1000 + (e.target.offsetLeft - set.offsetLeft) / SPEED * 1000; }); } }); // it stops with the focused price at its left edge
   lane.addEventListener('focusout', e => { over = false; aim(); if (!lane.contains(e.relatedTarget)) { lane.scrollLeft = 0; stop(); } }); // the browser scrolled the strip to show what had focus
   lane.addEventListener('keydown', e => {
     const c = e.target.closest('.q'), way = { ArrowRight: 'nextElementSibling', ArrowLeft: 'previousElementSibling' }[e.key], to = way && c?.parentElement === set && (c[way] || (e.key === 'ArrowRight' ? set.firstElementChild : set.lastElementChild));
