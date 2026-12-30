@@ -1,0 +1,5 @@
+// Soft orange marks over the patches of snow still to clear, once a driveway is nearly done
+import * as THREE from 'three';import {uv,vec3,length,smoothstep,uniform,time,sin} from 'three/tsl';import {ghost} from './env.js';
+export class Missed{constructor(scene,map,snow){this.map=map;this.snow=snow;const m=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false});this.k=uniform(0);m.colorNode=vec3(1.6,.42,.03);m.opacityNode=smoothstep(.5,.12,length(uv().sub(.5))).mul(sin(time.mul(3.2)).mul(.14).add(.5)).mul(this.k);ghost(m);const g=new THREE.PlaneGeometry(.95,.95).rotateX(-Math.PI/2);this.mesh=new THREE.InstancedMesh(g,m,160);this.mesh.count=0;this.mesh.frustumCulled=false;this.mesh.renderOrder=4;scene.add(this.mesh);this.t=0}
+  show(l,now){if(now<this.t)return;this.t=now+.4;const n=Math.min(160,l.length),{map,snow}=this;for(let i=0;i<n;i++){const [x,z]=l[i];M.makeTranslation(x,map.h(x,z)+snow.at(x,z)+.05,z);this.mesh.setMatrixAt(i,M)}this.mesh.count=n;this.mesh.visible=n>0;this.k.value=n?1:0;this.mesh.instanceMatrix.needsUpdate=true}}
+const M=new THREE.Matrix4();

@@ -1,0 +1,28 @@
+// Places the houses, trees, street furniture and cars, and records what is solid
+import * as THREE from 'three';
+import {Library,Batches,loadGLB} from './assets.js';import {CARS,PAINT,standIn} from './cars.js';import {toWorld} from './map.js';import {U} from './env.js';import {material} from './materials.js';
+const M=(x,y,z,yaw,s=1)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw),new THREE.Vector3(s,s,s));
+const TRUNK={maple_1:.22,maple_2:.24,maple_3:.26,spruce_1:.24,spruce_2:.22,fir_tall:.5,cedar_tall:.5,birch_1:.16,utility_pole:.17,street_lamp:.12,boulder:.6,stop_sign:.06,street_sign:.06,basketball_hoop:.14,hydrant:.2};
+const SOFT={picket:.09,bin_blue:.3,bin_green:.3,bin_black:.3,snowman:.45,shrub_1:.45,shrub_2:.45};
+const HIDE={picket:150,bin_blue:150,bin_green:150,bin_black:150,shrub_1:130,shrub_2:130,hydrant:150,snowman:150,fence_panel:230,mailbox:160,basketball_hoop:200,stop_sign:220,street_sign:200};
+export class World{
+  constructor(scene,map,solids,q){Object.assign(this,{scene,map,solids,q});this.pickets=[]}
+  async load(){const {map,solids}=this,L=map.L,lib=this.lib=new Library(),[houses,props,meta]=await Promise.all([loadGLB('houses.glb'),loadGLB('props.glb'),fetch('assets/models/houses.json').then(r=>r.json()).catch(()=>({}))]);lib.add(houses).add(props);
+    const cars=[...new Set(L.cars.map(c=>c.model))],files=await fetch('assets/models/cars.json').then(r=>r.ok?r.json():[]).catch(()=>[]);this.credits=files;
+    await Promise.all(cars.map(async id=>{const s=files.some(f=>f.id===id)?await loadGLB('car_'+id+'.glb'):null;if(s)lib.add(s);if(!lib.has(id))lib.t[id]=standIn(id)}));
+    const items=[];this.lampPos=[];
+    for(const h of L.houses){const n='house_'+h.type;items.push({name:n,matrix:M(h.x,h.y,h.z,h.yaw),mirror:h.mirror<0,lod:62});for(const [x0,y0,x1,y1] of meta[h.type]?.colliders||[[-h.w/2,0,h.w/2,h.d]]){const cx=(x0+x1)/2*h.mirror,cz=-(y0+y1)/2,[x,z]=toWorld(h,cx,cz);solids.add({x,z,yaw:h.yaw,hw:(x1-x0)/2,hl:(y1-y0)/2,top:h.y+(meta[h.type]?.h||8)*.8,kind:'house',ref:h})}
+      for(const l of (meta[h.type]?.lights||[]).slice(0,2)){const [x,z]=toWorld(h,l[0]*h.mirror,-l[1]+.25);this.lampPos.push([x,h.y+l[2],z,.35])}}
+    for(const c of L.cars){const [,len,w,ht]=CARS[c.model],tint=PAINT[c.color%PAINT.length],it={name:c.model,matrix:M(c.x,c.y+.01,c.z,c.yaw),tint:{car_paint:tint},hide:260};items.push(it);solids.add({x:c.x,z:c.z,yaw:c.yaw,hw:w/2,hl:len/2,top:c.y+ht,kind:'car',ref:c})}
+    for(const [name,list] of Object.entries(L.instances))for(const [x,y,z,yaw,s] of list){const it={name,matrix:M(x,y,z,yaw,s),hide:HIDE[name],lod:/tree|fir|cedar|spruce|maple/.test(name)?58*(this.q.near||1):46,yaw};items.push(it);if(name==='fence_panel')solids.add({x,z,yaw,hw:1.2,hl:.06,top:y+1.9,kind:'fence',ref:it});else if(SOFT[name]){const o=solids.add({x,z,r:SOFT[name]*s,top:y+1,kind:name,ref:it,soft:true});if(name==='picket')this.pickets.push(o)}else if(TRUNK[name])solids.add({x,z,r:TRUNK[name]*s,top:y+6,kind:name,ref:it});if(name==='street_lamp'){this.lampPos.push([x+Math.sin(yaw)*1.7,y+6.7,z+Math.cos(yaw)*1.7,1])}}
+    this.missing=[...new Set(items.filter(i=>!lib.t[i.name]).map(i=>i.name))];this.items=items;this.batch=new Batches(lib,items,{shadowSkip:new Set(['window_glass','garage_glass','lamp_glow','xmas_warm','xmas_multi','car_plate'])});this.scene.add(this.batch.group);
+    // the closest few lamps are real lights at night
+    this.lights=Array.from({length:this.q.lamps??4},()=>{const l=new THREE.PointLight(0xffc078,0,26,1.7);this.scene.add(l);return l});this.next=0;return this}
+  update(c,now){if(now<this.next)return;this.next=now+.2;this.batch.update(c,this.q.near||1);const on=U.lamps.value;const n=on>.05?this.lampPos.map(p=>[Math.hypot(p[0]-c.x,p[2]-c.z)/(.6+p[3]*.6),p]).sort((a,b)=>a[0]-b[0]):[];this.lights.forEach((l,i)=>{const p=n[i]?.[1];l.intensity=p?on*90*p[3]:0;if(p)l.position.set(p[0],p[1]-.25,p[2])})}
+  /** a picture of one real tree, for the thousands on the hillsides */
+  card(name,renderer,sky){const t=this.lib.t[name];if(!t)return null;const s=new THREE.Scene(),b=new THREE.Box3();for(const p of t){const m=new THREE.Mesh(p.geo,material(p.mat));m.frustumCulled=false;s.add(m);p.geo.computeBoundingBox();b.union(p.geo.boundingBox)}const w=Math.max(-b.min.x,b.max.x)*2,h=b.max.y,c=new THREE.OrthographicCamera(-w/2,w/2,h,0,1,200);c.position.set(0,0,80);c.updateMatrixWorld();s.add(new THREE.HemisphereLight(0xffffff,0x8899aa,2.6));const d=new THREE.DirectionalLight(0xffffff,1.6);d.position.set(-2,3,2);s.add(d);
+    const rt=new THREE.RenderTarget(256,512,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),a=renderer.getClearAlpha(),k=renderer.getClearColor(new THREE.Color());renderer.setClearColor(0x000000,0);renderer.setRenderTarget(rt);renderer.render(s,c);renderer.setRenderTarget(null);renderer.setClearColor(k,a);return {tex:rt.texture,aspect:w/h}}
+  /** push over a stake, bin or snowman */
+  topple(o,nx,nz){const it=o.ref;if(o.gone)return;o.gone=true;it.fall={t:0,ax:new THREE.Vector3(-nz,0,nx).normalize(),m:it.matrix.clone()};(this.falling??=[]).push(it)}
+  step(dt){if(!this.falling?.length)return;for(const it of this.falling){const f=it.fall;f.t=Math.min(1,f.t+dt*2.4);const p=new THREE.Vector3().setFromMatrixPosition(f.m),m=new THREE.Matrix4().makeTranslation(p.x,p.y+f.t*.12,p.z).multiply(new THREE.Matrix4().makeRotationAxis(f.ax,-f.t*f.t*1.5)).multiply(new THREE.Matrix4().makeTranslation(-p.x,-p.y,-p.z)).multiply(f.m);this.batch.move(it,m)}this.falling=this.falling.filter(i=>i.fall.t<1)}
+}
