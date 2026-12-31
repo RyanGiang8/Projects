@@ -750,7 +750,7 @@ async function story({ alt, ...p }) {
 async function one({ url, title, source, time }) {
   let u = safe(url);
   if (!u) { let g = null; try { g = new URL(url); } catch { /* not an address */ } if (g?.hostname !== 'news.google.com') return { ok: false, why: 'unsupported' }; u = safe(await direct({ title: String(title || '').slice(0, 200), source, time }) || ''); if (!u) return { ok: false, why: 'unsupported' }; }
-  return cached('s:' + u.href, HOUR, async () => readStory(await open(u))).catch(e => ({ ok: false, why: /not found/.test(e.message) ? 'not found' : 'blocked', url: u.href }));
+  return cached('story:' + u.href, HOUR, async () => readStory(await open(u))).catch(e => ({ ok: false, why: /not found/.test(e.message) ? 'not found' : 'blocked', url: u.href }));
 }
 
 /* ---------- handler ---------- */

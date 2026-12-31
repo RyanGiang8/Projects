@@ -85,7 +85,7 @@ export function fromPages(pages) {
   return rows.length && (told >= 2 || solid >= 2 && solid * 2 >= rows.length) ? { kind: 'holdings', rows, notes: [], off: notes } : null;
 }
 
-const HEAD = { account: /^(account|acct|registration|compte)( ?(type|name|nickname|number|no\.?|#))?$/i, symbol: /^(symbol|ticker|symbole)/i, name: /^(security|name|description|company|holding|investment|titre)/i, qty: /^(quantity|qty|shares|units|quantit)/i, avg: /(average|avg|unit).*(price|cost)|(price|cost).*(average|avg|per share|each)/i, cost: /cost basis|book (value|cost)|total cost/i, price: /^(last|market|current|closing)?\s*price|^prix/i, value: /market value|current value|^value$/i, currency: /currency|devise|^ccy$/i, action: /^(action|activity|type|transaction type|side|transaction)$/i, date: /date/i, fee: /commission|fee/i, exchange: /exchange|market$/i };
+const HEAD = { account: /^(account|acct|registration|compte)( ?(type|name|nickname|number|no\.?|#))?$/i, symbol: /^(symbol|ticker|symbole)/i, name: /^(security|name|description|company|holding|investment|titre)/i, qty: /^(quantity|qty|shares|units|quantit)/i, avg: /(average|avg|unit).*(price|cost)|(price|cost).*(average|avg|per share|each)/i, cost: /cost basis|book (value|cost)|total cost/i, price: /^(last|market|current|closing)?\s*price|^prix/i, value: /market value|current value|^value$/i, currency: /currency|devise|^ccy$/i, action: /^(action|activity|type|transaction type|side|transaction)$/i, date: /date/i, fee: /commission|fee/i, amount: /^(net |total |gross |settlement )?(amount|proceeds)/i, exchange: /exchange|market$/i };
 function table(text) {
   const out = []; let r = [''], q = false; const sep = (text.split('\n').find(l => /\d/.test(l) || l.includes(',')) || '').includes('\t') ? '\t' : /^[^,\n]*;[^\n]*;/m.test(text) ? ';' : ',';
   for (let i = 0; i < text.length; i++) { const c = text[i]; if (q) { if (c === '"') { if (text[i + 1] === '"') { r[r.length - 1] += '"'; i++; } else q = false; } else r[r.length - 1] += c; } else if (c === '"') q = true; else if (c === sep) r.push(''); else if (c === '\n') { out.push(r); r = ['']; } else if (c !== '\r') r[r.length - 1] += c; }
@@ -93,20 +93,28 @@ function table(text) {
 }
 export function fromCsv(text) {
   const all = table(text.replace(/^\ufeff/, '')), at = all.findIndex((r, i) => i < 25 && r.some(c => HEAD.qty.test(c)) && r.some(c => HEAD.symbol.test(c) || HEAD.name.test(c))); if (at < 0) return null;
-  const col = {}, held = []; all[at].forEach((h, i) => { if (HEAD.account.test(h)) return void held.push(i); for (const k of ['symbol', 'avg', 'cost', 'value', 'price', 'qty', 'currency', 'action', 'fee', 'exchange', 'date', 'name']) if (col[k] === undefined && HEAD[k].test(h)) { col[k] = i; break; } });
+  const col = {}, held = []; all[at].forEach((h, i) => { if (HEAD.account.test(h)) return void held.push(i); for (const k of ['symbol', 'avg', 'cost', 'value', 'price', 'qty', 'currency', 'action', 'fee', 'exchange', 'date', 'amount', 'name']) if (col[k] === undefined && HEAD[k].test(h)) { col[k] = i; break; } });
+  const sums = all[at].map((h, i) => HEAD.amount.test(h) ? [/^net/i.test(h) ? 0 : 1, i] : null).filter(Boolean).sort((a, b) => a[0] - b[0]).map(x => x[1]); // the net amount first: some files leave the others at zero
   const get = (r, k) => col[k] === undefined ? '' : r[col[k]] || '', num = s => /\d/.test(s) ? n(s.replace(/[^\d.,()\-]/g, '')) : null, body = all.slice(at + 1), notes = [], base = moneyOf(all.slice(0, at).flat().join(' ')); let rows = [];
   const who = r => ({ symbol: (get(r, 'symbol').toUpperCase().match(/[A-Z0-9][A-Z0-9.\-]*/) || [''])[0], name: tidy(get(r, 'name')), currency: get(r, 'currency').toUpperCase().match(/[A-Z]{3}/)?.[0] || moneyOf(r.join(' ')) || base, toronto: /TSX|toronto/i.test(get(r, 'exchange')), account: held.map(i => r[i] || '').join(' ').trim() });
   if (col.action !== undefined && col.date !== undefined) {
     // a list of trades: the holding is what they add up to
-    const by = new Map(); let other = 0;
+    const by = new Map(), divs = []; let other = 0;
     for (const r of body) {
       const act = get(r, 'action'), type = /buy|bought|achat|purchase|reinvest|drip/i.test(act) ? 'buy' : /sell|sold|vente/i.test(act) ? 'sell' : '', q = Math.abs(num(get(r, 'qty')) || 0), p = Math.abs(num(get(r, 'price')) || 0), d = get(r, 'date').match(/20\d\d-\d\d-\d\d/)?.[0] || day(get(r, 'date'));
-      const w = who(r); if (!type || !q || !d || !(w.symbol || w.name)) { other++; continue; }
-      const k = (w.symbol || w.name) + w.currency + w.account; if (!by.has(k)) by.set(k, row({ ...w, trades: [] })); by.get(k).trades.push({ date: d, type, shares: q, price: p, fee: Math.abs(num(get(r, 'fee')) || 0) });
+      const w = who(r), k = (w.symbol || w.name) + w.currency + w.account, told = act + ' ' + get(r, 'name'), held_ = !type && /withh|retenue|\bnra\b/i.test(told) || !type && /\btax\b|imp[oô]t/i.test(act), paid = !type && (held_ || /dividend|distribution|\bdiv\b|dividende/i.test(act)) ? (v => held_ ? -Math.abs(v) : /revers|correct|cancel|annul/i.test(told) ? -Math.abs(v) : v)(sums.map(i => num(r[i] || '')).find(v => v) ?? num(get(r, 'value')) ?? q * p) : 0; // tax held back, or one taken back, comes off
+      if (paid && d && (w.symbol || w.name)) { divs.push([k, { date: d, amount: Math.round(paid * 100) / 100 }, w]); continue; }
+      if (!type || !q || !d || !(w.symbol || w.name)) { other++; continue; }
+      if (!by.has(k)) by.set(k, row({ ...w, trades: [] })); by.get(k).trades.push({ date: d, type, shares: q, price: p, fee: Math.abs(num(get(r, 'fee')) || 0) });
+    }
+    const net = new Map(); for (const [k, x, w] of divs) { if (!net.has(k)) net.set(k, { w, l: [] }); const l = net.get(k).l, same = l.find(y => y.date === x.date && Math.sign(y.amount) !== Math.sign(x.amount)); if (same) same.amount = Math.round((same.amount + x.amount) * 100) / 100; else l.push(x); }
+    for (const [k, { w, l }] of net) {
+      for (const x of l.filter(x => x.amount < 0)) { const y = l.filter(y => y.amount >= -x.amount - .005 && y.date <= x.date).sort((a, b) => a.date < b.date ? 1 : -1)[0]; if (y) y.amount = Math.round((y.amount + x.amount) * 100) / 100; else other++; }
+      const good = l.filter(x => x.amount > 0); if (!good.length) continue; if (!by.has(k)) by.set(k, row({ ...w, trades: [], only: true })); by.get(k).divs = good; // dividends on something bought before this file begins
     }
     rows = [...by.values()]; if (!rows.length) return null;
-    for (const h of rows) { let s = 0, c = 0, short = false; h.trades.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.type === 'buy' ? -1 : 1); for (const t of h.trades) if (t.type === 'buy') { s += t.shares; c += t.shares * t.price + t.fee; } else { if (t.shares > s + 1e-6) short = true; c -= s ? c / s * Math.min(s, t.shares) : 0; s = Math.max(0, s - t.shares); } h.shares = +s.toFixed(6); h.avg = s ? c / s : 0; h.price = h.trades[h.trades.length - 1].price; if (short) { h.on = false; h.flags.push('More was sold than bought here, so earlier trades are missing'); } }
-    if (other) notes.push(`${other === 1 ? '1 line that isn’t a trade was' : `${other} lines that aren’t trades were`} left out, such as dividends.`);
+    for (const h of rows) { let s = 0, c = 0, short = false; h.trades.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.type === 'buy' ? -1 : 1); for (const t of h.trades) if (t.type === 'buy') { s += t.shares; c += t.shares * t.price + t.fee; } else { if (t.shares > s + 1e-6) short = true; c -= s ? c / s * Math.min(s, t.shares) : 0; s = Math.max(0, s - t.shares); } h.shares = +s.toFixed(6); h.avg = s ? c / s : 0; h.price = h.trades.at(-1)?.price ?? null; if (short) { h.on = false; h.flags.push('More was sold than bought here, so earlier trades are missing'); } }
+    if (other) notes.push(`${other === 1 ? '1 line that isn’t a trade was' : `${other} lines that aren’t trades were`} left out, such as deposits.`);
     return { kind: 'holdings', rows, notes };
   }
   for (const r of body) {
@@ -121,9 +129,10 @@ const day = s => { const t = Date.parse(s); if (Number.isNaN(t)) return ''; cons
 /* ---------- finding each one on an exchange ----------
    One ticker can be three different things: RY in New York, RY.TO in Toronto, AAPL as a Canadian receipt. The currency
    and the price printed on the statement tell them apart. feed: { quotes(symbols) → [quote], search(text) → [result] } */
+const PRIVATE = /\d{5,}|\d{3,}[- ]\d{3,}|^\W*401\b|\b(TFSA|RR(SP|IF)|SRSP|RESP|FHSA|RDSP|LI(RA|F)|IRA|ROTH|401\(?K|ACCOUNT|A\/C|CLIENT)\b/i; // may name a person or an account: never sent out to be looked up
 const CADS = ['.TO', '.NE', '.V', '.CN'];
 export async function match(rows, feed) {
-  const forms = r => { const s = r.symbol; if (!s) return []; if (/\.(TO|NE|V|CN|L|PA|DE|AS)$|-(USD|CAD)$/.test(s)) return [s]; const b = s.replace(/\.(?=[A-Z]{1,3}$)/, '-'); return [...(r.currency === 'USD' || r.toronto ? [] : CADS.map(x => b + x)), ...(r.currency === 'CAD' ? [] : [b]), ...(r.toronto ? [b + '.TO'] : []), ...(r.currency === 'GBP' || r.currency === 'GBX' ? [b + '.L'] : [])]; };
+  const forms = r => { const s = r.symbol; if (!s || /^[A-Z]{0,3}\d{5,}(-\d+)?$/.test(s)) return []; /* an account number, not a ticker */ if (/\.(TO|NE|V|CN|L|PA|DE|AS)$|-(USD|CAD)$/.test(s)) return [s]; const b = s.replace(/\.(?=[A-Z]{1,3}$)/, '-'); return [...(r.currency === 'USD' || r.toronto ? [] : CADS.map(x => b + x)), ...(r.currency === 'CAD' ? [] : [b]), ...(r.toronto ? [b + '.TO'] : []), ...(r.currency === 'GBP' || r.currency === 'GBX' ? [b + '.L'] : [])]; };
   const book = new Map(), ask = async l => { l = [...new Set(l)].filter(s => !book.has(s)); for (let i = 0; i < l.length; i += 60) try { for (const q of await feed.quotes(l.slice(i, i + 60))) book.set(q.symbol, q); } catch { throw new Error('offline'); } };
   const fits = (r, q) => q && q.price > 0 && (!r.currency || q.currency === r.currency || r.currency === 'GBX' && q.currency === 'GBp'), far = (r, q) => r.price ? Math.abs(Math.log(q.price / r.price)) : .3;
   const best = (r, list) => list.map(s => book.get(s)).filter(q => fits(r, q)).map((q, i) => [Math.round(far(r, q) * 8), i, q]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]?.[2];
@@ -134,7 +143,7 @@ export async function match(rows, feed) {
     let q = best(r, forms(r)), guessed = false;
     if (!q || r.price && far(r, q) > 1) {
       const words = r.name.replace(/\b(INC|CORP|CORPORATION|LTD|CO|PLC|COM|CL(ASS)? [A-C]|SUB(ORDINATE)? ?V(TG|OTING)?|SHARES?|SHS|UNITS?|ORD|NEW|ADR)\b\.?/gi, ' ').replace(/[^\p{L}\p{N}&. ]/gu, ' ').replace(/\s+/g, ' ').trim(); let hits = [];
-      for (const t of [words, words.split(' ').slice(0, 3).join(' ')]) { if (t.length < 3 || hits.length) continue; try { hits = (await feed.search(t)).filter(h => !/INDEX|CURRENCY|FUTURE/.test(h.type)).map(h => h.symbol); } catch { /* asked by hand below */ } }
+      for (const t of [words, words.split(' ').slice(0, 3).join(' ')]) { if (t.length < 3 || hits.length || PRIVATE.test(r.name)) continue; try { hits = (await feed.search(t)).filter(h => !/INDEX|CURRENCY|FUTURE/.test(h.type)).map(h => h.symbol); } catch { /* asked by hand below */ } }
       // the search favours New York. The same letters in Toronto are looked at too when the holding is in Canadian dollars
       const more = r.currency === 'CAD' ? hits.filter(s => !/\./.test(s)).slice(0, 4).map(s => s + '.TO') : []; await ask([...hits.slice(0, 8), ...more]);
       const g = best(r, [...hits, ...more]); if (g && (!q || far(r, g) < far(r, q))) { q = g; guessed = true; }

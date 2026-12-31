@@ -2,7 +2,7 @@
    A headline opens a preview here in the app; the story itself is read at the newsroom that wrote it.
    Every story keeps its source, its age and its link. Nothing here explains or advises: key points are the article's own sentences. */
 import * as S from './store.js';
-import { html, raw, $, cash, round, signed, pct, tone, date, icon, ghost } from './ui.js';
+import { html, raw, $, cash, round, signed, pct, tone, date, icon, ghost, tell } from './ui.js';
 
 /* ---------- sections ---------- */
 export const TOPICS = { technology: ['Technology', 'Technology'], financials: ['Banks and finance', 'Financial Services'], energy: ['Energy', 'Energy'], materials: ['Mining and materials', 'Basic Materials'], industrials: ['Industrials and transport', 'Industrials'], consumer: ['Retail and consumer', 'Consumer Cyclical', 'Consumer Defensive'], healthcare: ['Health care', 'Healthcare'], realestate: ['Real estate', 'Real Estate'], utilities: ['Utilities', 'Utilities'], communications: ['Media and telecom', 'Communication Services'], crypto: ['Crypto', 'Crypto'] };
@@ -76,7 +76,7 @@ export default function makeNews(ctx) {
   const seen = new Set(); // opened during this visit
   /* a quote mark that opens a headline hangs outside the margin */
   const hangs = t => ({ '\u201c': 'hang', '\u2018': 'hang one' })[curly(t)[0]] || '';
-  const link_ = (i, cls) => { known.set(i.link, i); return html`<a class="t ${cls || ''} ${hangs(i.title)} ${seen.has(i.link) ? 'seen' : ''}" href="${i.link}" target="_blank" rel="noopener noreferrer" aria-haspopup="dialog">${curly(i.title)}</a>`; };
+  const link_ = (i, cls) => { known.set(i.link, i); return html`<a class="t ${cls || ''} ${hangs(i.title)} ${seen.has(i.link) ? 'seen' : ''}" href="${web(i.link)}" target="_blank" rel="noopener noreferrer" aria-haspopup="dialog">${curly(i.title)}</a>`; };
   const move = (s, p = S.quote(s)?.changePct) => html`<span class="${tone(p)}" data-day="${s}">${pct(p)}</span>`;
   const by = (i, extra = '') => html`<p class="by"><b>${sourceOf(i)}</b> <time datetime="${new Date(i.time).toISOString()}">${ago(i.time)}</time>${i.also?.length ? html` <span>Also in ${i.also.slice(0, 2).join(' and ')}</span>` : ''}${extra}</p>`;
   const tag = i => i.opinion ? html` <span class="tagk">Opinion</span>` : i.kind === 'official' ? html` <span class="tagk">Official</span>` : i.kind === 'picks' ? html` <span class="tagk">Stock pick</span>` : i.kind === 'release' ? html` <span class="tagk">Press release</span>` : '';
@@ -126,7 +126,7 @@ export default function makeNews(ctx) {
 
   /* ---------- national figures and dates ---------- */
   /* where most rows share a source it is named once above them, and only the others name their own. Every row opens its own table */
-  const ext = (href, body, cls = '') => html`<a class="${cls}" href="${href}" target="_blank" rel="noopener noreferrer">${body}</a>`;
+  const ext = (href, body, cls = '') => html`<a class="${cls}" href="${web(href)}" target="_blank" rel="noopener noreferrer">${body}</a>`;
   const shared = l => { const n = {}; l.forEach(x => { n[x.source] = (n[x.source] || 0) + 1; }); return Object.keys(n).find(k => n[k] > 1 && n[k] * 2 > l.length) || ''; };
   const against = f => f.was == null ? '' : `was ${amount(f, f.was)}`;
   const FULL = { food: 'Grocery prices', dining: 'Restaurant prices', rent: 'Rents', gas: 'Regular gas', inflation: 'Inflation' };
@@ -301,6 +301,7 @@ export default function makeNews(ctx) {
   const opened = new Map(); let sheet = null, titled = '';
   const asked = () => new URLSearchParams(location.search).get('story') || '';
   const where = l => { const q = new URLSearchParams(location.search); if (l) q.set('story', l); else q.delete('story'); return location.pathname + (q.size ? '?' + q : '') + location.hash; };
+  const web = l => reading(l) ? l : '#/news';
   const reading = l => { try { return /^https?:$/.test(new URL(l).protocol); } catch { return false; } };
   /* what the article itself says, asked once a visit. An answer that never came may be asked for again */
   function previewOf(i) {
@@ -379,7 +380,7 @@ export default function makeNews(ctx) {
     d.addEventListener('touchend', up); d.addEventListener('touchcancel', up);
   }
   const beside_ = () => { const l = onPage(), n = l.indexOf(sheet.now); return n < 0 ? {} : { '-1': l[n - 1], 1: l[n + 1] }; };
-  function step(n) { const to = sheet && beside_()[n]; if (!to) return; openStory(known.get(to)); const b = $('.ns-body', sheet.d); b.classList.remove('on1', 'on-1'); void b.offsetWidth; b.classList.add('on' + n); }
+  function step(n) { const to = sheet && beside_()[n]; if (!to) return; openStory(known.get(to)); const b = $('.ns-body', sheet.d); b.classList.remove('on1', 'on-1'); void b.offsetWidth; b.classList.add('on' + n); tell([$('.ns-at', sheet.d).textContent, $('h2', sheet.d).textContent].filter(Boolean).join('. ')); }
   const paging = () => {
     if (!sheet) return; const a = beside_(), l = onPage(), n = l.indexOf(sheet.now); $('.ns-at', sheet.d).textContent = n < 0 || l.length < 2 ? '' : `${n + 1} of ${l.length}`; $('header', sheet.d).classList.toggle('alone', !a[1] && !a['-1']);
     sheet.d.querySelectorAll('[data-step]').forEach(b => { const no = !a[b.dataset.step]; if (no && b === document.activeElement) $('h2', sheet.d).focus({ preventScroll: true }); b.disabled = no; });
@@ -392,7 +393,7 @@ export default function makeNews(ctx) {
     const { d } = sheet, body = $('.ns-body', d), foot = $('footer', d), paged = sheet.full && document.activeElement?.dataset?.step; sheet.full = true; sheet.now = i.link; body.scrollTop = 0;
     const top = (a, dek) => html`<h2 id="ns-title" class="${hangs(i.title)}" tabindex="-1">${i.title ? curly(i.title) : html`<span class="sr">Loading the story</span>`}</h2>${i.title ? credit(i, a) : ''}${dek ? html`<p class="n-dek">${curly(dek)}</p>` : ''}`;
     const name = a => a?.ok && !a.from && a.url !== i.link && a.site || i.source; // found again at the newsroom itself: its own name
-    const button = a => { foot.innerHTML = html`<a class="solid" href="${a?.url && a.url !== a.fromUrl && reading(a.url) ? a.url : i.link}" target="_blank" rel="noopener noreferrer">Read at ${name(a)}</a><button type="button" class="icon ns-save" data-v="${i.link}">${icon('save')}</button>`; savedNow(i.link); };
+    const button = a => { foot.innerHTML = html`<a class="solid" href="${a?.url && a.url !== a.fromUrl && reading(a.url) ? a.url : web(i.link)}" target="_blank" rel="noopener noreferrer">Read at ${name(a)}</a><button type="button" class="icon ns-save" data-v="${i.link}">${icon('save')}</button>`; savedNow(i.link); };
     const open = () => { document.title = curly(i.title); seen.add(i.link); known.set(i.link, i); main.querySelectorAll('a[target=_blank]').forEach(a => { if (a.getAttribute('href') === i.link) a.classList.add('seen'); }); button(); };
     body.innerHTML = html`${top(null, i.dek)}<div class="ns-wait">${ghost.lines(3, 'Loading the key points')}</div>`; foot.replaceChildren(); if (i.title) open(); paging();
     if (!paged) $('h2', body).focus({ preventScroll: true });

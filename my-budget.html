@@ -2,6 +2,7 @@
 <html lang="en-CA">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval' 'sha256-9M/r8ozOjnbTpYRcCISBUMrFeGkDXc+1cjiSOYPnmak=' 'sha256-QBOXxhLPYx3+J/mgyB50oEqKt7vPxcWBX+bcL2wqZO8=' 'sha256-8upkYFV0Snf8dhB0T8OGtqoI2Y3oIdA3phHzdGnbdcY='">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Budget | Ryan Giang</title>
 <meta name="description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian or US dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
@@ -9,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ryan Giang">
 <meta property="og:title" content="My Budget | Ryan Giang">
-<meta property="og:description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian or US dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
+<meta property="og:description" content="Spending, bills, goals and investments in one place. No sign-up, no bank login, and your numbers stay in your browser.">
 <meta property="og:url" content="https://ryangiang.com/my-budget">
 <meta property="og:image" content="https://ryangiang.com/og/og-my-budget.jpg">
 <meta property="og:image:width" content="1200">
@@ -22,14 +23,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" id="type">
+<script>{const l=document.getElementById('type');l.sheet?l.media='all':l.onload=()=>{l.media='all'}}</script>
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap"></noscript>
 <link rel="manifest" href="/assets/ledger/manifest.json">
 <script>try{let s=localStorage.getItem('mb_first');if(!s&&!localStorage.getItem('ledger_v3'))s=/^(America\/(New_York|Chicago|Denver|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome|Adak|Detroit|Boise|Menominee|Metlakatla|Yakutat|(Indiana|Kentucky|North_Dakota)\/\w+)|Pacific\/Honolulu|US\/\w+)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone)?'VTI,MSFT,XOM,NVDA,AAPL,BTC-USD,GOOGL,VOO,COST,^GSPC,^IXIC,^DJI,^RUT,AMZN,META,AVGO,TSLA,BRK-B,JPM,LLY,V,WMT,MA,NFLX,ORCL,JNJ,HD,PG,BAC,KO,DIS,AMD,CVX,USDCAD=X':'XEQT.TO,RY.TO,ENB.TO,SHOP.TO,AAPL,BTC-CAD,CNR.TO,VFV.TO,NVDA,^GSPTSE,^GSPC,^IXIC,^DJI,MSFT,GOOGL,AMZN,META,AVGO,TSLA,TD.TO,BRK-B,JPM,LLY,V,WMT,BN.TO,MA,XOM,COST,NFLX,ORCL,BMO.TO,CNQ.TO,BNS.TO,USDCAD=X';if(s){let u='/api/market?'+new URLSearchParams({op:'quotes',symbols:s});mbFirst={url:u,got:fetch(u,{cache:'no-store',signal:AbortSignal.timeout(15e3)}).then(r=>r.ok?r.json():null).then(d=>{if(d&&window.mbFirst)mbFirst.data=d;return d}).catch(()=>null)}}}catch(e){}</script>
-<link rel="stylesheet" href="/assets/ledger/mb-FX7JPB7H.css">
-<link rel="modulepreload" href="/assets/ledger/mb-XPGIBZGJ.js">
-<link rel="modulepreload" href="/assets/ledger/mb-5ZT67TOB.js">
-<link rel="modulepreload" href="/assets/ledger/mb-VKYSYZFI.js">
+<link rel="stylesheet" href="/assets/ledger/mb-52VND537.css">
+<link rel="modulepreload" href="/assets/ledger/mb-FVHHOGAO.js">
+<link rel="modulepreload" href="/assets/ledger/mb-SAD6W5SZ.js">
+<link rel="modulepreload" href="/assets/ledger/mb-IQUPPKDV.js">
 <script>if(!/^#\/(portfolio|research|news)/.test(location.hash))document.documentElement.classList.add('quiet-top')</script>
 </head>
 <body>
@@ -55,14 +57,14 @@
       <button type="button" id="status" data-act="refresh"></button>
       <a class="icon" href="#/start" data-nav="start" aria-label="Get started and help"><span data-icon="help"></span></a>
       <button type="button" class="icon" data-act="settings" aria-label="Settings"><span data-icon="gear"></span></button>
-      <button type="button" class="solid add" data-act="add" title="Shortcut: N"><span data-icon="plus"></span>Add</button>
+      <button type="button" class="solid add" data-act="add"><span data-icon="plus"></span>Add</button>
     </div>
   </header>
 </div>
 <main id="main" tabindex="-1"></main>
 <div id="banner" hidden><div class="wrap"><p>These are sample numbers</p><button type="button" class="link" data-act="intro">How it works</button><button type="button" class="link" data-act="setup">Use my own</button></div></div>
-<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">ryangiang.com</a></li></ul></nav></div></footer>
+<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">Made by Ryan Giang</a></li></ul></nav></div></footer>
 <noscript><p style="padding:2rem">My Budget needs JavaScript to run.</p></noscript>
-<script type="module" src="/assets/ledger/mb-XPGIBZGJ.js"></script>
+<script type="module" src="/assets/ledger/mb-FVHHOGAO.js"></script>
 </body>
 </html>

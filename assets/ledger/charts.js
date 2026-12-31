@@ -26,9 +26,10 @@ const chartText = () => big() ? Math.max(1, Math.min(grown, innerWidth * .054 / 
 /* redraw on width change, stop when the element leaves the page */
 function live(node, draw) {
   let w = Math.round(node.clientWidth); if (w) draw(w); // drawn at once, so the page has its real height before anything measures it
-  const ro = new ResizeObserver(() => { if (!node.isConnected) return ro.disconnect(); const n = Math.round(node.clientWidth); if (n && n !== w) { w = n; requestAnimationFrame(() => { if (node.isConnected) draw(n); }); } });
+  const again = () => { if (!node.isConnected) return gone(); if (w) draw(w); }, gone = () => { ro.disconnect(); removeEventListener('textsize', again); }; // a chart that left the page lets go of everything
+  const ro = new ResizeObserver(() => { if (!node.isConnected) return gone(); const n = Math.round(node.clientWidth); if (n && n !== w) { w = n; requestAnimationFrame(() => { if (node.isConnected) draw(n); }); } });
   ro.observe(node);
-  addEventListener('textsize', function again() { if (!node.isConnected) return removeEventListener('textsize', again); if (w) draw(w); });
+  addEventListener('textsize', again);
 }
 function niceTicks(lo, hi, n = 4) {
   const span = hi - lo || Math.abs(hi) || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= raw), out = [];
@@ -138,9 +139,12 @@ export function flow(node, { sources: every, dests, groups = [], run, room, onHo
     const near = e => { const s = Math.round(clamp((e.offsetX - x0) / W) * STEPS); if (e.offsetX < x0 - 4) return null; let best = null, d = 7; for (const l of lines) { const q = Math.abs(l.y[s] - e.offsetY); if (q < d) { d = q; best = l; } } return best; };
     if (lots) {
       const box = $('.flow-cats', node), pick = (id, still) => {
-        const x = D.find(o => o.id === id); shown = x ? id : ''; set(x ? id : null); box.inert = !x; box.classList.toggle('open', !!x); node.querySelectorAll('button.flow-dest').forEach(a => a.setAttribute('aria-expanded', a.dataset.id === shown));
+        const x = D.find(o => o.id === id), had = box.offsetHeight; shown = x ? id : ''; set(x ? id : null); box.inert = !x; box.classList.toggle('open', !!x); node.querySelectorAll('button.flow-dest').forEach(a => a.setAttribute('aria-expanded', a.dataset.id === shown));
         if (x) box.firstElementChild.innerHTML = html`<ul>${x.items.map(d => html`<li><a href="${d.href}"><span>${d.name}</span><b>${cash(d.amount)}</b>${icon('next')}</a></li>`)}</ul>`;
-        if (x && !still) setTimeout(() => box.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }), 300);
+        if (!x || still) return;
+        // the page moves along with the list, to where its end will be
+        const full = box.firstElementChild.scrollHeight, nav = $('#nav')?.getBoundingClientRect(), end = nav && nav.top > innerHeight / 2 ? nav.top : innerHeight, by = box.getBoundingClientRect().top + full + 14 - end; if (by > 0) scrollBy({ top: by, behavior: calm() ? 'auto' : 'smooth' });
+        if (had > 4 && full !== had && !calm()) box.animate([{ height: had + 'px', overflow: 'hidden' }, { height: full + 'px', overflow: 'hidden' }], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
       };
       node.querySelectorAll('button.flow-dest').forEach(a => { a.onclick = () => pick(shown === a.dataset.id ? '' : a.dataset.id); });
       cv.onclick = e => { const l = near(e), only = l && D.find(o => o.id === l.id).items; if (only && !only[1]) location.hash = only[0].href; else pick(l && l.id !== shown ? l.id : ''); }; pick(shown, true); return;
@@ -157,6 +161,23 @@ export function flow(node, { sources: every, dests, groups = [], run, room, onHo
 }
 
 /* ---------- line chart: crosshair, arrow keys, optional headline pins ---------- */
+/* another range of the same chart: the line that is there bends into the new one, instead of going blank and being drawn again.
+   What each chart shows is kept as heights at 100 steps across, so a second tap carries on from the shape on screen */
+const shapes = new Map(), AT = 100;
+export const unshape = () => shapes.clear(); // a new page: nothing on it was there before
+const sampled = pts => { if (pts.length < 2 || pts.some(p => p[1] == null)) return null; let i = 0; const a = pts[0][0], b = pts[pts.length - 1][0]; return Array.from({ length: AT }, (_, k) => { const x = a + (b - a) * k / (AT - 1); while (i < pts.length - 2 && pts[i + 1][0] < x) i++; const [p, q] = [pts[i], pts[i + 1]]; return p[1] + (q[1] - p[1]) * (q[0] - p[0] ? Math.min(1, (x - p[0]) / (q[0] - p[0])) : 0); }); };
+export function bend(svg) {
+  const s = shapes.get(svg.parentNode?.id); if (s?.svg === svg && s.going) return true; if (!s?.from || s.svg !== svg || s.from.length !== s.to.length || s.from.some(v => !v) || s.to.some(v => !v)) return false;
+  const lines = [...svg.querySelectorAll('.ln,.lnd')], fills = [...svg.querySelectorAll('.ar')], ring = svg.querySelector(':scope>.ring'), ends = [...lines, ...fills].map(p => p.getAttribute('d')), cy = ring?.getAttribute('cy'), t0 = performance.now(), { x0, x1, base } = s;
+  const d = ys => 'M' + ys.map((y, k) => (x0 + (x1 - x0) * k / (AT - 1)).toFixed(1) + ' ' + y.toFixed(1)).join('L'), from = s.from;
+  svg.querySelectorAll('text').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 })); svg.querySelectorAll('.pin,.ref').forEach(e => e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 200, fill: 'backwards' }));
+  const step = now => {
+    if (!svg.isConnected || s.svg !== svg) return; const t = Math.min(1, Math.max(0, (now - t0) / 320)), e = 1 - (1 - t) ** 4; s.live = s.to.map((l, i) => l.map((y, k) => from[i][k] + (y - from[i][k]) * e));
+    if (t === 1) { s.live = null; [...lines, ...fills].forEach((p, i) => p.setAttribute('d', ends[i])); ring?.setAttribute('cy', cy); return; }
+    lines.forEach((p, i) => s.live[i] && p.setAttribute('d', d(s.live[i]))); fills.forEach((p, i) => p.setAttribute('d', d(s.live[i]) + `L${x1} ${base}L${x0} ${base}Z`)); ring?.setAttribute('cy', s.live[0][AT - 1]); requestAnimationFrame(step);
+  };
+  s.going = true; step(t0); return true; // asked twice for one tap: the second would take the half-way line for the final one
+}
 export function line(node, { series, height = 240, label, yFmt = axis, vFmt = cash, xFmt = x => date(x), tipX = x => date(x, 'mdy'), xTicks, zero, refs: marks_ = [], pins = [], band, floor }) {
   const xs = series[0]?.points.map(p => p[0]) || [];
   if (xs.length < 2) { node.innerHTML = '<p class="empty">Not enough history to draw yet.</p>'; return []; }
@@ -182,6 +203,7 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
       el('text', { x: m.l + 6, y: hits(up - 11 * z, up + 3) > hits(under - 11 * z, under + 3) && under < height - m.b ? under : up, class: 'reftext' }, svg).textContent = r.label; });
     series.forEach(s => { if (s.area && lo === 0 || s.fill) el('path', { d: path(s.points) + `L${X(xb)} ${Y(lo)}L${X(xa)} ${Y(lo)}Z`, fill: s.color, opacity: .1, class: 'ar' }, svg); });
     series.forEach(s => el('path', { d: path(s.points), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', class: s.dash ? 'lnd' : 'ln', ...(s.dash ? { 'stroke-dasharray': '2 5' } : {}) }, svg));
+    if (node.id) { const old = shapes.get(node.id), flat = l => l && l.map(y => Y(Math.min(hi, y))); shapes.set(node.id, { svg, from: old && old.width === width && old.height === height ? old.live || old.to : null, to: series.map(s => flat(sampled(s.points))), x0: m.l, x1: width - m.r, base: Y(lo), width, height }); if (old?.live) queueMicrotask(() => bend(svg)); } // new prices came while it was still bending: it carries on
     const last = series[0].points[xs.length - 1]; el('circle', { cx: X(last[0]), cy: Y(last[1]), r: 4.5, fill: series[0].color, class: 'ring' }, svg);
     const cross = el('g', { class: 'cross', visibility: 'hidden' }, svg), v = el('line', { y1: m.t, y2: m.t + h }, cross), dots = series.map(s => el('circle', { r: 4.5, fill: s.color, class: 'ring' }, cross));
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; node.append(tip);
@@ -196,10 +218,17 @@ export function line(node, { series, height = 240, label, yFmt = axis, vFmt = ca
       tip.replaceChildren(); const head = document.createElement('span'); head.className = 'tip-x'; head.textContent = tipX(xs[i]); tip.append(head);
       series.forEach((s, k) => { const y = s.points[i]?.[1]; dots[k].setAttribute('visibility', y == null ? 'hidden' : 'inherit'); if (y == null) return; dots[k].setAttribute('cx', x); dots[k].setAttribute('cy', Y(Math.min(hi, y))); const r = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), nm = document.createElement('span'); key.style.background = s.color; b.textContent = vFmt(y); nm.textContent = s.name; r.append(key, b, nm); tip.append(r); });
       (byX.get(i) || []).slice(0, 3).forEach(p => { const q = document.createElement('p'); q.textContent = p.title; tip.append(q); });
-      tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(width - w, x + (x > width / 2 ? -w - 12 : 12))) + 'px'; tip.style.top = m.t + 'px';
+      tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(width - w, touch ? x - w / 2 : x + (x > width / 2 ? -w - 12 : 12))) + 'px'; tip.style.top = (touch ? Math.min(m.t, m.t - tip.offsetHeight + 4) : m.t) + 'px';
     };
+    let touch = false, down = null;
     const hide = () => { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; at = -1; };
-    svg.onpointermove = svg.onpointerdown = e => { const r = svg.getBoundingClientRect(); show(nearest(xa + (e.clientX - r.left - m.l) / W * (xb - xa))); };
+    // a finger may only be passing on its way down the page: it reads the chart once it taps, or moves sideways
+    svg.onpointerdown = svg.onpointermove = svg.onpointerup = e => {
+      touch = e.pointerType === 'touch'; if (e.type === 'pointerdown') down = [e.clientX, false]; if (e.type === 'pointerup' && !touch) return;
+      if (touch && e.type !== 'pointerup' && !(down && (down[1] ||= Math.abs(e.clientX - down[0]) > 6))) return;
+      const r = svg.getBoundingClientRect(); show(nearest(xa + (e.clientX - r.left - m.l) / W * (xb - xa)));
+    };
+    svg.onpointercancel = hide;
     // a finger lifting is not a mouse leaving: what was tapped stays until the next tap somewhere else
     svg.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); }; svg.onblur = hide; const elsewhere = e => { if (!svg.isConnected) document.removeEventListener('pointerdown', elsewhere); else if (!svg.contains(e.target)) hide(); }; document.addEventListener('pointerdown', elsewhere, { passive: true });
     svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(xs.length - 1, (at < 0 ? xs.length - 1 : at) + d))); tell([tipX(xs[at]), ...series.filter(s => s.points[at]?.[1] != null).map(s => `${s.name} ${vFmt(s.points[at][1])}`), ...(byX.get(at) || []).slice(0, 3).map(p => p.title)].join(', ')); } if (e.key === 'Escape') hide(); };

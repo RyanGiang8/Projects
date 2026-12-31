@@ -1,6 +1,6 @@
 /* Get started: a checklist that ticks itself off, plus a short setup for people starting from zero. */
 import * as S from './store.js';
-import { html, raw, $, cash, round, signed, date, dialog, visit, icon, options, badge, APP, inApp, safariTab } from './ui.js';
+import { html, raw, $, cash, round, signed, date, dialog, visit, icon, options, badge, APP, inApp, safariTab, onMac } from './ui.js';
 import { flow } from './charts.js';
 import { REGIONS } from './region.js';
 
@@ -20,12 +20,12 @@ export const untouched = () => !S.db.sample && !['tx', 'bills', 'goals', 'holdin
 export function nudge() {
   const l = steps(), need = l.filter(s => !s.optional), n = need.filter(s => s.done).length, next = need.find(s => !s.done);
   if (S.db.sample || S.db.settings.hideStart || !next || untouched()) return '';
-  return html`<div class="wrap"><section class="panel nudge-start"><span class="pips" aria-hidden="true">${need.map(s => html`<i class="${s.done ? 'on' : ''}"></i>`)}</span><p><b>${n} of ${need.length} set up.</b> Next: ${next.name.toLowerCase()}.</p><a class="solid" href="#/start">Continue</a><button type="button" class="icon" data-act="hidestart" aria-label="Hide setup">${icon('close')}</button></section></div>`;
+  return html`<div class="wrap"><section class="panel nudge-start"><span class="pips" aria-hidden="true">${need.map((_, i) => html`<i class="${i < n ? 'on' : ''}"></i>`)}</span><p><b>${n} of ${need.length} set up.</b> Next: ${next.name.toLowerCase()}.</p><a class="solid" href="#/start">Continue</a><button type="button" class="icon" data-act="hidestart" aria-label="Hide setup">${icon('close')}</button></section></div>`;
 }
 
 /* where numbers are typed decides where they are kept, so it is said before the first one */
 const theirs = inApp === 'another app' ? 'another app’s' : inApp + '’s';
-const keepNote = () => inApp ? html`<div class="keep-note"><p><b>You’re in ${theirs} browser.</b> Numbers you add here stay in here. Open the link in Safari or Chrome first to keep them.</p><button type="button" class="quiet" data-act="copylink">Copy the link</button></div>` : safariTab ? html`<div class="keep-note"><p><b>To keep your numbers, start from your Home Screen.</b> Tap Share, then Add to Home Screen, and open ${APP} there to carry on. Safari can clear a site you haven’t opened in about a week.</p></div>` : '';
+const keepNote = () => inApp ? html`<div class="keep-note"><p><b>You’re in ${theirs} browser.</b> Numbers you add here stay in here. Open the link in Safari or Chrome first to keep them.</p><button type="button" class="quiet" data-act="copylink">Copy the link</button></div>` : safariTab ? html`<div class="keep-note"><p><b>Put ${APP} ${onMac ? 'in your Dock' : 'on your Home Screen'} before you type anything.</b> ${onMac ? 'Open the File menu and choose Add to Dock,' : 'Tap Share, then Add to Home Screen,'} and open it there. In Safari, your numbers can be cleared after about a week away.</p></div>` : '';
 
 export default function (ctx) {
   const { ui, main } = ctx;
@@ -42,7 +42,7 @@ export default function (ctx) {
   const HOW = () => { const mouse = matchMedia('(hover:hover)').matches; return [
     ['Read the money flow', `On Home, your pay starts on the left and splits into everywhere it went. The more threads, the more money. ${mouse ? 'Point at a category to compare it with last month, or click it to see the transactions.' : innerWidth < 560 ? 'Tap a group to see what’s in it.' : 'Tap a category to see the transactions.'}`],
     ['Fix a category once', `In Activity, ${mouse ? 'click' : 'tap'} a transaction and change its category. The next one from the same place is sorted the same way.`],
-    ['Check if you can afford it', 'Plan shows what is left for everyday spending and how much that is per day until the month ends.'],
+    ['Check if you can afford it', 'Plan shows what’s left for everyday spending and how much that is per day until the month ends.'],
     ['Follow the market', `On Invest, Research and News, the board along the top shows real prices. Pause it with the button, drag it, or ${mouse ? 'click' : 'tap'} a name to see its chart and news.`],
     ['Keep your data safe', 'Everything is stored in this browser only. Download a backup from Settings now and then, and before you clear your browser or change computers.']
   ]; };
@@ -72,13 +72,14 @@ export default function (ctx) {
         <section data-pane><h3>What do you have today?</h3><p>Leave anything that doesn’t apply blank.</p>${keepNote()}<div class="two">${money('main', S.region() === 'us' ? 'Checking' : 'Chequing')}${money('save', 'Savings')}${money('card', 'Owed on credit cards')}${money('loan', 'Owed on loans')}</div><label class="field"><span>Where your money is</span><select name="region">${options(Object.entries(REGIONS), S.region())}</select><small>Sets your currency, accounts and news.</small></label></section>
         <section data-pane hidden><h3>When do you get paid?</h3><p>Use what lands in your account after tax.</p><div class="two">${money('pay', 'Each pay')}<label class="field wide-s"><span>How often</span><select name="every">${options(S.HOW_OFTEN.slice(0, 4), 'biweekly')}</select></label><label class="field" data-for="pair" hidden><span>On the</span><select name="pair">${options(S.dayPairs(), 'twice:1-15')}</select></label><label class="field"><span>Next payday</span><input type="date" name="payday" value="${S.addDays(S.today(), 7)}" min="${S.today()}"></label></div></section>
         <section data-pane hidden><h3>What do you pay every month?</h3><p>Rent, phone, internet. The date is when it’s next due.</p>${['Rent', 'Phone', 'Internet', ''].map((n, i) => bill(i, n))}</section>
-        <section data-pane hidden><h3>What would you like to spend?</h3><p id="room"></p><div class="two">${money('l-Groceries', 'Groceries')}${money('l-Food & Dining', 'Eating out')}${money('l-Transportation', 'Getting around')}${money('l-Shopping', 'Shopping')}</div><p>A guess is fine. You can change these any time in Plan.</p></section>
+        <section data-pane hidden><h3>What would you like to spend?</h3><p id="room"></p><div class="two">${money('l-Groceries', 'Groceries')}${money('l-Food & Dining', 'Food & Dining')}${money('l-Transportation', 'Transportation')}${money('l-Shopping', 'Shopping')}</div><p>A guess is fine. You can change these any time in Plan.</p></section>
         <button type="button" class="quiet" data-back hidden>Back</button>`,
       ready: (f, { steps }) => {
         const panes = [...f.querySelectorAll('[data-pane]')], pips = [...f.querySelectorAll('.pips i')], next = f.querySelector('footer .solid');
         const show = n => { at = n; panes.forEach((p, i) => { p.hidden = i !== at; }); pips.forEach((p, i) => p.classList.toggle('on', i <= at)); next.textContent = at === LAST ? 'Finish' : 'Next'; $('[data-back]', f).hidden = !at;
           if (at === LAST) { const v = Object.fromEntries(new FormData(f)), pay = S.monthlyCost({ amount: +v.pay || 0, every: v.every === 'twice' ? v.pair : v.every }), out = [0, 1, 2, 3].reduce((s, i) => s + (+v['a' + i] || 0), 0); $('#room', f).textContent = pay ? pay > out ? `Your pay is about ${round(pay)} a month. After those bills, ${round(pay - out)} is left to split up.` : `Your pay is about ${round(pay)} a month, and those bills come to ${round(out)}.` : 'Set a monthly limit for the ones you want to watch.'; }
-          panes[at].querySelector('input')?.focus(); };
+          // on a phone the keyboard would hide the question, and a screen reader should hear it before its first box
+          const h = panes[at].querySelector('h3'); h.tabIndex = -1; h.setAttribute('aria-label', `${h.textContent}, ${at + 1} of ${panes.length}`); h.focus({ preventScroll: true }); };
         f.elements.every.addEventListener('change', e => { const two = e.target.value === 'twice'; $('[data-for=pair]', f).hidden = !two; f.elements.payday.closest('label').hidden = two; });
         f.querySelector('footer').prepend($('[data-back]', f)); f.go = steps(show); $('[data-back]', f).onclick = () => f.go(at - 1); show(0);
       },
@@ -108,12 +109,12 @@ export default function (ctx) {
     dialog({
       title: `Welcome to ${APP}`, cls: 'intro',
       body: html`<div class="in-row">
-        ${panel('See where your money goes', 'One private place to track spending, plan ahead and follow what you invest. Each month is drawn as one picture, from what came in to where it went.', raw('<div class="flow" id="in-flow"></div>'), 'in-first')}
-        ${panel('Add what you spend', 'Type a purchase, or upload a bank statement, a photo or a screenshot. You check every line before it is added.', html`<div class="quiet scan">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</div><div class="in-type">farm boy 82.10 yesterday</div><div class="t-row">${badge('Groceries', S.groupOf('Groceries'))}<span class="t-d">Farm Boy<small>Groceries</small></span><b>${cash(82.1)}</b></div>`)}
-        ${panel('Plan ahead and invest', 'Set limits, bills and goals, and see what is left for each day. Follow real prices and news for what you own.', html`<div class="in-limit">${badge('Shopping', S.groupOf('Shopping'))}<b>Shopping</b><span>${round(52)} left</span><div class="meter"><i style="width:57%"></i></div></div><div class="in-bill"><span class="gut"><b>1</b><small>Jan</small></span><span>Rent</span><b>${cash(1725)}</b></div><div class="board in-board"><span class="in-wait">Prices show here once they load</span></div>`)}
+        ${panel('See where your money goes', 'Each month as one picture, from what came in to where it went.', raw('<div class="flow" id="in-flow"></div>'), 'in-first')}
+        ${panel('Add what you spend', 'Type a purchase, or upload a bank statement, a photo or a screenshot. You check every line before it’s added.', html`<div class="quiet scan">${icon('upload')}<span>Upload a receipt or statement<small>A photo, screenshot, PDF or CSV</small></span>${icon('next')}</div><div class="in-type">farm boy 82.10 yesterday</div><div class="t-row">${badge('Groceries', S.groupOf('Groceries'))}<span class="t-d">Farm Boy<small>Groceries</small></span><b>${cash(82.1)}</b></div>`)}
+        ${panel('Plan ahead and invest', 'Set limits, bills and goals, and see what’s left for each day. Follow real prices and news for what you own.', html`<div class="in-limit">${badge('Shopping', S.groupOf('Shopping'))}<b>Shopping</b><span>${round(52)} left</span><div class="meter"><i style="width:57%"></i></div></div><div class="in-bill"><span class="gut"><b>1</b><small>Jan</small></span><span>Rent</span><b>${cash(1725)}</b></div><div class="board in-board"><span class="in-wait">Prices show here once they load</span></div>`)}
         ${panel(own ? 'Yours alone' : 'Make it yours', own ? 'Your numbers stay in this browser on this device. Download a backup from Settings now and then.' : 'The numbers you see are samples. Answer four short questions to use your own. They stay on this device.', html`<ol class="in-asks">${ASKS.map(([q], i) => html`<li><span class="no">${i + 1}</span>${q}</li>`)}</ol>`)}
       </div>`,
-      foot: html`<div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(i => html`<i class="${i ? '' : 'on'}"></i>`)}</div>${own ? '' : html`<button type="button" class="quiet" data-close>Look around first</button>`}<button type="button" class="solid in-next">Next</button><button type="${own ? 'button' : 'submit'}" class="solid in-go" ${own ? raw('data-close') : ''}>${own ? 'Done' : 'Get started'}</button>`,
+      foot: html`<div class="pips" aria-hidden="true">${[0, 1, 2, 3].map(i => html`<i class="${i ? '' : 'on'}"></i>`)}</div>${own ? '' : html`<button type="button" class="quiet" data-close>See sample numbers</button>`}<button type="button" class="solid in-next">Next</button><button type="${own ? 'button' : 'submit'}" class="solid in-go" ${own ? raw('data-close') : ''}>${own ? 'Done' : 'Get started'}</button>`,
       onSubmit: () => { ctx.pour(); setup(); },
       ready: f => {
         const d = f.closest('dialog'), row = $('.in-row', f), pips = [...f.querySelectorAll('.pips i')], calm = matchMedia('(prefers-reduced-motion: reduce)').matches, css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), at = () => Math.round(row.scrollLeft / (row.clientWidth || 1));

@@ -17,3 +17,13 @@ export function slide(root = document) {
       t.animate([{ transform: `translate(${from.x}px,${now.y}px)`, width: from.w + 'px' }, { transform: `translate(${now.x}px,${now.y}px)`, width: now.w + 'px' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
   });
 }
+/* a switch in a window (Spent, Received, Moved) slides the same way. The pill that moves is only there while it does */
+const picked = new WeakMap();
+document.addEventListener('change', e => {
+  const g = e.target.type === 'radio' && e.target.closest('.seg:not(:has(legend:not(.sr)))'); if (!g) return;
+  const o = g.getBoundingClientRect(), spot = i => { const r = i?.nextElementSibling?.getBoundingClientRect(); return r && { x: r.left - o.left - g.clientLeft, y: r.top - o.top - g.clientTop, w: r.width, h: r.height }; };
+  const from = spot(picked.get(g) || [...g.querySelectorAll('input')].find(i => i.defaultChecked)), to = spot(e.target); picked.set(g, e.target); g.querySelector('.thumb')?.remove();
+  if (!from?.w || !to.w || Math.abs(from.y - to.y) > 1 || from.x === to.x || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const t = document.createElement('i'); t.className = 'thumb'; t.setAttribute('aria-hidden', 'true'); Object.assign(t.style, { width: to.w + 'px', height: to.h + 'px' }); g.append(t); g.classList.add('sliding');
+  t.animate([{ transform: `translate(${from.x}px,${from.y}px)`, width: from.w + 'px' }, { transform: `translate(${to.x}px,${to.y}px)`, width: to.w + 'px' }], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }).onfinish = () => { t.remove(); g.classList.remove('sliding'); };
+});

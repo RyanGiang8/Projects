@@ -66,10 +66,11 @@ const HINTS = [
   ['Shopping', /\b(gap|roots|simons|the bay|target)\b/]
 ];
 const INCOME_HINTS = [['Salary', /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit)\b/i], ['Refunds', /\b(refund\w*|returns?(?! (of|on)\b)|returned|reimburse\w*|back from|reversal|remboursement|rebate|gst|cra|cash ?back)\b/i], ['Freelance', /\b(freelance|invoice|client|gig|photo shoot|session)\b/i], ['Investment income', /\b(dividend|interest|distribution)\b/i], ['Gifts', /\b(gift|birthday)\b/i], ['Salary', /\bgot paid\b|^(my )?pay$|^(\w+ )?bonus\b|^tips$/i]];
-const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back|got paid|reimburse(d|ment)|dividends?|gift from|birthday money|interest (earned|received|paid)|savings interest|earned interest|side gig|client paid|child benefit|scholarship|bursary|pension|winnings|back from)\b|^(my )?pay$|^(\w+ )?bonus$|^tips$|^(received|sold|earned)\b|^freelance( \w+)?$/i; // typed words that mean money came in
+const EARNED = /\b(pay ?che(ck|que)|payroll|salary|wages|direct deposit|refund|rebate|gst|cra|tax return|cash ?back|got paid|reimburse(d|ment)|dividends?|gift from|paid me|birthday money|interest (earned|received|paid)|savings interest|earned interest|side gig|client paid|child benefit|scholarship|bursary|pension|winnings|back from)\b|^(my )?pay$|^(\w+ )?bonus$|^tips$|^(received|sold|earned)\b|^freelance( \w+)?$/i; // typed words that mean money came in
 /* something sent back is money in too. "Return" alone may be a flight or a trip */
 const sentBack = d => /^returned (?!(to|from)\b)|\breturn$/i.test(d) && !/\b(flight|trip|ticket|train|bus|ferry|cab|taxi|uber|via|air|westjet|porter|via rail|go)\b/i.test(d);
-export const merchant = s => { const all = String(s || '').toLowerCase(); return all.replace(/[#*]?\d{3,}/g, ' ').replace(/[^\p{L}\p{M}& ]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') || all.trim().slice(0, 40); }; // a name with no letters in it, like 407, is itself
+const merchantOf = s => { const all = String(s || '').toLowerCase(); return all.replace(/[#*]?\d{3,}/g, ' ').replace(/[^\p{L}\p{M}& ]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ') || all.trim().slice(0, 40); }; // a name with no letters in it, like 407, is itself
+const names = new Map(); export const merchant = s => { let m = names.get(s); if (m === undefined) { if (names.size > 2e4) names.clear(); names.set(s, m = merchantOf(s)); } return m; };
 export function guessCategory(desc, type = 'expense') {
   const m = merchant(desc);
   const learned = m && db.rules[type + ':' + m];
@@ -82,6 +83,9 @@ export function guessCategory(desc, type = 'expense') {
 /* nothing in the name says what it was, and nobody has said so either */
 export const unsure = (desc, type) => !db.rules[type + ':' + merchant(desc)] && /^Other/.test(guessCategory(desc, type));
 export const learn = tx => { const m = merchant(tx.desc); if (m && tx.category) db.rules[tx.type + ':' + m] = tx.category; };
+
+/* "tim hortons" is a name, so each word gets its capital. "gas for the car" is a phrase, and only starts with one */
+const titled = s => /^[\p{Ll}\p{M}' &-]+$/u.test(s) && s.split(' ').length < 4 && !/\b(for|with|and|at|from|to|the|of|in|on|my|a|an|by)\b/.test(s) ? s.replace(/(^| )\p{L}/gu, c => c.toUpperCase()) : s[0].toUpperCase() + s.slice(1);
 
 /* ---------- typed entry: "farm boy 82.10 yesterday" ---------- */
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -101,8 +105,11 @@ export function parseEntry(text) {
   // 12/03 or 3/12/2026 can be read two ways: the one that is nearest behind today
   take(/\s(?:on\s)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=\s)/, m => {
     if (!m[3] && !/\d/.test(s.replace(m[0], ' '))) return false;
-    const made = (mo, d) => { if (!m[3]) { const k = dated(+today().slice(0, 4), mo, d), next = dated(+today().slice(0, 4) + 1, mo, d); if (k && next && k < addDays(today(), -300) && next <= addDays(today(), 60)) return next; } for (const y of m[3] ? [+(m[3].length === 2 ? '20' + m[3] : m[3])] : [+today().slice(0, 4), +today().slice(0, 4) - 1]) { const k = dated(y, mo, d); if (k && (m[3] || k <= today())) return k; } return ''; };
-    const l = [made(+m[1], +m[2]), made(+m[2], +m[1])].filter(Boolean).sort((a, b) => (m[3] ? (a > today()) - (b > today()) : 0) || Math.abs(daysBetween(a, today())) - Math.abs(daysBetween(b, today()))); if (!l.length) return false; date = l[0];
+    const both = [[+m[1], +m[2]], [+m[2], +m[1]]], now = today(), yr = +now.slice(0, 4), gap = d => Math.abs(daysBetween(d, now)), nearest = l => l.filter(Boolean).sort((a, b) => gap(a) - gap(b))[0];
+    if (m[3]) { const y = +(m[3].length === 2 ? '20' + m[3] : m[3]); date = nearest(both.map(([mo, d]) => dated(y, mo, d)).filter(d => d <= now)) || nearest(both.map(([mo, d]) => dated(y, mo, d))) || ''; if (!date) { date = now; return false; } return; }
+    const every_ = y => both.map(([mo, d]) => dated(y, mo, d)).filter(Boolean), past = [...every_(yr), ...every_(yr - 1)];
+    // the last four months first, then just into the new year, then whatever is nearest behind
+    date = nearest(past.filter(d => d <= addDays(now, 1) && d >= addDays(now, -120))) || every_(yr + 1).find(d => d <= addDays(now, 60)) || nearest(past.filter(d => d <= now)) || ''; if (!date) { date = now; return false; }
   });
   take(/\s(a|an|one|two|three|\d{1,2}) (day|week)s? ago\s/i, m => { const n = { a: 1, an: 1, one: 1, two: 2, three: 3 }[m[1].toLowerCase()] || +m[1]; date = addDays(today(), -n * (/w/i.test(m[2]) ? 7 : 1)); });
   const said = (mo, d, y) => { const n = MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1, now = +today().slice(0, 4), k = dated(+y || now, n, +d); if (!k) return false; const next = !y && dated(now + 1, n, +d); date = !y && k > addDays(today(), 1) ? dated(now - 1, n, +d) || k : next && k < addDays(today(), -300) && next <= addDays(today(), 60) ? next : k; }; // around New Year, "jan 5" is next week and not eleven months ago
@@ -141,7 +148,7 @@ export function parseEntry(text) {
   if (move) return { date, amount, type: 'transfer', category: '', ...move };
   const type = plus || EARNED.test(desc) || sentBack(desc) ? 'income' : 'expense', account = accountSaid(desc, type);
   const kept = account && desc.replace(/ from (my )?savings?( account)?$/i, ''), name_ = kept || desc;
-  return { ...(abroad ? { abroad } : {}), date, amount, desc: name_ && name_[0].toUpperCase() + name_.slice(1), type, category: guessCategory(name_, type), ...(every ? { every } : {}), ...(account ? { account } : {}) };
+  return { ...(abroad ? { abroad } : {}), date, amount, desc: name_ && titled(name_), type, category: guessCategory(name_, type), ...(every ? { every } : {}), ...(account ? { account } : {}) };
 }
 /* "bought 5 xeqt at 44.80": a trade, when the name is a ticker the app knows or is written like one */
 function tradeSaid(s) {
@@ -198,8 +205,21 @@ export const blank = (where, home) => {
   blanks.add(d); return d;
 };
 export let db = blank();
-export let market = { quotes: {}, history: {}, at: 0, historyAt: 0, rates: null };
+const noMarket = () => ({ quotes: {}, history: {}, at: 0, historyAt: 0, rates: null });
+export let market = noMarket();
 export const saveMarket = () => write(MARKET, market);
+/* Erase everything also takes what was kept beside the numbers: prices of what was owned, a damaged copy, the first Ledger's entries, news. Returns the way back, for undo */
+export function wipe() {
+  const had = [], was = market, hurt = damaged;
+  try { for (const k of Object.keys(localStorage)) if (/^(ledger_|finance_|mb_)/.test(k) && k !== KEY) { had.push([k, localStorage.getItem(k)]); localStorage.removeItem(k); } } catch { /* storage is off: nothing was kept */ }
+  market = noMarket(); damaged = null;
+  return () => { market = was; damaged = hurt; try { had.forEach(([k, v]) => localStorage.setItem(k, v)); } catch { /* prices are fetched again */ } };
+}
+
+/* What a restored backup replaced stays here until the next one, so newer numbers can still be brought back. Erasing removes it too */
+const BEFORE = 'ledger_before';
+export const setBefore = d => { try { localStorage.setItem(BEFORE, JSON.stringify({ on: today(), d })); } catch { /* no room: Undo is still there */ } };
+export const before = () => { try { const x = JSON.parse(localStorage.getItem(BEFORE)); return x?.d?.v === 3 ? x : null; } catch { return null; } };
 
 /* ---------- keeping two open tabs together ---------- */
 /* Before a save, whatever another tab stored since this one last looked is taken in record by record.
@@ -213,7 +233,7 @@ function record(b = {}, m, t) {
   const ours = new Set([...keys].filter(changed));
   TOGETHER.forEach(g => { if (g.some(changed)) g.forEach(k => ours.add(k)); });
   for (const k of keys) {
-    if (k === 'trades') m.trades = list(b.trades, m.trades, t.trades, x => x.id);
+    if (k === 'trades' || k === 'divs') m[k] = list(b[k], m[k], t[k], x => x.id);
     else if (!ours.has(k)) { if (k in t) m[k] = t[k]; else delete m[k]; }
   }
   return m;
@@ -321,13 +341,14 @@ function clean(d) {
       optional(t, 'money', str); optional(t, 'by', str); optional(t, 'cashCur', x => /^[A-Z]{3}$/.test(x)); optional(t, 'cashAmt', num); optional(t, 'seen', str); optional(t, 'nosplit', isDate); optional(t, 'typed', x => obj(x) && /^[A-Za-z]{3}$/.test(x.cur) && num(x.price)); optional(t, 'split', x => obj(x) && isDate(x.on) && x.to > 0 && x.from > 0);
     });
     if (!h.cash) h.trades.forEach(t => { if (typeof t.place !== 'string') t.place = h.account; }); // which account a trade is in used to be said once for the whole holding
+    if (h.divs !== undefined) h.divs = rows(h.divs, x => { if (!str(x.id) || !isDate(x.date) || !num(x.amount) || !(+x.amount > 0) || !/^[A-Z]{3}$/.test(x.cur)) return false; x.amount = +x.amount; text(x, 'place'); });
     if (had && !h.trades.length) h.gone = true;
   });
   d.holdings = holdings.some(h => h.gone) ? holdings.filter(h => !h.gone) : holdings;
   d.bills = rows(d.bills, b => {
     if (!str(b.id) || !['expense', 'income'].includes(b.type) || !num(b.amount) || !isEvery(b.every) || !isDate(b.next)) return false;
     b.amount = +b.amount; text(b, 'desc', 'Bill'); text(b, 'category', b.type === 'income' ? 'Salary' : 'Other'); text(b, 'account');
-    optional(b, 'day', num); optional(b, 'dayFor', isDate);
+    optional(b, 'day', num); optional(b, 'dayFor', isDate); optional(b, 'also', str);
     if (b.paid !== undefined) b.paid = rows(b.paid, r => isDate(r.due) && isDate(r.after) && r.after > r.due && (r.skip === true || str(r.id)));
   });
   d.budgets = table(d.budgets, (v, k, o) => { if (!num(v) || +v < 0) return false; o[k] = +v; return true; });
@@ -337,7 +358,7 @@ function clean(d) {
   for (const k of ['notBills', 'watch']) { const list = d[k] == null ? [] : Array.isArray(d[k]) ? d[k] : (bad++, []), good = list.filter(str); bad += list.length - good.length; d[k] = good; }
   if (Array.isArray(d.saved) && d.saved.some(x => x === true || x === null)) d.saved = d.saved.filter(x => x !== true && x !== null); // left by an earlier version, holding nothing: dropped without a word
   d.saved = rows(d.saved, x => {
-    if (!str(x.link)) return false;
+    if (!str(x.link) || !/^https?:\/\//i.test(x.link)) return false; // a story opens a web page, never anything else
     text(x, 'title', x.link); text(x, 'source'); if (!Number.isFinite(x.time)) x.time = 0; if (x.about !== undefined && !Array.isArray(x.about)) x.about = [];
   });
   d.alerts = rows(d.alerts, a => {
@@ -351,8 +372,11 @@ function clean(d) {
   d.sample = !!d.sample;
   return bad;
 }
-/* how many rows of a backup would be left out or reset if it were restored */
-export const checkFile = d => clean({ ...blank(), ...copy(d) });
+/* what is in a backup, and how many of its rows would be left out or reset if it were restored */
+export const checkFile = d => {
+  const x = { ...blank(), ...copy(d) }, bad = clean(x), n = (l, one, more = one + 's') => l.length ? `${l.length.toLocaleString('en')} ${l.length === 1 ? one : more}` : '';
+  return { bad, has: [n(x.tx.filter(t => t.type !== 'adjust'), 'transaction'), n(x.holdings, 'holding'), n(x.bills, 'bill'), n(x.goals, 'goal')].filter(Boolean) };
+};
 
 /* state.unreadable is 'blocked' or 'damaged' when saved data exists or may exist but cannot be read. state.failed: the last save did not stick.
    state.setAside: rows that could not be read; the text they were in is kept whole for download */
@@ -432,20 +456,26 @@ export function cashShort(change) {
 }
 function settleCash() {
   for (const h of db.holdings) if (h.cash) h.trades = h.trades.filter(t => !t.by);
-  for (const h of [...db.holdings]) if (!h.cash) for (const t of h.trades) if (t.money === INSIDE) {
-    const { cur, amount } = inside(h, t), place = t.place || ''; if (!(amount > 0)) continue; if (t.cashCur === home()) t.cashAmt = amount; // kept, for when home changes
+  const into = (t, type, cur, amount) => {
+    const place = t.place || '';
     let c = db.holdings.find(x => x.cash && x.currency === cur && (x.account || '').toLowerCase() === place.toLowerCase());
     if (!c) db.holdings.push(c = { id: uid(), symbol: 'Cash ' + uid(), name: 'Cash', sector: 'Cash', type: 'Cash', currency: cur, account: place, manual: 1, custom: true, cash: true, trades: [] });
-    c.trades.push({ id: 'in-' + t.id, by: t.id, type: t.type === 'sell' ? 'buy' : 'sell', shares: amount, price: 1, fee: 0, date: t.date, ...(t.fx && t.fxFor === cur ? { fx: t.fx, fxOn: t.fxOn, fxFor: cur, ...(t.fxTo ? { fxTo: t.fxTo } : {}) } : {}) });
+    c.trades.push({ id: 'in-' + t.id, by: t.id, type, shares: amount, price: 1, fee: 0, date: t.date, ...(t.fx && t.fxFor === cur ? { fx: t.fx, fxOn: t.fxOn, fxFor: cur, ...(t.fxTo ? { fxTo: t.fxTo } : {}) } : {}) });
+  };
+  for (const h of [...db.holdings]) if (!h.cash) {
+    for (const t of h.trades) if (t.money === INSIDE) { const { cur, amount } = inside(h, t); if (!(amount > 0)) continue; if (t.cashCur === home()) t.cashAmt = amount; /* kept, for when home changes */ into(t, t.type === 'sell' ? 'buy' : 'sell', cur, amount); }
+    for (const x of h.divs || []) if (x.cash) into(x, 'buy', x.cur, x.amount); // a dividend that stayed in the account
   }
   if (db.holdings.some(h => h.cash && !h.trades.length)) db.holdings = db.holdings.filter(h => !h.cash || h.trades.length);
 }
+/* prices and headlines can be fetched again, so they make room when storage is full */
+function put(text) { try { localStorage.setItem(KEY, text); } catch { for (const k of [MARKET, 'mb_news']) localStorage.removeItem(k); localStorage.setItem(KEY, text); } }
 export function save() {
   settleCash();
   db.bills.forEach(reconcile); // an entry that paid a bill may just have been deleted, or put back
   if (held) return told(false);
   stamp();
-  try { take(); if (held) return told(false); const text = JSON.stringify(db); localStorage.setItem(KEY, text); base = text; return told(true); }
+  try { take(); if (held) return told(false); const text = JSON.stringify(db); put(text); base = text; return told(true); }
   catch { return told(false); }
 }
 /* What a person added while the samples were showing. The samples are all made in one moment, and an id starts with when it was made */
@@ -464,7 +494,7 @@ export function carry(got, next) {
   for (const t of c.tx) { t.account = to(t.account); if (t.to) { t.to = to(t.to); if (t.to === t.account) continue; } next.tx.push(t); }
   c.bills.forEach(b => { b.account = to(b.account); next.bills.push(b); });
   c.goals.forEach(g => { if (g.account && !has(g.account)) { g.saved = 0; g.account = ''; } next.goals.push(g); });
-  c.holdings.forEach(h => { h.trades.forEach(t => { if (t.money) t.money = to(t.money); }); const same = next.holdings.find(x => x.symbol === h.symbol); if (same) same.trades.push(...h.trades); else next.holdings.push(h); });
+  c.holdings.forEach(h => { h.trades.forEach(t => { if (t.money) t.money = to(t.money); }); const same = next.holdings.find(x => x.symbol === h.symbol); if (same) { same.trades.push(...h.trades); if (h.divs) same.divs = [...same.divs || [], ...h.divs]; } else next.holdings.push(h); });
   c.watch.forEach(s => { if (!next.watch.includes(s)) next.watch.push(s); });
   for (const k of ['saved', 'alerts', 'screens', 'folios']) next[k] = [...(next[k] || []), ...c[k].filter(x => !(next[k] || []).some(y => same(x, y)))];
   next.rules = { ...c.rules, ...next.rules };
@@ -480,7 +510,7 @@ export function replaceAll(next) {
   db = { ...blank(), ...next }; clean(db);
   if (typed) db.accounts.forEach(a => { if (a.opening && !a.on) a.on = today(); });
   know(db);
-  try { const text = JSON.stringify(db); swaps.set(out, JSON.parse(text)); localStorage.setItem(KEY, text); base = text; state.unreadable = ''; asideSeen(); return told(true); }
+  try { const text = JSON.stringify(db); swaps.set(out, JSON.parse(text)); put(text); base = text; state.unreadable = ''; asideSeen(); return told(true); }
   catch { swaps.set(out, copy(db)); return told(false); }
 }
 if (typeof addEventListener === 'function') {
@@ -559,7 +589,9 @@ export function monthFigures(m, upto = today()) {
   out.forEach(t => { cats[t.category] = (cats[t.category] || 0) + t.amount; });
   tx.filter(t => t.type === 'income').forEach(t => { sources[t.category] = (sources[t.category] || 0) + t.amount; });
   tx.forEach(t => { const n = back.get(t.id); if (!n) return; const c = refundOf(t); cats[c] -= n; sources.Refunds -= n; if (cats[c] < .005) delete cats[c]; if (sources.Refunds < .005) delete sources.Refunds; });
-  return { income, spent, invested, left: income - spent - invested, cats, sources };
+  // whole cents, so a month where the same came in and went out leaves exactly nothing
+  const cents = n => Math.round(n * 100) / 100 || 0, i = cents(income), s = cents(spent), v = cents(invested); for (const o of [cats, sources]) for (const k in o) o[k] = cents(o[k]);
+  return { income: i, spent: s, invested: v, left: cents(i - s - v), cats, sources };
 }
 export const months = () => { const first = monthOf(db.tx.reduce((a, t) => t.date < a ? t.date : a, today())), out = []; for (let m = monthOf(today()); m >= first && out.length < 240; m = shiftMonth(m, -1)) out.push(m); return out.reverse(); }; // counted back from now, so this month is always one of them
 
@@ -664,6 +696,14 @@ function holds(acc) {
     return cents(sum);
   };
 }
+/* the last day someone, or a statement, said what an account held */
+export const saidOn = acc => db.tx.reduce((a, t) => t.type === 'adjust' && t.account === acc.id && t.date > a ? t.date : a, acc.on || '');
+/* what a statement says the account held at the end of a day */
+export function holdAt(acc, date, figure) {
+  const by = cents(figure - balance(acc, date)); if (!by) return null;
+  const t = { id: uid(), date, desc: 'Balance update', amount: by, type: 'adjust', category: '', account: acc.id, notes: '', start: 0 }; known.add(t.id); db.tx.push(t);
+  t.start = cents(figure - movesOf(acc.id).reduce((s, [d, e]) => d === date ? s + e : s, 0)); return t;
+}
 /* moves an account by an amount, at every point its balance was typed */
 export function shiftBalance(acc, by) { acc.opening = cents(acc.opening + by); for (const t of db.tx) if (anchored(t) && t.account === acc.id) t.start = cents(t.start + by); }
 /* today's balance: something dated ahead stays listed but has not happened yet */
@@ -694,8 +734,10 @@ export function tradeRate(t, cur) {
   if (settled(t, cur)) return { rate: t.fx, rough: false };
   return { rate: keptRate(t) && t.fxFor === cur ? t.fx : fx(cur), rough: t.date < today() };
 }
+/* dividends read from a broker's file, in another currency. One kept as cash has its rate already */
+const ownDivs = h => (h.divs || []).filter(x => !x.cash && x.cur !== home() && x.date <= today());
 /* today's rate stands in, and stays put, on every trade whose own day's rate is not to hand yet */
-export function standIn() { for (const h of db.holdings) { const cur = currencyOf(h), rate = cur === home() ? null : fx(cur); if (rate) for (const t of h.trades) if (!t.opening && t.date <= today() && !settled(t, cur)) { t.fx = rate; t.fxOn = t.date; t.fxFor = cur; delete t.fxTo; Object.assign(t, toHome(), t.date < today() ? { fxAbout: true } : {}); } } }
+export function standIn() { for (const h of db.holdings) { const cur = currencyOf(h), rate = cur === home() ? null : fx(cur); if (rate) for (const t of h.trades) if (!t.opening && t.date <= today() && !settled(t, cur)) { t.fx = rate; t.fxOn = t.date; t.fxFor = cur; delete t.fxTo; Object.assign(t, toHome(), t.date < today() ? { fxAbout: true } : {}); } for (const x of ownDivs(h)) { const r = fx(x.cur); if (r && !settled(x, x.cur)) { x.fx = r; x.fxOn = x.date; x.fxFor = x.cur; delete x.fxTo; Object.assign(x, toHome(), x.date < today() ? { fxAbout: true } : {}); } } } }
 /* days whose rate is still to be fetched, by rate symbol. A starting position has no real date, so it has no rate */
 export function ratesWanted() {
   const out = {}, now = today();
@@ -705,6 +747,7 @@ export function ratesWanted() {
       if (t.opening || t.date >= now) continue; if (s && !settled(t, cur)) (out[s] ||= new Set()).add(t.date);
       const p = t.typed && t.typed.cur !== cur && rateSymbol(t.typed.cur); if (p && (!t.typed.fx || t.typed.about)) (out[p] ||= new Set()).add(t.date);
     }
+    for (const x of ownDivs(h)) if (x.date < now && !settled(x, x.cur)) (out[rateSymbol(x.cur)] ||= new Set()).add(x.date);
   }
   return out;
 }
@@ -718,6 +761,7 @@ export function keepRates(got) {
       if (t.opening || settled(t, cur) || !(rates?.[t.date] > 0)) continue;
       t.fx = rates[t.date] * (cur === 'GBp' ? 0.01 : 1); t.fxOn = t.date; t.fxFor = cur; delete t.fxTo; Object.assign(t, toHome()); delete t.fxAbout; changed = true;
     }
+    for (const x of ownDivs(h)) { const r = got[rateSymbol(x.cur)]?.[x.date]; if (r > 0 && !settled(x, x.cur)) { x.fx = r; x.fxOn = x.date; x.fxFor = x.cur; delete x.fxTo; Object.assign(x, toHome()); delete x.fxAbout; changed = true; } }
   }
   if (changed) settleTyped(true);
   if (steady) { db.accounts.forEach((x, i) => { const off = cents(steady[i] - balance(x)); if (off) shiftBalance(x, off); }); if (!Object.keys(ratesWanted()).length) { delete db.settings.steady; changed = true; } }
@@ -800,7 +844,7 @@ export function folios() {
   return [...names, ...(used.has('') ? [''] : [])].map(name => ({ name, kind: name ? kindOf(name) : '', empty: !used.has(name) }));
 }
 export function renameFolio(from, to, kind) {
-  for (const h of db.holdings) if (h.cash) { if ((h.account || '') === from) h.account = to; } else { if ((h.account || '') === from) h.account = to; for (const t of h.trades) if ((t.place || '') === from) t.place = to; }
+  for (const h of db.holdings) if (h.cash) { if ((h.account || '') === from) h.account = to; } else { if ((h.account || '') === from) h.account = to; for (const t of [...h.trades, ...h.divs || []]) if ((t.place || '') === from) t.place = to; }
   for (const t of db.tx) if (t.holding && t.place === from) t.place = to;
   const f = db.folios.find(x => x.name === from); if (f) Object.assign(f, { name: to, kind }); else if (to) db.folios.push({ id: uid(), name: to, kind });
   const seen = new Set(); db.folios = db.folios.filter(x => !seen.has(x.name) && seen.add(x.name));
@@ -822,7 +866,7 @@ export function valued(place) {
     const value = rate == null ? null : p.shares * price * rate, cost = rate == null ? null : p.costCad;
     const gain = value == null || basis === 'paid' || h.cash ? null : value - cost;
     const session = sessionOf(q), move = rate != null ? dayMove(h, q, session) : null;
-    return { h, ...p, price, cur, live: !!q, basis, native: p.shares * price, value, costCad: cost, gain, gainPct: gain == null ? null : cost ? gain / cost * 100 : 0, dayPct: q?.changePct ?? null, session, today: isToday(q), around: q?.type === 'CRYPTOCURRENCY', dayGain: move ? move.gain * rate : null, dayBase: move ? move.base * rate : null, name: q?.name || h.name || h.symbol, spark: q?.spark || [], type: kindName(q?.type) || h.type || 'Other' };
+    return { h, ...p, price, cur, live: !!q, basis, native: p.shares * price, value, costCad: cost, gain, gainPct: gain == null || !cost ? null : gain / cost * 100, dayPct: q?.changePct ?? null, session, today: isToday(q), around: q?.type === 'CRYPTOCURRENCY', dayGain: move ? move.gain * rate : null, dayBase: move ? move.base * rate : null, name: q?.name || h.name || h.symbol, spark: q?.spark || [], type: kindName(q?.type) || h.type || 'Other' };
   });
   const open = rows.filter(r => r.shares > 0).sort((a, b) => !!a.h.cash - !!b.h.cash || (b.value || 0) - (a.value || 0)), sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0);
   const counted = open.filter(r => r.value != null), missing = open.filter(r => r.value == null), unpriced = counted.filter(r => r.basis === 'paid');
@@ -832,9 +876,11 @@ export function valued(place) {
   const latest = list => list.reduce((a, r) => r.session > a ? r.session : a, ''), session = latest(quoted.filter(r => !r.around)) || latest(quoted);
   const moving = quoted.filter(r => !r.session || r.session === session), left = quoted.filter(r => r.session && r.session !== session && r.shares > 0);
   const known_ = moving.length && moving.every(r => r.dayGain != null), base = known_ ? sum(moving, 'dayBase') : 0, gained = known_ ? sum(moving, 'dayGain') : 0;
+  // cash waiting in the account is part of what the day's move is a share of, as a broker counts it
+  const whole = base && cash ? Math.max(base, sum(moving.filter(r => r.shares > 0), 'value') + cash - gained) : base;
   const dayGain = known_ && (base || gained) ? gained : null, sessionToday = moving.some(r => r.session === session && r.today);
   open.forEach(r => { r.weight = value && r.value != null ? r.value / value * 100 : 0; });
-  return { rows: open, closed: rows.filter(r => !r.shares && !r.h.cash), value, cash, cost, gain, gainPct: gain == null ? null : cost ? gain / cost * 100 : 0, dayGain, dayPct: dayGain == null ? null : base ? dayGain / base * 100 : 0, session, sessionToday, left, realised: rows.some(r => !r.h.cash && r.realised && r.realisedCad == null) ? null : sum(rows.filter(r => !r.h.cash), 'realisedCad'), missing, unpriced, costRough, realisedRough };
+  return { rows: open, closed: rows.filter(r => !r.shares && !r.h.cash), value, cash, cost, gain, gainPct: gain == null || !cost ? null : gain / cost * 100, dayGain, dayPct: dayGain == null ? null : whole ? dayGain / whole * 100 : 0, session, sessionToday, left, realised: rows.some(r => !r.h.cash && r.realised && r.realisedCad == null) ? null : sum(rows.filter(r => !r.h.cash), 'realisedCad'), missing, unpriced, costRough, realisedRough };
 }
 const kindName = t => ({ EQUITY: 'Stock', ETF: 'ETF', CRYPTOCURRENCY: 'Crypto', MUTUALFUND: 'Fund' })[t];
 export const worth = () => {
@@ -867,14 +913,17 @@ export function series(from, trades, place) {
   }
   if (daysBetween(d, end) < 2) d = addDays(end, -2);
   const accounts = db.accounts.map(holds), out = [];
+  // what is held only changes on a day something was traded, so it is worked out again on those days and kept in between
+  const kept = (h, cur) => { const days = h.trades.map(t => t.date).sort(); let k = -1, p = null; return on => { let n = Math.max(k, 0); while (n < days.length && days[n] <= on) n++; if (n !== k) { k = n; p = position(h, on, cur); } return p; }; };
+  rows.forEach(x => { x.held = kept(x.r.h, x.r.cur); });
   for (; d <= end; d = addDays(d, 1)) {
     const cash = accounts.reduce((s, at) => s + at(d), 0);
     let value = 0, cost = 0;
-    for (const { r, price, rate, unit } of rows) {
-      const p = position(r.h, d); if (!p.shares) continue;
+    for (const { r, price, rate, unit, held } of rows) {
+      const p = held(d); if (!p.shares) continue;
       const f = r.cur === home() ? 1 : d === end || !rate ? fx(r.cur) : rate(d) * unit;
       const each = price && (d !== end || r.basis === 'paid') ? price(d) : r.price;
-      value += p.shares * each * (f || 0); cost += position(r.h, d, r.cur).costCad || 0;
+      value += p.shares * each * (f || 0); cost += p.costCad || 0;
     }
     out.push({ d, x: +day(d), net: cash + value, value, cost });
   }
@@ -964,11 +1013,12 @@ export function ahead(place) {
 /* Each payment of the past year times what was held the day before it, or the amount itself where it was recorded.
    `going` is what the shares held now would bring in over a year: the yield is worked out from that */
 export function dividends(place) {
-  const cut = Date.now() - 365 * 864e5, from = iso(new Date(cut)), rows = [], open = valued(place), now = today();
+  const cut = Date.now() - 365 * 864e5, from = iso(new Date(cut)), rows = [], open = valued(place), now = today(); let older = 0; // recorded more than a year ago
   for (const r of [...open.rows, ...open.closed]) {
     const past = (market.history[r.h.symbol]?.dividends || []).filter(x => x[0] > cut), rate = fx(r.cur || currencyOf(r.h)), shares = r.shares || 0;
     const full = db.holdings.find(h => h.id === r.h.id) || r.h, places = [...new Set(full.trades.map(t => t.place || ''))], here = l => place == null ? l : l.filter(x => x.place === place);
-    const typed = db.tx.filter(t => t.type === 'income' && t.holding === r.h.symbol && t.date >= from && t.date <= now), used = new Set(), at_ = t => places.includes(t.place) ? t.place : places.length === 1 ? places[0] : null;
+    const told_ = [...db.tx.filter(t => t.type === 'income' && t.holding === r.h.symbol && t.date <= now), ...(full.divs || []).filter(x => x.date <= now).map(x => ({ date: x.date, place: x.place, amount: x.amount * ((x.cur === home() ? 1 : keptRate(x) ? x.fx : fx(x.cur)) || 0) }))], typed = told_.filter(t => t.date >= from), used = new Set(), at_ = t => places.includes(t.place) ? t.place : places.length === 1 ? places[0] : null;
+    older += told_.filter(t => t.date < from && (place == null || at_(t) === place)).reduce((s, t) => s + t.amount, 0);
     if (rate == null || !past.length && !typed.length) continue;
     let year = 0, times = 0, last = null;
     for (const [at, each] of past) {
@@ -988,7 +1038,7 @@ export function dividends(place) {
     if (times || shares) rows.push({ symbol: r.h.symbol, name: r.name, times, year, going: each * shares * rate, yieldPct: r.price ? each / r.price * 100 : 0, last, shares });
   }
   const ready = open.rows.filter(r => listedSymbol(r.h)).every(r => market.history[r.h.symbol] && fx(r.cur) != null);
-  return { rows: rows.sort((a, b) => b.year - a.year || b.going - a.going), year: rows.reduce((s, r) => s + r.year, 0), going: rows.reduce((s, r) => s + r.going, 0), ready };
+  return { rows: rows.sort((a, b) => b.year - a.year || b.going - a.going), year: rows.reduce((s, r) => s + r.year, 0), going: rows.reduce((s, r) => s + r.going, 0), older, before: open.rows.concat(open.closed).some(r => !r.h.cash && r.h.trades.some(t => t.date < from)), ready };
 }
 
 /* ---------- bills and paydays: found in your history ---------- */
@@ -1097,12 +1147,16 @@ function schedule(list, every) {
 const likeName = (m, key) => !!m && !!key && (` ${m} `.includes(` ${key} `) || ` ${key} `.includes(` ${m} `));
 /* an entry that may be a bill or payday under another name, or early, but is never taken as one without asking */
 export function couldBe(b, t) {
-  if (!b.next || t.type !== b.type || t.due || t.holding || t.date > today() || db.bills.some(o => o.paid?.some(r => r.id === t.id) || o !== b && merchant(o.desc) === merchant(t.desc))) return false;
-  const off = daysBetween(b.next, t.date), close = Math.abs(t.amount - b.amount), named = likeName(merchant(t.desc), merchant(b.desc)), wide = b.every === 'weekly' ? 3 : 8; if (off < -wide || off > 12) return false;
+  if (!b.next || t.type !== b.type || t.due || t.holding || t.date > today()) return false;
+  const off = daysBetween(b.next, t.date), wide = b.every === 'weekly' ? 3 : 8; if (off < -wide || off > 12) return false; // the day first: it rules out nearly everything, and costs least
+  if (db.bills.some(o => o.paid?.some(r => r.id === t.id) || o !== b && merchant(o.desc) === merchant(t.desc))) return false;
+  const close = Math.abs(t.amount - b.amount), named = likeName(merchant(t.desc), merchant(b.desc));
   return b.type === 'income' ? close <= b.amount * .05 || named : named && close <= b.amount * .35 || t.category === b.category && t.category !== 'Other' && close < .005;
 }
-export const askedOf = b => (b = db.bills.find(x => x.id === b.id)) && db.tx.findLast(t => couldBe(b, t));
-export function paidWith(id, tx) { const b = db.bills.find(x => x.id === id); if (!b) return; reconcile(anchor(b)); moveOn(b, { id: tx }); return b; }
+export const askedOf = b => (b = db.bills.find(x => x.id === b.id)) && b.next && (([from, to]) => db.tx.findLast(t => t.date >= from && t.date <= to && couldBe(b, t)))([addDays(b.next, -12), addDays(b.next, 12)]);
+export function paidWith(id, tx) { const b = db.bills.find(x => x.id === id); if (!b) return; reconcile(anchor(b)); const due = b.next, day_ = db.tx.find(t => t.id === tx)?.date; moveOn(b, { id: tx });
+  const r = b.paid.find(x => x.due === due); if (day_ && /^(bi)?weekly$/.test(b.every) && Math.abs(daysBetween(due, day_)) > 2 && nextDate(day_, b.every) > (day_ > due ? due : '')) { b.next = b.dayFor = r.after = nextDate(day_, b.every); } // a day or two is a weekend; more is another week
+  return b; }
 /* paid on the same two days of each month, a little early when one falls on a weekend. Two weeks apart to the day is something else */
 function twiceSeen(dates, gaps) {
   if (dates.length < 4 || gaps.some(g => g < 11 || g > 19) || gaps.every(g => g % 7 === 0)) return '';
@@ -1110,19 +1164,37 @@ function twiceSeen(dates, gaps) {
   const p = [day_(dates.filter((_, i) => i % 2)), day_(dates.filter((_, i) => !(i % 2)))].sort((a, b) => a - b), e = `twice:${p[0]}-${p[1]}`; return p[0] && twoDays(e) ? e : '';
 }
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
-export function recurring() {
+/* A bill typed by hand as "Rent" shows up in the bank's file as "RENT E-TRANSFER", and "Phone" as "ROGERS WIRELESS". The hand-typed one takes
+   it over when nothing was ever recorded under its own name, the account, how often, kind and day agree, and either the names share a word or
+   one of the last payments was the very amount typed. When only the rest agrees it is asked: two bills can look alike */
+const COMMON = /^(the|and|bill|bills|payment|payments|monthly|insurance|services?|canada|company|account|plan|pre|auth|authorized|debit|online|transfer)$/;
+function sameBill(x, found, own, amounts) {
+  const apart = (a, b) => { const n = Math.abs(+a.slice(8) - +b.slice(8)); return Math.min(n, 30 - n); }, words = s => merchant(s).split(' ').filter(w => w.length > 2 && !COMMON.test(w)), mine = words(own.slice(own.indexOf(':') + 1));
+  const l = db.bills.filter(b => b.type === x.type && !b.also && b.every === x.every && (!b.account || b.account === x.account) && ![...found.keys()].some(k => k !== own && k.startsWith(b.type + ':') && likeName(k.slice(b.type.length + 1), merchant(b.desc)))
+    && (x.type === 'income' ? Math.abs(b.amount - x.amount) <= b.amount * .05 : b.category === x.category && b.category !== 'Other' && Math.abs(b.amount - x.amount) <= b.amount * .15 && (['weekly', 'biweekly'].includes(b.every) || apart(b.next, x.next) <= 5)));
+  if (l.length !== 1) return null; // two could be it: better to show one too many than to hide one
+  const b = l[0]; return { bill: b, sure: x.type === 'income' || words(b.desc).some(w => mine.includes(w)) || amounts.some(a => Math.abs(a - b.amount) <= b.amount * .01 + .005) };
+}
+/* "Yes, that is my Phone bill" */
+export function joinBill(id, key) { const b = db.bills.find(x => x.id === id); if (b) b.also = key.slice(key.indexOf(':') + 1); return b; }
+/* a page asks for the bills several times while it is drawn, and nothing changes in between: they are worked out once for all of it.
+   Outside a drawing they are worked out every time, so a change is never answered with what was true before it */
+let drawing = 0, billsNow = null;
+export function whileDrawing(draw) { drawing++; billsNow = null; try { return draw(); } finally { drawing--; billsNow = null; } }
+export function recurring() { return drawing ? [...billsNow ||= findBills()] : findBills(); }
+function findBills() {
   const now = today(), found = new Map();
   // nothing moves on by itself: a payday or bill stays late until it is marked. Pay already recorded around a payday counts for it
   const used = new Set(), flow = earnedOrSpent(db.tx);
   for (const b of db.bills) {
     reconcile(anchor(b));
     const key = merchant(b.desc), pay = b.type === 'income', early = pay || b.every === 'weekly' ? 3 : 5, late = pay || b.every === 'weekly' ? 3 : 12, twin = db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === key);
-    const near = t => Math.abs(t.amount - b.amount) <= b.amount * .05;
+    const near = t => Math.abs(t.amount - b.amount) <= b.amount * .05, named = m => m === b.also || likeName(m, key);
     // pay: by name or by amount. A bill: by name, when the amount is anywhere near. An entry named after another bill is that one's.
     // The same kind and amount under another name is only asked about (couldBe): two bills can cost the same
-    const fits = t => { const m = merchant(t.desc); if (m !== key && db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === m)) return false; return pay ? m === key || near(t) : likeName(m, key) && (twin ? near(t) : Math.abs(t.amount - b.amount) <= b.amount * .35); };
+    const fits = t => { const m = merchant(t.desc); if (m !== key && db.bills.some(o => o !== b && o.type === b.type && merchant(o.desc) === m)) return false; return pay ? m === key || m === b.also || near(t) : named(m) && (twin ? near(t) : Math.abs(t.amount - b.amount) <= b.amount * .35); };
     for (let n = 0; n < 60 && b.next <= addDays(now, early); n++) {
-      const got = flow.find(t => { const off = daysBetween(b.next, t.date); return t.type === b.type && !t.due && !t.holding && !used.has(t) && !db.bills.some(o => o.paid?.some(r => r.id === t.id)) && t.date <= now && off >= -early && off <= late && fits(t); });
+      const from = addDays(b.next, -late), to = addDays(b.next, late), got = flow.find(t => { if (t.type !== b.type || t.date < from || t.date > to) return false; const off = daysBetween(b.next, t.date); return t.type === b.type && !t.due && !t.holding && !used.has(t) && !db.bills.some(o => o.paid?.some(r => r.id === t.id)) && t.date <= now && off >= -early && off <= late && fits(t); });
       if (!got) break;
       used.add(got); moveOn(b, { id: got.id });
     }
@@ -1133,9 +1205,13 @@ export function recurring() {
     if (!found.has(k)) found.set(k, []);
     found.get(k).push(t);
   }
-  const out = db.bills.map(b => ({ ...b, manual: true }));
+  const out = db.bills.map(b => {
+    // a new price is only offered once it has been charged twice running
+    const l = b.type === 'expense' ? flow.filter(t => t.type === b.type && t.date <= now && (merchant(t.desc) === b.also || merchant(t.desc) === merchant(b.desc))).sort((x, y) => x.date < y.date ? 1 : -1).slice(0, 2) : [];
+    return { ...b, manual: true, now: l.length === 2 && l[0].amount === l[1].amount && Math.abs(l[0].amount - b.amount) > .005 && Math.abs(l[0].amount - b.amount) <= b.amount * .35 ? l[0].amount : null };
+  });
   for (const [key, list] of found) {
-    if (db.notBills.includes(key) || list.length < 3 || db.bills.some(b => b.type + ':' + merchant(b.desc) === key)) continue;
+    if (db.notBills.includes(key) || list.length < 3 || db.bills.some(b => b.type + ':' + merchant(b.desc) === key || b.also && b.type + ':' + b.also === key)) continue;
     const due = t => t.due || t.date; // gaps are measured between the dates settled, so paying early does not look irregular
     list.sort((a, b) => due(a) < due(b) ? -1 : 1);
     const recent = list.slice(-6), gaps = recent.slice(1).map((t, i) => daysBetween(due(recent[i]), due(t))), g = median(gaps);
@@ -1148,7 +1224,8 @@ export function recurring() {
     let { next, day: dom } = schedule(list.slice(-8), every);
     while (db.skips?.[key]?.some(d => Math.abs(daysBetween(d, next)) <= 3)) next = nextDate(next, every, dom || undefined);
     if (daysBetween(next, now) > (EVERY[every] || 30) * 0.7) continue; // stopped
-    out.push({ id: key, key, desc: last.desc, amount: every === 'monthly' ? last.amount : mid, category: last.category, type: last.type, account: last.account, every, next, day: dom, was: new Set(amts).size === 2 && amts[0] !== last.amount ? amts[0] : null });
+    const hand = sameBill({ type: last.type, account: last.account, category: last.category, amount: last.amount, every, next }, found, key, amts); if (hand?.sure) { hand.bill.also = key.slice(key.indexOf(':') + 1); return findBills(); }
+    out.push({ id: key, key, desc: last.desc, amount: every === 'monthly' ? last.amount : mid, category: last.category, type: last.type, account: last.account, every, next, day: dom, was: new Set(amts).size === 2 && amts[0] !== last.amount ? amts[0] : null, maybe: hand ? { id: hand.bill.id, desc: hand.bill.desc } : null });
   }
   return out.sort((a, b) => a.next < b.next ? -1 : 1);
 }
@@ -1157,7 +1234,9 @@ export const monthlyCost = b => b.amount * (twoDays(b.every) ? 2 : { weekly: 52 
 export function untilPayday() {
   const all = recurring(), after = addDays(today(), 1);
   // a payday still waiting to be marked does not hide the one coming
-  const pay = all.filter(b => b.type === 'income').map(b => b.next < after ? { ...b, next: upcoming(b.next, b.every, after, b.day || undefined) } : b).sort((a, b) => b.amount - a.amount)[0];
+  // a yearly bonus is not the payday that bills wait for, when there is a regular one
+  const paid = all.filter(b => b.type === 'income'), often = paid.filter(b => !['quarterly', 'halfyear', 'yearly'].includes(b.every));
+  const pay = (often.length ? often : paid).map(b => b.next < after ? { ...b, next: upcoming(b.next, b.every, after, b.day || undefined) } : b).sort((a, b) => b.amount - a.amount)[0];
   const until = pay ? pay.next : addDays(today(), 14), due = [];
   for (const b of all) if (b.type === 'expense') for (let d = b.next, n = 0; d < until && n < 400; d = nextDate(d, b.every, b.day || undefined), n++) due.push({ ...b, next: d });
   // one set to pay on its due date is settled, but the money has not left yet
@@ -1166,10 +1245,12 @@ export function untilPayday() {
   return { pay, until, due, owing: Math.round(due.reduce((s, b) => s + b.amount, 0) * 100) / 100 };
 }
 
+/* what the bills before payday take from some of the accounts. One that goes on a card, or out of another account, isn't theirs to cover */
+export const owedFrom = (due, ids) => Math.round(due.filter(b => ids.includes(b.account) || !db.accounts.some(a => a.id === b.account)).reduce((s, b) => s + b.amount, 0) * 100) / 100;
 /* What the everyday account has once the bills due before payday are paid from it. Only when someone has said what is in it */
 export function afterBills() {
   const a = everyday(); if (!a || !(a.opening || a.on || db.tx.some(t => anchored(t) && t.account === a.id))) return null;
-  const p = untilPayday(), owing = p.due.filter(b => !b.account || b.account === a.id).reduce((s, b) => s + b.amount, 0);
+  const p = untilPayday(), owing = owedFrom(p.due, [a.id]);
   return { account: a, free: Math.round((balance(a) - owing) * 100) / 100, owing, until: p.until, pay: !!p.pay, days: Math.max(1, daysBetween(today(), p.until)) };
 }
 
@@ -1200,7 +1281,9 @@ export function budgets(m) {
 export function leftToSpend(m) {
   const now = today(), rows = budgets(m).filter(r => r.limit && !['Housing', 'Utilities', 'Insurance', 'Subscriptions', 'Investing'].includes(r.cat));
   const limit = rows.reduce((s, r) => s + r.limit, 0), spent = rows.reduce((s, r) => s + r.spent, 0), days = m === monthOf(now) ? daysIn(m) - +now.slice(8) + 1 : 0;
-  return { limit, spent, left: limit - spent, cats: rows.map(r => r.cat), days, perDay: days ? Math.max(0, limit - spent) / days : 0 };
+  // someone who set up partway through a month has already spent some of it elsewhere, so a daily figure would be too high
+  const fresh = days && +now.slice(8) > 5 && db.accounts.length && db.accounts.every(a => a.on && monthOf(a.on) === m) && !db.tx.some(t => t.type !== 'adjust' && monthOf(t.date) < m);
+  return { limit, spent, left: limit - spent, cats: rows.map(r => r.cat), days, fresh: !!fresh, perDay: days ? Math.max(0, limit - spent) / days : 0 };
 }
 /* average of the last three full months that have anything recorded */
 export function typical(cat) {
@@ -1224,14 +1307,16 @@ export function sameMerchant(t) {
   return { list, total: total(list), avg: list.length ? total(list) / list.length : 0 };
 }
 export const goalPlan = g => {
-  const saved = g.account ? Math.max(0, balance(db.accounts.find(a => a.id === g.account) || { opening: 0, id: '' })) : g.saved || 0, left = Math.max(0, g.target - saved);
+  // goals that follow the same account share what is in it, the earliest first
+  const ahead = g.account ? db.goals.filter(x => x.account === g.account && x !== g && ((x.date || '9') < (g.date || '9') || (x.date || '9') === (g.date || '9') && db.goals.indexOf(x) < (db.goals.indexOf(g) + 1 || 1e9))).reduce((s, x) => s + x.target, 0) : 0;
+  const saved = g.account ? Math.round(Math.max(0, balance(db.accounts.find(a => a.id === g.account) || { opening: 0, id: '' }) - ahead) * 100) / 100 : g.saved || 0, left = Math.max(0, g.target - saved);
   const n = g.date ? Math.max(1, Math.round(daysBetween(today(), g.date) / 30.4)) : null;
   return { saved, left, pct: Math.min(100, saved / g.target * 100), perMonth: n ? left / n : null, months: n };
 };
 
 /* ---------- projections ---------- */
 export function grow({ initial, monthly, rate, years }) {
-  const r = rate / 100 / 12, out = [{ year: 0, balance: initial, paid: initial }]; let b = initial, p = initial;
+  const r = (1 + rate / 100) ** (1 / 12) - 1, out = [{ year: 0, balance: initial, paid: initial }]; let b = initial, p = initial;
   for (let y = 1; y <= years; y++) { for (let m = 0; m < 12; m++) { b = b * (1 + r) + monthly; p += monthly; } out.push({ year: y, balance: b, paid: p }); }
   return out;
 }
@@ -1387,9 +1472,10 @@ export function sample(where = guessRegion()) {
     { id: 'visa', name: 'Visa', kind: 'debt', opening: -820 }, { id: 'loan', name: 'Student loan', kind: 'debt', opening: -9200 }
   ];
   const add = (date, desc, amount, type, category, account = 'visa', to) => { if (date <= end) tx.push({ id: uid(), date, desc, amount, type, category, account, notes: '', ...(to ? { to } : {}) }); };
-  for (let d = addDays(start, 3), i = 0; d <= end; d = addDays(d, 14), i++) add(d, 'Payroll deposit', 2140, 'income', 'Salary', 'main');
   for (let i = 0; i < 12; i++) {
     const m = monthOf(addMonths(start, i)), on = n => `${m}-${String(Math.min(n, daysIn(m))).padStart(2, '0')}`, rand = (a = 2, b = 27) => on(Math.floor(between(a, b)));
+    // pay comes before the spending it covers, so the sample month is ahead on any day someone opens it
+    for (const d of [1, 15]) add(on(d), 'Payroll deposit', 2140, 'income', 'Salary', 'main');
     add(on(1), 'Rent', 1725, 'expense', 'Housing', 'main');
     add(on(9), us ? 'Electric bill' : 'Hydro Ottawa', between(68, 88), 'expense', 'Utilities', 'main'); add(on(14), 'Internet', i < 7 ? 70 : 78, 'expense', 'Utilities'); add(on(18), 'Phone plan', 45, 'expense', 'Utilities');
     add(on(5), us ? 'Renters insurance' : 'Tenant insurance', 29.5, 'expense', 'Insurance'); add(on(11), 'Netflix', 18.99, 'expense', 'Subscriptions'); add(on(20), 'Spotify', 12.69, 'expense', 'Subscriptions'); add(on(16), 'Gym membership', 54.99, 'expense', 'Health');
@@ -1399,8 +1485,8 @@ export function sample(where = guessRegion()) {
     add(rand(), of([us ? 'Movie tickets' : 'Cineplex', 'Concert tickets', 'Used books', 'Board game']), between(18, 92), 'expense', 'Entertainment');
     add(rand(), of(['Amazon', 'Uniqlo', 'IKEA', us ? 'Target' : 'Canadian Tire']), between(24, 165), 'expense', 'Shopping');
     if (i === 6) { add(on(12), us ? 'Delta flight' : 'Porter flight', 312.4, 'expense', 'Travel'); add(on(15), us ? 'Hotel in Boston' : 'Hotel in Halifax', 486.2, 'expense', 'Travel'); }
-    if (i % 2 || i === 10) add(on(17), 'Freelance invoice', of([420, 560, 700]), 'income', 'Freelance', 'main');
-    add(on(6), 'Brokerage deposit', 500, 'expense', 'Investing', 'main');
+    if (i % 2 || i === 10) add(on(3), 'Freelance invoice', of([420, 560, 700]), 'income', 'Freelance', 'main');
+    add(on(16), 'Brokerage deposit', 500, 'expense', 'Investing', 'main');
     add(on(7), 'To savings', 400, 'transfer', '', 'main', 'save'); add(on(8), 'Loan payment', 210, 'transfer', '', 'main', 'loan');
     if (i) { const pm = shiftMonth(m, -1); add(on(12), 'Visa payment', +total(tx.filter(t => t.account === 'visa' && t.type === 'expense' && monthOf(t.date) === pm)).toFixed(2), 'transfer', '', 'main', 'visa'); }
     else add(on(12), 'Visa payment', 820, 'transfer', '', 'main', 'visa');

@@ -88,7 +88,7 @@ section{padding-top:clamp(84px,10vw,136px)}
 details{border-top:1px solid var(--rule);interpolate-size:allow-keywords}details:last-child{border-bottom:1px solid var(--rule)}summary{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:66px;padding:12px 0;font-size:var(--f8);font-weight:var(--w2);line-height:1.3;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:9px;height:9px;margin:-5px 6px 0 0;border:solid var(--ink2);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .25s}details[open] summary::after{transform:translateY(4px) rotate(225deg)}
 details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:pretty}details::details-content{block-size:0;overflow:clip;transition:block-size .28s cubic-bezier(.22,1,.36,1),content-visibility .28s allow-discrete}details[open]::details-content{block-size:auto}
 .end{padding-bottom:clamp(72px,9vw,112px)}.end .wrap{display:flex;align-items:center;justify-content:space-between;gap:28px 48px;flex-wrap:wrap;padding-top:clamp(56px,7vw,84px);border-top:1px solid var(--rule)}
-.more{margin-top:28px}.more a,.part :is(p,dd) a{font-weight:var(--w3);text-underline-offset:4px;text-decoration-thickness:1px}.more a{display:inline-flex;align-items:center;min-height:44px}.safe .more{margin-top:32px}.who{font-size:var(--f8)}
+.more{margin-top:28px;display:flex;flex-wrap:wrap;gap:0 24px}.more a,.part :is(p,dd) a{font-weight:var(--w3);text-underline-offset:4px;text-decoration-thickness:1px}.more a{display:inline-flex;align-items:center;min-height:44px}.safe .more{margin-top:32px}.who{font-size:var(--f8)}
 .doc-top{padding-top:clamp(44px,7vw,92px)}.doc-top .say{max-width:46ch;margin-top:18px}.doc-top .go{margin-top:26px}
 .part.part{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:18px 72px;align-items:start;margin-top:clamp(48px,6vw,76px);padding:clamp(32px,4vw,48px) 0 0;border-top:1px solid var(--rule)}.part h2{font-size:clamp(1.6875rem,1.4rem + 1vw,2.1875rem)}.part>div>p{max-width:62ch;text-wrap:pretty}.part>div>:first-child{margin-top:4px}.part p+p,.part p+ol,.part ol+p{margin-top:16px}
 .points li{padding:20px 0;border-top:1px solid var(--rule)}.points li:first-child{border:0;padding-top:0}.points li:last-child{padding-bottom:0}.points h3{font-size:var(--f8)}.points p{margin-top:5px;max-width:62ch;color:var(--ink2);text-wrap:pretty}.points a{color:var(--ink)}q{quotes:"“" "”";color:var(--ink)}
@@ -102,6 +102,8 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
 @media (hover:hover){.bar nav a:hover{color:var(--ink);background:var(--tint)}.go:hover{background:color-mix(in srgb,var(--action) 88%,var(--ink))}.says button:hover{background:var(--tint)}}
 @media (max-width:900px){.head,.do,.do.full,.faq{grid-template-columns:minmax(0,1fr)}.why,.steps{grid-template-columns:minmax(0,1fr)}.why{gap:0}.why li{padding:20px 0}.why li+li{border-top:1px solid var(--rule)}.do{gap:24px;margin-top:40px;padding-top:40px}.do.full .txt{display:block}.do.full p{margin-top:8px}.top .go{margin-top:20px}}
 @media (max-width:760px){.flow-src{width:auto;text-align:left;transform:none;white-space:nowrap;font-size:var(--f3)}.flow-src :is(b,span){display:block}.flow-dest{font-size:var(--f3);gap:8px;letter-spacing:-.005em}.wrap,.bar{width:calc(100% - 28px)}.bar{height:54px;padding:0 5px 0 14px;top:10px;margin-top:10px}.bar nav{display:none}.brand{font-size:var(--f10);gap:10px}.sides{grid-template-columns:minmax(0,1fr)}.demo{padding:20px}.demo input{font-size:var(--f7);padding:0 16px}.pic{border-radius:22px}details p{padding-right:0}}
+.bar{height:auto;min-height:62px;flex-wrap:wrap}.brand{white-space:nowrap}@media (max-width:760px){.bar{height:auto;min-height:54px}.brand{font-size:min(var(--f10),6.4vw)}.bar .go{font-size:min(var(--f5),5vw);padding-inline:min(20px,5vw)}}
+@media (max-width:760px){h1{font-size:min(clamp(2.75rem,1.5rem + 5vw,5.25rem),16.5vw)}h2{overflow-wrap:break-word}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after,*::details-content{transition:none!important;animation:none!important}}
 </style>
 <script type="module">var i=0,e=0,s=document.querySelector(".bar");addEventListener("scroll",()=>{let a=Math.max(0,Math.min(scrollY,document.documentElement.scrollHeight-innerHeight)),t=a-i;if(i=a,a<80)return e=0,s.classList.remove("away");e=Math.sign(t)===Math.sign(e)?e+t:t,e>24?s.classList.add("away"):e<-24&&s.classList.remove("away")},{passive:!0});s.addEventListener("focusin",()=>s.classList.remove("away"));</script>
@@ -114,12 +116,12 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
   <a class="go" href="/my-budget">Open the app</a>
 </header>
 <main id="main" tabindex="-1">
-<div class="wrap doc-top"><h1>Security and privacy</h1><p class="say">My Budget has no accounts, no bank logins and no database of users. What you enter is saved in your own browser, and the app never sends it anywhere.</p></div>
+<div class="wrap doc-top"><h1>Security and privacy</h1><p class="say">My Budget has no accounts, no bank logins and no database of users. What you enter is saved in your own browser. Your amounts, balances and transactions are never sent.</p></div>
 
 <section class="wrap part"><h2>What goes where</h2><div>
   <dl class="where">
     <div><dt>What you enter</dt><dd><b>Stays on your device.</b> Balances, transactions, bills, goals, how many shares you own and what you paid.</dd></div>
-    <div><dt>Files you upload</dt><dd><b>Stay on your device.</b> Statements, receipts and photos are read inside your browser. The file isn’t uploaded or kept.</dd></div>
+    <div><dt>Files you upload</dt><dd><b>Stay on your device.</b> Statements, receipts and photos are read inside your browser. The file isn’t uploaded or kept. Names of investments in it are looked up.</dd></div>
     <div><dt>Ticker symbols and company names</dt><dd><b>Sent, to look up prices.</b> They go to ryangiang.com, which asks sources such as Yahoo Finance. Those sources see the website asking, not you.</dd></div>
     <div><dt>News sections, searches and stories</dt><dd><b>Sent, to find the news.</b> Opening the full story takes you to the newsroom’s own website.</dd></div>
     <div><dt>Dates</dt><dd><b>Sent, to find a past exchange rate or price.</b> The amount isn’t.</dd></div>
@@ -131,7 +133,7 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
   <ul class="points">
     <li><h3>There’s no password to steal</h3><p>You never give the app a bank or brokerage login, so it can’t lose one or move your money.</p></li>
     <li><h3>It can only talk to its own site</h3><p>Your browser is told to block the app from connecting to anyone else, apart from Google for the typeface.</p></li>
-    <li><h3>Nothing is watching</h3><p>There are no ads, no trackers and no analytics scripts in the app.</p></li>
+    <li><h3>No ads or trackers</h3><p>There are no analytics scripts in the app either.</p></li>
     <li><h3>The connection is encrypted</h3><p>Pages, prices and news travel over HTTPS.</p></li>
   </ul>
 </div></section>
@@ -145,11 +147,11 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
   </ul>
 </div></section>
 
-<section class="wrap part"><h2>Erasing everything</h2><div><p>In the app, open Settings and choose Erase everything. It removes your numbers from that browser. There’s no copy elsewhere to delete, apart from backups you downloaded.</p></div></section>
+<section class="wrap part"><h2>Erasing everything</h2><div><p>In the app, open Settings and choose Erase everything. It removes your numbers from that browser. Your browser’s history and any backups you downloaded stay until you delete them.</p></div></section>
 
 <section class="wrap part"><h2>Found a problem?</h2><div><p>If something looks unsafe, <a href="mailto:ryangiang288@gmail.com?subject=My%20Budget%20security">email Ryan</a>. Please don’t include your statements or account numbers.</p></div></section>
 <div class="doc-end"></div>
 </main>
-<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">ryangiang.com</a></li></ul></nav></div></footer>
+<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">Made by Ryan Giang</a></li></ul></nav></div></footer>
 </body>
 </html>

@@ -20,22 +20,25 @@ const FIG = '.plate h1,.h-left b,.figure,.p-figure,.a-figure,.h-due,.a-facts dd'
 export const figures = root => calm.matches ? null : [...root.querySelectorAll(FIG)].map(e => e.textContent);
 /* only the digits that changed move, up for more and down for less, and the plain text is put back afterwards */
 export function roll(root, old) {
+  const late = document.querySelector('dialog[open],dialog[data-bye]') ? 160 : 0;
   const all = old ? [...root.querySelectorAll(FIG)] : []; if (!all.length || all.length !== old.length) return;
   all.forEach((el, n) => {
     if (el.textContent === old[n]) return;
     const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
     const before = old[n].match(NUM) || []; let k = 0; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = []; while (walk.nextNode()) texts.push(walk.currentNode);
     for (const t of texts) {
-      const parts = document.createDocumentFragment(), wraps = []; let at = 0, m; NUM.lastIndex = 0;
+      const parts = document.createDocumentFragment(), wraps = [], olds = []; let at = 0, m; NUM.lastIndex = 0;
       while ((m = NUM.exec(t.data))) {
         const a = before[k++] || '', b = m[0]; if (a === b) continue;
         const up = +b.replace(/,/g, '') >= +a.replace(/,/g, '') ? 1 : -1, w = document.createElement('span'); w.className = 'roll'; let i = 0;
-        [...b].forEach((c, j) => { if (!/\d/.test(c) || a[a.length - b.length + j] === c) return w.append(c); const s = document.createElement('span'); s.textContent = c; w.append(s); s.animate([{ transform: `translateY(${up * 48}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i++ * 26, easing: OUT, fill: 'backwards' }); });
+        [...b].forEach((c, j) => { if (!/\d/.test(c) || a[a.length - b.length + j] === c) return w.append(c); const s = document.createElement('span'); s.textContent = c; w.append(s); const o = a[a.length - b.length + j]; if (/\d/.test(o || '')) { s.dataset.was = o; olds.push([s, up, late + i * 26]); } const n_ = document.createElement('span'); n_.textContent = c; s.firstChild.remove(); s.append(n_); n_.animate([{ transform: `translateY(${up * 48}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: late + i++ * 26, easing: OUT, fill: 'backwards' }); });
         parts.append(t.data.slice(at, m.index), w); at = m.index + b.length; wraps.push(w);
       }
       if (!wraps.length) continue;
       parts.append(t.data.slice(at)); t.replaceWith(parts);
-      setTimeout(() => wraps.forEach(w => { const p = w.parentNode; if (p) { w.replaceWith(w.textContent); p.normalize(); } }), 760);
+      // the old digit is drawn, not written, so nothing reads it out; it can only be moved once it is on the page
+      olds.forEach(([s, up, delay]) => { try { s.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${up * -48}%)`, opacity: 0 }], { duration: 180, delay, easing: 'ease-in', fill: 'both', pseudoElement: '::before' }); } catch { delete s.dataset.was; } });
+      setTimeout(() => wraps.forEach(w => { const p = w.parentNode; if (p) { w.replaceWith(w.textContent); p.normalize(); } }), 760 + late);
     }
   });
 }
@@ -47,14 +50,45 @@ export function shift(root, dir) {
   seen.slice(0, 32).forEach((e, i) => e.animate([{ opacity: 0, transform: `translate3d(${dir * 22}px,${dir ? 0 : 8}px,0)` }, { opacity: 1, transform: 'none' }], { duration: 300, delay: Math.min(i, 8) * 22, easing: OUT, fill: 'backwards' }));
 }
 
+/* ---------- rows ---------- */
+/* A row that opens pushes what is below it down, and one that closes lets it back up, at the speed the eye can follow.
+   The panel's own height moves, so cards, headings and later rows all go with it. Tapped again half-way, it turns round from where it is */
+const PANEL = '.t-more,.b-edit,.u-more,.g-fund,.up-edit', EASE = 'cubic-bezier(.3,.75,.25,1)';
+const panels = root => [...root.querySelectorAll(PANEL)].filter(e => e.offsetHeight), keyOf = p => { const r = p.parentNode?.querySelector('.t-row,.b-row,.u-row,.g-row,.up-main'), d = p.dataset.row || (r && (r.dataset.id || r.dataset.v || r.closest('[data-r]')?.dataset.r)); return d == null ? '' : p.classList[0] + d; };
+function size(el, from, to, ms, done) {
+  const s = getComputedStyle(el), ends = h => h ? { height: h + 'px', paddingTop: s.paddingTop, paddingBottom: s.paddingBottom, marginTop: s.marginTop, marginBottom: s.marginBottom, opacity: 1 } : { height: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, opacity: 0 };
+  el.style.overflow = 'hidden'; el.style.minHeight = 0; const a = el.animate([from && from < to ? { ...ends(to), height: from + 'px', opacity: .5 } : ends(from), ends(to)], { duration: ms, easing: EASE, fill: done ? 'forwards' : 'none' });
+  a.onfinish = () => { el.style.overflow = el.style.minHeight = ''; done?.(); };
+}
+export function fold(root, draw) {
+  if (calm.matches) return draw();
+  const had = panels(root).map(p => { const r = p.getBoundingClientRect(); return { key: keyOf(p), gone: 'gone' in p.dataset, h: r.height, top: r.top, copy: p.cloneNode(true) }; });
+  draw(); const now = panels(root), fresh = now.filter(p => !had.some(h => !h.gone && h.key === keyOf(p)));
+  fresh.forEach(p => { const back = had.find(h => h.gone && h.key === keyOf(p)), full = p.getBoundingClientRect().height; p.dataset.full = full; size(p, back?.h || 0, full, 280); });
+  for (const h of had) {
+    if (h.gone || !h.key || now.some(p => keyOf(p) === h.key)) continue;
+    const row = [...root.querySelectorAll('.t-row,.b-row,.u-row,.g-row,.up-main')].find(r => h.copy.classList[0] + (r.dataset.id || r.dataset.v || r.closest('[data-r]')?.dataset.r) === h.key); if (!row) continue;
+    if (fresh[0] && fresh[0].getBoundingClientRect().top > row.getBoundingClientRect().top) continue; // it was above the row just tapped, which must not move under the finger
+    const c = h.copy; c.dataset.gone = ''; c.dataset.row = h.key.slice(c.classList[0].length); c.inert = true; c.setAttribute('aria-hidden', 'true'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); (row.closest('li') || row.parentNode).append(c); size(c, h.h, 0, 220, () => c.remove());
+  }
+}
+/* a line of Activity that was deleted closes up, and one brought back opens its place again */
+const lineOf = (root, id) => { const r = root.querySelector(`.t-row[data-id="${CSS.escape(id)}"]`), li = r?.closest('li'), day = li?.closest('.day'); return li && (day && day.querySelectorAll('.t-row').length === 1 ? day : li); };
+export function vanish(root, id, draw) {
+  const el = !calm.matches && lineOf(root, id), next = el?.nextElementSibling, prev = el?.previousElementSibling, h = el?.offsetHeight, copy = el?.cloneNode(true), mark = e => e && (e.matches('.day') ? e.querySelector('.t-row') : e.querySelector('.t-row'))?.dataset.id, n = mark(next), p = mark(prev); draw(); if (!h) return;
+  const find = k => { const r = k && root.querySelector(`.t-row[data-id="${CSS.escape(k)}"]`); return r && (el.matches('.day') ? r.closest('.day') : r.closest('li')); }, a = find(n), b = find(p); if (!a && !b) return;
+  copy.inert = true; copy.classList.remove('pre'); copy.setAttribute('aria-hidden', 'true'); copy.querySelectorAll('[data-id]').forEach(e => e.removeAttribute('data-id')); a ? a.before(copy) : b.after(copy); size(copy, h, 0, 220, () => copy.remove());
+}
+export function restore(root, id, draw) { draw(); const el = !calm.matches && lineOf(root, id); if (el?.offsetHeight) { el.classList.remove('pre'); size(el, 0, el.offsetHeight, 280); } }
+
 /* ---------- pop-ups ---------- */
 /* closed for good already; what is left on screen only plays its way out and cannot be touched */
-export function leave(d, top = 0) {
-  if (calm.matches || d.dataset.pulled) { delete d.dataset.pulled; return d.remove(); }
-  const dim = document.createElement('i'), sheet = phone.matches, ms = sheet ? 220 : 150; dim.className = 'bye-dim'; d.before(dim);
+export function leave(d, top = 0, at = {}) {
+  if (calm.matches) return d.remove();
+  const dim = document.createElement('i'), sheet = phone.matches, ms = sheet ? 220 : 150, how = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' }, transform = at.transform || 'none', opacity = at.opacity ?? 1; dim.className = 'bye-dim'; d.before(dim);
   d.dataset.bye = ''; d.inert = true; d.scrollTop = top;
-  d.animate([{ opacity: 1, transform: 'none' }, sheet ? { opacity: 1, transform: 'translateY(100%)' } : { opacity: 0, transform: 'translateY(10px) scale(.98)' }], { duration: ms, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
-  dim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+  d.animate([{ opacity, transform }, sheet ? { opacity, transform: 'translateY(100%)' } : { opacity: 0, transform: 'translateY(10px) scale(.98)' }], how);
+  dim.animate([{ opacity: 1 }, { opacity: 0 }], how);
   setTimeout(() => { dim.remove(); if ('bye' in d.dataset) { stay(d); d.remove(); } }, ms);
 }
 export function stay(d) { delete d.dataset.bye; d.inert = false; d.getAnimations().forEach(a => a.cancel()); }
@@ -66,7 +100,7 @@ const now = root => {
   if (root.querySelector('.plate h1')) return /^You saved/.test(t('.plate h1')) ? [money('.plate h1'), 'saved'] : [];
   if (root.querySelector('.a-figure')) return [money('.a-figure'), /^went out/.test(t('.a-words')) ? 'out' : ''];
   if (root.querySelector('.v-name')) return [t('.v-name b,.v-name h1').split(/\s/)[0], money('.p-figure')];
-  if (root.querySelector('.p-figure')) return [money('.p-figure'), root.querySelector('#port') ? '' : /over/.test(t('.p-say')) ? 'over' : 'left'];
+  if (root.querySelector('.p-figure')) return [money('.p-figure'), root.querySelector('#port') ? '' : /^over\b/.test(t('.p-say')) ? 'over' : 'left'];
   return [];
 };
 export function title(root) {
@@ -83,3 +117,5 @@ document.addEventListener('click', e => {
   if (!a.matches('.brand') && a.getAttribute('href') !== (location.hash || '#/overview')) return;
   e.preventDefault(); scrollTo({ top: 0, behavior: calm.matches ? 'instant' : 'smooth' });
 });
+/* without a listener, Safari on a phone never shows the pressed look of what is touched */
+document.addEventListener('touchstart', () => {}, { passive: true });

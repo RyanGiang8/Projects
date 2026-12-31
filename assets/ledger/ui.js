@@ -90,9 +90,9 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
     <div class="dlg-body">${body}</div><p class="error" role="alert" hidden></p>
     ${action ? html`<footer>${danger ? html`<button type="button" class="quiet danger" data-danger>${danger.label}</button>` : ''}<button type="button" class="quiet" data-close>Cancel</button><button class="solid">${action}</button></footer>` : foot ? html`<footer>${foot}</footer>` : ''}</form>`;
   const form = $('form', d), id = ++popups, me = { id, away: () => away() };
-  const open = over => { popup = me; stay(d); document.body.append(d); d.showModal(); if (over) history.replaceState({ popup: { id, step: 0 } }, ''); else if (!leaving) hold(0); };
+  const open = over => { popup = me; d.style.transform = d.style.animation = ''; stay(d); document.body.append(d); d.showModal(); if (over) history.replaceState({ popup: { id, step: 0 } }, ''); else if (!leaving) hold(0); };
   const close = () => {
-    if (popup !== me) return; popup = null; const top = d.scrollTop; d.close(); leave(d, top); setTimeout(refocus);
+    if (popup !== me) return; popup = null; const top = d.scrollTop, { transform, opacity } = getComputedStyle(d); d.close(); leave(d, top, { transform, opacity }); setTimeout(refocus);
     const s = held(); if (s?.id === id) { leaving = true; history.go(-s.step - 1); }
   };
   // closed without saving: whatever was typed can be brought back as it was
@@ -104,24 +104,32 @@ export function dialog({ title, body, action, wide, cls, foot, onSubmit, ready, 
     if (bad) { bad.setAttribute('aria-invalid', 'true'); bad.focus(); }
   };
   // the backdrop closes only on a press and release that both land on it, and never over typed changes
-  let outside = false, dirty = false;
-  d.addEventListener('pointerdown', e => { outside = e.target === d; });
+  let outside = false, dirty = false; const since = performance.now(); // the second tap of a double tap lands on the backdrop: not a wish to close
+  d.addEventListener('pointerdown', e => { outside = e.target === d && performance.now() - since > 400; });
   d.addEventListener('pointerup', e => { outside = outside && e.target === d; });
   d.addEventListener('click', e => { if (e.target.closest('header [data-close]')) away(); else if (e.target.closest('[data-close]')) away(); else if (e.target === d && outside && !dirty) close(); });
   form.addEventListener('input', e => { if (action) dirty = true; e.target.removeAttribute('aria-invalid'); });
   d.addEventListener('cancel', e => { if (e.target !== d) return; e.preventDefault(); away(); }); // leaving a file picker sends one too, from its input
   d.addEventListener('close', () => { if (popup === me && !d.open) away(); }); // the browser may close it without asking
+  // reloading or leaving with something half typed asks first
+  const going = e => { if (!d.isConnected) return removeEventListener('beforeunload', going); if (popup === me && dirty) e.preventDefault(); }; addEventListener('beforeunload', going);
   if (danger) $('[data-danger]', d).onclick = () => { close(); danger.run(); };
   form.addEventListener('submit', e => { e.preventDefault(); if (!onSubmit) return; const bad = onSubmit(Object.fromEntries(new FormData(form)), form); if (Array.isArray(bad)) fail(...bad); else if (typeof bad === 'string') fail(bad); else { close(); once(); } });
   /* for a pop-up with several questions: each is a step that Back returns from */
   const steps = show => { me.show = show; return n => { const s = held(); if (s?.id !== id) return show(n); if (n < s.step) return history.go(n - s.step); if (n > s.step) hold(n); show(n); }; };
   /* on a phone: pull the sheet down by its title to close it, and keep its buttons above the keyboard */
-  const phone = matchMedia('(max-width:760px)'), vv = window.visualViewport, head = $('header', d); let y0 = null, t0 = 0;
-  head.addEventListener('pointerdown', e => { if (!phone.matches || e.pointerType === 'mouse' || e.target.closest('button')) return; y0 = e.clientY; t0 = e.timeStamp; head.setPointerCapture(e.pointerId); });
-  head.addEventListener('pointermove', e => { if (y0 != null) d.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; });
-  const letGo = e => { if (y0 == null) return; const dy = e.clientY - y0, gone = e.type === 'pointerup' && (dy > 110 || dy > 30 && e.timeStamp - t0 < 260); y0 = null; const from = d.style.transform; d.style.transform = '';
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !from) { if (gone) away(); return; }
-    const a = d.animate([{ transform: from }, { transform: gone ? 'translateY(100%)' : 'none' }], { duration: gone ? 180 : 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }); a.onfinish = () => { if (gone) { d.dataset.pulled = ''; away(); } a.cancel(); }; };
+  const phone = matchMedia('(max-width:760px)'), vv = window.visualViewport, head = $('header', d); let y0 = null, path = [];
+  head.addEventListener('pointerdown', e => {
+    if (!phone.matches || e.pointerType === 'mouse' || e.target.closest('button')) return;
+    const at = new DOMMatrix(getComputedStyle(d).transform).m42; // caught mid-way, it stays where the finger found it
+    d.getAnimations().forEach(a => a.cancel()); d.style.animation = 'none'; d.style.transform = at ? `translateY(${at}px)` : ''; y0 = e.clientY - at; path = [[e.timeStamp, e.clientY]]; head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e => { if (y0 == null) return; path.push([e.timeStamp, e.clientY]); d.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; });
+  const letGo = e => {
+    if (y0 == null) return; const dy = Math.max(0, e.clientY - y0), then = path.find(p => e.timeStamp - p[0] <= 80) || path[path.length - 1], v = (e.clientY - then[1]) / Math.max(8, e.timeStamp - then[0]); y0 = null;
+    if (e.type === 'pointerup' && dy > 8 && dy + v * 120 > 110 && v > -.2) return away(); // it leaves from where it was let go
+    const from = d.style.transform; d.style.transform = ''; if (from && dy && !matchMedia('(prefers-reduced-motion: reduce)').matches) d.animate([{ transform: from }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+  };
   head.addEventListener('pointerup', letGo); head.addEventListener('pointercancel', letGo);
   const lift = () => { if (!d.isConnected) return vv.removeEventListener('resize', lift); const under = phone.matches && vv.scale === 1 ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0; d.style.marginBottom = under > 60 ? under + 'px' : ''; d.style.maxHeight = under > 60 ? vv.height - 12 + 'px' : ''; };
   vv?.addEventListener('resize', lift);
@@ -162,5 +170,6 @@ export const ghost = {
 /* Opened from a link in another app, a page runs in that app's own small browser, and what it stores stays there. The name of the app, or '' */
 const agent = navigator.userAgent;
 export const inApp = /LinkedInApp/.test(agent) ? 'LinkedIn' : /Instagram/.test(agent) ? 'Instagram' : /FBAN|FBAV|FB_IAB/.test(agent) ? 'Facebook' : /Twitter/.test(agent) ? 'X' : /; wv\)/.test(agent) ? 'another app' : '';
-/* Safari on a phone or iPad may clear a site that has not been opened for a week, unless it was put on the Home Screen */
-export const safariTab = !inApp && (/iPhone|iPad/.test(agent) || /Macintosh/.test(agent) && navigator.maxTouchPoints > 1) && !navigator.standalone;
+/* Safari may clear a site that has not been opened for a week, unless it was put on the Home Screen or in the Dock */
+export const safariTab = !inApp && (/iPhone|iPad/.test(agent) || /Macintosh/.test(agent) && navigator.maxTouchPoints > 1) && !navigator.standalone || !inApp && /Macintosh.*Version\/[\d.]+ Safari/.test(agent) && !matchMedia('(display-mode: standalone)').matches;
+export const onMac = /Macintosh/.test(agent) && !(navigator.maxTouchPoints > 1);

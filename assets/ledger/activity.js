@@ -3,6 +3,7 @@
 import * as S from './store.js';
 import { newsLink } from './news.js';
 import { html, raw, $, cash, round, signed, pct, tone, date, icon, badge, pills } from './ui.js';
+import { fold } from './move.js';
 import { columns, css } from './charts.js';
 
 export const glyph = d => raw(`<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`);
@@ -25,12 +26,13 @@ export function held(root, draw) {
   const d = root.contains(document.activeElement) && document.activeElement.dataset, at = d && d.act && d.id && `[data-act="${d.act}"][data-id="${CSS.escape(d.id)}"]${d.v ? `[data-v="${CSS.escape(d.v)}"]` : ''}`;
   draw(); if (at && !root.contains(document.activeElement)) $(at, root)?.focus({ preventScroll: true });
 }
-/* once a row has opened, bring the end of it above the tab bar. It waits a beat, so a double tap lands on what was there */
+/* a row that opens near the bottom brings its end above the tab bar while it opens, as one movement. It starts gently, so a double tap still lands on the row */
+let going = 0;
 export function fit(sel) {
-  setTimeout(() => {
-    const e = $(sel); if (!e) return; const r = e.getBoundingClientRect(), nav = $('#nav')?.getBoundingClientRect(), end = nav && nav.top > innerHeight / 2 ? nav.top : innerHeight, by = Math.min(r.bottom + 12 - end, r.top - (phone() ? 56 : 130));
-    if (by > 4) scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }, 280);
+  const e = $(sel); if (!e) return; const now_ = e.getBoundingClientRect(), p = e.querySelector('[data-full]:not([data-gone])'), r = { top: now_.top, bottom: now_.bottom + (p ? p.dataset.full - p.getBoundingClientRect().height : 0) }, nav = $('#nav')?.getBoundingClientRect(), end = nav && nav.top > innerHeight / 2 ? nav.top : innerHeight, by = Math.min(r.bottom + 12 - end, r.top - (phone() ? 56 : 130));
+  if (by <= 4) return; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return scrollBy({ top: by, behavior: 'instant' });
+  const me = ++going, t0 = performance.now(); let done = 0; const stop = () => { if (going === me) going++; }; for (const k of ['wheel', 'touchmove', 'keydown']) addEventListener(k, stop, { once: true, passive: true });
+  const step = now => { if (going !== me) return; const x = Math.min(1, Math.max(0, (now - t0) / 320)), to = by * (x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2); scrollBy({ top: to - done, behavior: 'instant' }); done = to; if (x < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
 }
 const phone = () => matchMedia('(max-width:760px)').matches;
 const look = t => t.type === 'transfer' ? ['transfer', 'none'] : t.type === 'income' ? ['income', 'kept'] : t.type === 'adjust' ? ['adjust', 'none'] : [t.category, S.groupOf(t.category)];
@@ -63,7 +65,7 @@ export default function (ctx) {
     const kind = KINDS[ui.way] || (mine.some(S.isSpend) || S.SPEND_CATS.includes(ui.cat) || !mine.some(t => t.type === 'income') ? 'expense' : 'income');
     const kept = ui.kept?.key === view0() ? ui.kept.ids : [], set = new Set(mine), shown = kept.length ? S.db.tx.filter(t => set.has(t) || kept.includes(t.id)) : mine;
     /* what an entry adds to the figure: a refund comes off what went out, and only what is left of it came in */
-    const back = S.takenOff(), adds = (t, k = kind) => k === 'expense' ? S.isSpend(t) ? t.amount : -(back.get(t.id) || 0) : t.type === k ? t.amount - (back.get(t.id) || 0) : 0, sum = (l, k) => Math.round(S.earnedOrSpent(l).reduce((s, t) => s + adds(t, k), 0) * 100) / 100;
+    const back = S.takenOff(ui.acct ? S.db.tx.filter(t => t.account === ui.acct) : undefined), adds = (t, k = kind) => k === 'expense' ? S.isSpend(t) ? t.amount : -(back.get(t.id) || 0) : t.type === k ? t.amount - (back.get(t.id) || 0) : 0, sum = (l, k) => Math.round(S.earnedOrSpent(l).reduce((s, t) => s + adds(t, k), 0) * 100) / 100;
     return { m, kind, adds, sum, base: S.earnedOrSpent(here(base).filter(done)), mine: S.earnedOrSpent(mine.filter(done)), counted: S.earnedOrSpent(here(mine)), list: [...here(shown)].reverse().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0) };
   }
 
@@ -103,7 +105,7 @@ export default function (ctx) {
   function view() {
     /* until a month is picked, show this one as soon as it has something in it */
     if (ui.when == null && S.db.tx.some(t => S.monthOf(t.date) === S.monthOf(S.today()))) ui.when = S.monthOf(S.today());
-    if (!S.db.tx.length) { ui.when = null; main.innerHTML = html`<div class="wrap page"><div class="head big"><h1>Activity</h1></div><section class="panel blank"><h2>Nothing here yet</h2><p>Upload a statement, a receipt or a screenshot, or type your first one.</p><div class="row"><button class="solid" data-act="import">Upload a file</button><button class="quiet" data-act="add">Add a transaction</button><a class="quiet" href="#/start">Show me how</a></div></section></div>`; return; }
+    if (!S.db.tx.length) { ui.when = null; main.innerHTML = html`<div class="wrap page"><div class="m-nav"><h1><span class="sr">Activity: </span>${date(S.monthOf(S.today()), 'my')}</h1></div><section class="p-start"><h2>Nothing recorded yet.</h2><p>Upload a statement, a receipt or a screenshot, or type your first one.</p><div class="row"><button class="solid" data-act="import">Upload a file</button><button class="quiet" data-act="add">Add a transaction</button><a class="quiet" href="#/start">Show me how</a></div></section></div>`; return; }
     main.innerHTML = html`<div class="wrap page"><div class="a-head" id="a-head"></div>
       <div class="a-grid"><div class="a-side"><section id="a-answer" aria-label="Summary"></section><section id="a-cats" aria-label="Categories"></section></div>
       <section class="panel sheet" aria-label="Transactions"><div class="a-ask"><label class="a-find">${icon('search')}<span class="sr">Search every month</span><input type="search" id="f-q" placeholder="Search" autocomplete="off" enterkeyhint="search" value="${ui.q}"></label>
@@ -166,7 +168,7 @@ export default function (ctx) {
     const past = `${often ? `${same.list.length} times in the past year, ${cash(same.total)} in total and ${cash(same.avg)} on average.` : counts ? '' : `${date(t.date, 'wd')}, ${t.date.slice(0, 4)}.`}${t.date > S.today() ? ` It counts from ${date(t.date)}.` : ''}${sameDay(t)}`.trim();
     return html`<div class="t-more ${opened === t.id ? 'unfold' : ''} ${trend ? 't-trend' : ''}" data-tx="${t.id}">
       ${counts ? html`<button type="button" class="t-cat" data-act="allcats" data-id="${t.id}" aria-expanded="${String(picking)}"><span class="sr">Category: </span><span>${t.category}</span><span>${picking ? 'Cancel' : 'Change'}</span></button>` : ''}
-      ${picking ? html`<div class="t-cats" role="group" aria-label="Category">${choices(t).map(c => html`<button type="button" class="pick-one" data-act="setcat" data-id="${t.id}" data-v="${c}" aria-pressed="${String(c === t.category)}">${icon(t.type === 'income' ? 'income' : c === 'Other' || !S.SPEND_CATS.includes(c) ? 'Other' : c)}${c}</button>`)}</div>` : html`
+      ${picking ? html`<div class="t-cats" role="group" aria-label="Category">${choices(t).map(c => html`<button type="button" class="pick-one" data-act="setcat" data-id="${t.id}" data-v="${c}" aria-pressed="${String(c === t.category)}">${icon(t.type === 'income' ? 'income' : c === 'Other' || !S.SPEND_CATS.includes(c) ? 'Other' : c)}${c === 'Refunds' ? 'Refund or paid back' : c}</button>`)}</div>` : html`${t.type === 'income' && t.category === 'Refunds' ? html`<label class="t-for"><span>For</span><select data-txfor="${t.id}"><option value="">Nothing in particular</option>${S.SPEND_CATS.filter(c => c !== 'Investing').map(c => html`<option ${c === t.of ? 'selected' : ''}>${c}</option>`)}</select></label>` : ''}
       ${others.length ? html`<button type="button" class="link t-same" data-act="samecat" data-id="${t.id}">Use ${t.category} for ${others.length === 1 ? 'the other one' : `all ${others.length} others`} like this</button>` : ''}
       ${t.type === 'adjust' ? html`<p class="t-past">You corrected this balance to match your bank.</p>` : html`<label class="t-note"><span class="sr">Note</span><input data-txnote="${t.id}" value="${t.notes || ''}" maxlength="200" placeholder="Add a note"></label>`}
       ${past ? html`<p class="t-past">${past}</p>` : ''}
@@ -204,9 +206,9 @@ export default function (ctx) {
     cat: b => { const c = b.dataset.v || ui.cat; ui.cat = b.dataset.v; reset(); redraw(); focus(`#cats [data-v="${CSS.escape(ui.cat === c ? '' : c)}"]`); },
     clearfilters: () => { ui.q = ui.cat = ui.acct = ui.way = ''; ui.only = false; reset(); view(); focus('#f-q'); },
     more: () => { const n = ui.shown; ui.shown += 100; list(); focus(`#list .t-row[data-id="${CSS.escape(ask().list[n]?.id || '')}"]`); },
-    pick: b => { const id = b.dataset.id; opened = ui.sel === id ? null : id; ui.sel = opened; ui.allcats = null; steady(rowOf(id), () => list()); focus(rowOf(id)); if (opened !== null || ui.sel) fit('.t-open'); },
+    pick: b => { const id = b.dataset.id; opened = ui.sel === id ? null : id; ui.sel = opened; ui.allcats = null; steady(rowOf(id), () => fold(main, () => list())); focus(rowOf(id)); if (opened !== null || ui.sel) fit('.t-open'); },
     allcats: b => { ui.allcats = ui.allcats === b.dataset.id ? null : b.dataset.id; steady(rowOf(ui.sel), () => list()); focus('.t-cat'); if (ui.allcats) fit('.t-open'); },
-    setcat: b => { const t = S.db.tx.find(x => x.id === b.dataset.id), was = t?.category, to = b.dataset.v; if (!t || to === was) return; ui.allcats = null; const put = c => { t.category = c; S.learn(t); }; hold(t.id); put(to); steady(rowOf(t.id), () => ctx.commit(`Moved to ${to}`, () => { put(was); ctx.commit(); })); focus('.t-cat'); },
+    setcat: b => { const t = S.db.tx.find(x => x.id === b.dataset.id), was = t?.category, of = t?.of, to = b.dataset.v; if (!t || to === was) return; ui.allcats = null; const put = c => { t.category = c; if (c === 'Refunds') t.of = of || S.refundFor(t.desc) || undefined; else delete t.of; S.learn(t); }; hold(t.id); put(to); steady(rowOf(t.id), () => ctx.commit(`Moved to ${to}`, () => { put(was); ctx.commit(); })); focus('.t-cat'); },
     tobill: b => { const { type, desc, amount, category, account, date: on } = S.db.tx.find(x => x.id === b.dataset.id), every = type === 'income' ? 'biweekly' : 'monthly'; ctx.billDialog(null, { type, desc, amount, category, account, every, next: S.upcoming(on, every, S.addDays(on > S.today() ? on : S.today(), 1)) }); },
     again: b => { const { id, notes, ...t } = S.db.tx.find(x => x.id === b.dataset.id); ctx.txDialog({ ...t, notes: '', date: S.today() }, true); },
     droptx: b => { const l = ask().list, i = l.findIndex(t => t.id === b.dataset.id), near = l[i + 1] || l[i - 1]; ui.sel = null; ctx.remove(b.dataset.id); if (near) focus(rowOf(near.id)); },
@@ -215,7 +217,8 @@ export default function (ctx) {
   };
   /* a note saves when you leave the box. The page is not redrawn, so whatever you clicked next still works */
   function change(e) {
-    const c = e.target.dataset, t = S.db.tx.find(x => x.id === (c.txcat || c.txnote)); if (!t) return;
+    const c = e.target.dataset, t = S.db.tx.find(x => x.id === (c.txcat || c.txnote || c.txfor)); if (!t) return;
+    if (c.txfor) { const was = t.of, to = e.target.value, put = v => { if (v) t.of = v; else delete t.of; }; hold(t.id); put(to); steady(rowOf(t.id), () => ctx.commit(to ? `Taken off ${to}` : 'Counted as money in', () => { put(was); ctx.commit(); })); return focus(`[data-txfor="${CSS.escape(t.id)}"]`); }
     if (c.txcat) { hold(t.id); t.category = e.target.value; S.learn(t); ctx.commit(`Moved to ${t.category}`); return; }
     const was = t.notes || '', now = e.target.value.trim(); if (was === now) return;
     t.notes = now; S.save(); const small = $(`${rowOf(t.id)} .t-d small`); if (small && !money(t)) small.textContent = under(t);

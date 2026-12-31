@@ -4,9 +4,9 @@ main{overflow-x:clip}
 
 /* title bar: the name steps aside for the page's main figure */
 .brand .tw{display:grid;overflow:clip;padding:.35em 3px;margin:-.35em -3px}.tw>span{grid-area:1/1;align-self:center;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .24s}
-.now{font-size:1.25rem;font-variant-numeric:tabular-nums;transform:translateY(170%);opacity:0}.now b{font-weight:var(--w3)}.now span{font-size:var(--f4);letter-spacing:0;color:var(--ink2);font-weight:var(--w1);padding:0}
+.bar .now{font-size:1.25rem;font-variant-numeric:tabular-nums;transform:translateY(170%);opacity:0}.bar .now b{font-weight:var(--w3)}.bar .now span{font-size:var(--f4);letter-spacing:0;color:var(--ink2);font-weight:var(--w1);padding:0}
 .bar.past .now{transform:none;opacity:1}.bar.past [data-app]{transform:translateY(-170%);opacity:0}
-@media (max-width:374px){.now span{display:none}}
+@media (max-width:374px){.bar .now span{display:none}}
 
 /* the flow picture shows each name as its threads reach it */
 .flow.drawing :is(.flow-dest,.flow-src){animation:none;transition:none}.flow-dest i{transform-origin:50% 50%}
@@ -40,12 +40,12 @@ nav.mainnav a:active [data-icon]{transform:scale(.86)}nav.mainnav [data-icon]{tr
 
 @media (max-width:760px){
   .a-ask{padding-top:6px;margin-top:-6px;top:96px}
-  .now{font-size:1.2rem}
+  .bar .now{font-size:1.2rem}
 }
 
 @media (max-width:760px){
   /* Plan: the categories without a limit stay on one line, and slide if they need more room */
-  .b-off{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}.b-off::-webkit-scrollbar{display:none}.b-off>*{flex:none}
+  .b-off>span{flex:1 0 100%}
   /* the note under Bills and investing runs beneath the amount instead of breaking into three lines */
   html:not(.big) .b-set summary{align-items:flex-start}html:not(.big) .b-set summary small{white-space:nowrap}html:not(.big) .b-set summary b small{white-space:normal}
 }
@@ -75,7 +75,7 @@ nav.mainnav a:active [data-icon]{transform:scale(.86)}nav.mainnav [data-icon]{tr
 .r-lists.r-inds{display:none}
 .hm-g{display:flex;align-items:center;gap:4px;font-size:var(--f1);font-weight:var(--w3);color:var(--ink2);text-align:left;padding:0 3px;white-space:nowrap;overflow:hidden}.hm-g:hover{color:var(--ink)}.hm-g span{overflow:hidden;text-overflow:ellipsis}.hm-g .i{width:13px;height:13px;flex:none}.hm-foot p,.r-foot{color:var(--ink2);font-size:var(--f3)}.hm-foot{margin-top:8px}.r-foot{margin-top:18px}.hm .tip b{display:block}
 .r-map .as-table[open]>div{max-height:360px;overflow:auto}
-.r-screen{margin-top:22px}.r-lists{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.r-lists [hidden]{display:none}.r-lists .pick-one[aria-pressed=true]{background:var(--action);color:var(--on-action)}
+.r-screen{margin-top:22px}.r-lists{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.r-lists [hidden]{display:none}
 .r-what{color:var(--ink2);margin-top:14px;min-height:1.42em}.r-what span{color:var(--ink)}
 .r-filt{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}.r-filt label{flex:0 1 auto}.r-filt select{width:auto;min-height:44px;font-size:var(--f3)}.r-sort{margin-left:auto}
 .s-row{display:grid;grid-template-columns:minmax(0,1fr) 104px 76px 60px 74px 118px 12px;gap:0 14px;align-items:center;text-decoration:none;font-variant-numeric:tabular-nums;padding:9px 12px;margin-inline:-12px;border-radius:16px;min-height:44px}a.s-row:hover{background:var(--well)}.s-row .n{text-align:right}.s-row .n small,.s-row .v-nm small{display:block}.s-row>.i{width:18px;height:18px;margin-left:-4px;color:var(--ink2)}.s-row .v-nm{min-width:0}.s-row .v-nm small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}.s-row b{font-weight:var(--w3)}.s-row small.up{color:var(--up)}.s-row small.down{color:var(--down)}
@@ -183,7 +183,7 @@ dialog footer [data-back]{margin-right:auto}dialog footer [data-back][hidden]{di
 .p-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 44px;margin-top:26px}.p-two .p-sec{border:0;padding-top:0}
 .y-ms{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;text-align:center;font-size:var(--f1);color:var(--ink2);border:0}
 .y-cells i{background:rgba(var(--heat),calc(.16 + var(--k)*.84))}
-.big .now{display:none}
+.big .bar .now{display:none}
 @media (min-width:761px){#status{margin-left:14px}}
 @media (max-width:860px){.p-two{margin-top:0;grid-template-columns:minmax(0,1fr)}.p-two .p-sec{border-top:1px solid var(--rule);padding-top:24px}
   .p-grid:has(.p-two){display:flex;flex-direction:column;align-items:stretch;gap:0}.p-grid:has(.p-two)>div:first-child{display:contents}.p-grid:has(.p-two)>.p-side{order:1}.p-grid:has(.p-two) .p-two{order:2}.p-grid:has(.p-two) .v-sheet{margin-top:12px}}
@@ -200,6 +200,17 @@ dialog footer [data-back]{margin-right:auto}dialog footer [data-back][hidden]{di
 .dlg-body [data-for]:not([hidden]):is(:has(.two),:has(.check),:has(.link)),.more-box:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:15px}.x-move legend{padding:0}
 dialog .dlg-body .error.near{color:var(--down);position:static;padding:0;background:none;margin:-6px 0 0}
 /* one look for every short choice: a white button on a grey strip. Solid green is kept for the button that does something */
-.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{background:var(--pill);color:var(--ink);box-shadow:0 1px 3px rgba(20,32,24,.16)}
+.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{background:var(--pill);color:var(--ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 52%,transparent)}
 .seg:has(legend:not(.sr)){gap:0;flex-wrap:nowrap}.seg:has(legend:not(.sr)) label{background:var(--well);padding:3px 0}.seg:has(legend:not(.sr)) label:first-of-type{border-radius:24px 0 0 24px;padding-left:3px}.seg:has(legend:not(.sr)) label:last-of-type{border-radius:0 24px 24px 0;padding-right:3px}.seg:has(legend:not(.sr)) span{background:none}
 @media (max-width:760px){.toast.duo{flex-wrap:wrap;gap:8px 20px}.toast.duo>span{flex:1 0 100%}}
+/* everything that can be pressed answers at once, and lets go gently */
+.roll>span{position:relative}.roll>span>span{display:inline-block}.roll>[data-was]::before{content:attr(data-was) / "";position:absolute;inset:0;opacity:0}
+.seg.sliding{position:relative;isolation:isolate}.seg.sliding .thumb{z-index:-1;top:0;left:0}.seg.sliding :checked+span{background:none!important;box-shadow:none!important}
+:is(.t-row,.u-row,.b-row,.g-row,.v-row,.up-main,.c-list button,.h-bills a,.lines li>:is(a,button),a.s-row,.mv,.found button){transition:background-color .2s}
+:is(.t-row,.u-row,.b-row,.g-row,.v-row,.up-main,.c-list button,.h-bills a,.lines li>:is(a,button),a.s-row,.mv,.found button):active{background-color:var(--tint);transition-duration:0s}
+:is(.link,.flow-dest,.crumb,.h-left,.h-sofar,.h-more,.p-sec h2 a,.foot a){transition:opacity .16s}:is(.link,.flow-dest,.crumb,.h-left,.h-sofar,.h-more,.p-sec h2 a,.foot a):active{opacity:.55;transition-duration:0s}
+.seg label,.t-cat{transition:transform .16s ease-out}:is(.seg label,.t-cat,.tabs a):active{transform:scale(.97)}
+@media (hover:none){:is(.t-row,.u-row,.b-row,.g-row,.v-row,.c-list button,.h-bills a,a.s-row,.t-cat):hover:not(:active){background-color:transparent}.t-cat:hover:not(:active){background-color:var(--panel)}}
+@media (prefers-reduced-motion:reduce){details::details-content{transition:none!important}}
+/* a phone on its side, or a page zoomed right in: nothing stays stuck over the little that is left */
+@media (max-height:420px){.a-ask,.chrome{position:static}}

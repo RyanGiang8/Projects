@@ -11,7 +11,7 @@
 .pick-one[aria-pressed=true]{background:var(--action);color:var(--on-action)}.pick-one[aria-pressed=true] .i{color:inherit}
 /* the date in the margin, used for days gone by and bills to come */
 .gut{display:grid;justify-items:center;align-content:start;line-height:1.15}.gut b{font-size:var(--f8);font-weight:var(--w3);letter-spacing:var(--ls2)}.gut small{font-size:var(--f1);font-weight:var(--w2)}
-.unfold{animation:unfold .22s cubic-bezier(.22,1,.36,1)}@keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
+
 
 /* ---------- activity ---------- */
 .a-grid{display:grid;grid-template-columns:352px minmax(0,1fr);gap:20px 44px;align-items:start}
@@ -42,7 +42,7 @@
 .t-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:4px 14px 14px 56px}.t-more>*{grid-column:1/-1;min-width:0}.t-more>.t-cat:not([aria-expanded=true]),.t-more>.t-note{grid-column:auto}.t-more>.t-same{grid-row:2}
 .t-cat{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px;border-radius:12px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--rule);font-weight:var(--w3);transition:background-color .15s}.t-cat:hover{background:var(--tint)}.t-cat span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t-cat span:last-child{color:var(--action)}
 .t-cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:6px}.t-cats .pick-one{justify-content:flex-start;min-height:44px;border-radius:12px;min-width:0}.t-more .pick-one:not([aria-pressed=true]),.t-more .quiet{background:var(--panel)}.t-more .pick-one:not([aria-pressed=true]):hover,.t-more .quiet:hover{background:var(--tint)}
-.t-same{text-align:left;justify-self:start;min-height:44px}.t-note{width:100%}.t-note input{background:var(--panel)!important}.t-past{font-size:var(--f4);color:var(--ink2);text-wrap:pretty;font-variant-numeric:tabular-nums}.t-acts{display:flex;flex-wrap:wrap;gap:8px}.t-acts .quiet{padding:0 16px 0 12px}
+.t-same{text-align:left;justify-self:start;min-height:44px}.t-for{display:flex;align-items:center;gap:10px;font-size:var(--f5)}.t-more>.t-for{grid-column:1/-1}.t-for select{flex:1;min-width:0}.t-note{width:100%}.t-note input{background:var(--panel)!important}.t-past{font-size:var(--f4);color:var(--ink2);text-wrap:pretty;font-variant-numeric:tabular-nums}.t-acts{display:flex;flex-wrap:wrap;gap:8px}.t-acts .quiet{padding:0 16px 0 12px}
 @media (min-width:761px){.t-trend>:is(.t-past,.t-acts){grid-column:1}.t-trend>.t-mini{grid-column:2;grid-row:span 2;align-self:end;justify-self:end}}
 .t-mini{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:100%;max-width:300px;align-items:end;font-size:var(--f1);color:var(--ink2);text-align:center}.t-mini span{display:grid;justify-items:center;gap:3px}.t-mini em{font-style:normal;font-variant-numeric:tabular-nums}.t-mini i{width:100%;max-width:26px;border-radius:4px 4px 2px 2px;min-height:2px}
 .d-none{padding:44px 0 34px;display:grid;gap:14px;justify-items:center;color:var(--ink2)}.d-none .quiet{color:var(--ink)}.d-more{display:flex;margin:18px auto 0}
@@ -285,12 +285,23 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}.toast{bottom:calc(
 html{scroll-padding:124px 0 24px}dialog{scroll-padding:76px 0 88px}@media (max-width:760px){html{scroll-padding:72px 0 calc(100px + env(safe-area-inset-bottom))}}
 .chart svg:focus:not(:focus-visible){outline:none}
 /* Windows high contrast drops every background, so what is picked gets an outline and the board keeps its arrows */
-@media (forced-colors:active){[aria-current]:not([aria-current=false]),[aria-pressed=true],.seg label:has(:checked){outline:2px solid Highlight;outline-offset:-2px}.q .m i,.meter,.meter i,.flow canvas,.chart,.r-bar i{forced-color-adjust:none}:focus-visible{outline:3px solid Highlight}}
+@media (forced-colors:active){input,select,textarea,.solid,.quiet,dialog{border:1px solid!important}[aria-current]:not([aria-current=false]),[aria-pressed=true],.seg label:has(:checked){outline:2px solid Highlight;outline-offset:-2px}.q .m i,.meter,.meter i,.flow canvas,.chart,.r-bar i{forced-color-adjust:none}:focus-visible{outline:3px solid Highlight}}
 /* an opened entry's buttons sit two by two on a phone, so none runs past the edge */
 @media (max-width:760px){.t-acts:not(:has(>:only-child)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.t-acts .quiet{justify-content:center}.big .t-acts:not(:has(>:only-child)){grid-template-columns:minmax(0,1fr)}}
 /* a name runs to a second line on a phone before it is cut, and a message's button is a full thumb wide */
 @media (max-width:760px){.t-d{white-space:normal;overflow-wrap:break-word}.t-d small{display:block;white-space:nowrap}}
 .toast button{position:relative}.toast button::after{content:"";position:absolute;inset:-13px -10px}
 /* what is picked in a switch has an edge of its own, not only a lighter fill */
-.thumb,.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 24%,transparent),0 1px 3px rgba(20,32,24,.16)}
+.thumb,.seg :checked+span,.seg:has(legend:not(.sr)) :checked+span{box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 52%,transparent)}
 .up-doc h3:focus,.up-wrong:focus{outline:none}.f-tabs{scroll-padding:0 24px}
+.plate h1.h-none{font-size:var(--f12);font-weight:var(--w4);letter-spacing:var(--ls2)}.p-start h2{font-weight:var(--w4)}.p-start p,.h-none~.lede{font-size:var(--f6)}.h-none~.lede{margin:12px 0 16px}.h-none~.row{margin-bottom:32px}.p-start>.row{margin-top:4px}
+.month:not(:has(.icon:not(:disabled))) .icon{display:none}
+.u-more .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:440px}.u-more .row .solid,.u-more .row>:last-child:nth-child(even){grid-column:1/-1}.u-more .row>*{padding-inline:10px}.big .u-more .row{grid-template-columns:minmax(0,1fr)}
+:is(.a-filt,.r-lists,.r-inds) .pick-one[aria-pressed=true]{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--action)}
+@media (max-width:760px){.nudge-start:not(.i-hit){position:relative;padding-right:52px}.nudge-start:not(.i-hit) .icon{position:absolute;top:4px;right:4px;width:44px;height:44px}}
+@media (max-width:359px){.v-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+.m-nav+.p-start{margin-top:16px}.plate+.wrap>.nudge-start{margin-block:0 22px}
+@media (max-width:760px){.b-edit .row:has(>:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.b-edit .row:has(>:nth-child(4)) :is(.solid,.danger){grid-column:1/-1}.big .b-edit .row:has(>:nth-child(4)){grid-template-columns:minmax(0,1fr)}.m-nav+.p-start h2,.m-nav~.p-grid .p-start h2{font-size:var(--f9)}}
+.u-more{grid-template-columns:minmax(0,1fr)}.u-more .row>*,.u-was,.b-edit .row>*{min-width:0;white-space:normal;line-height:1.25;padding-block:8px}.u-was{justify-self:start;text-align:left}.pick-one{white-space:normal;line-height:1.25}
+.u-more .row>*,.b-edit .row>*{text-align:center;padding-inline:8px}.u-more .row{align-items:stretch}.u-row .u-d small{white-space:normal;overflow:visible;line-height:1.3;overflow-wrap:anywhere}
+@media (min-width:761px){.b-edit .row>*{padding-inline:18px}}

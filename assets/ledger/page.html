@@ -2,6 +2,7 @@
 <html lang="en-CA">
 <head>
 <meta charset="UTF-8">
+<!--scripts-allowed-->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Budget | Ryan Giang</title>
 <meta name="description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian or US dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
@@ -9,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ryan Giang">
 <meta property="og:title" content="My Budget | Ryan Giang">
-<meta property="og:description" content="A personal budgeting and investing app by Ryan Giang: spending, bills, budgets and goals in Canadian or US dollars, live prices for what you own, and a daily money briefing. Your numbers stay in your browser.">
+<meta property="og:description" content="Spending, bills, goals and investments in one place. No sign-up, no bank login, and your numbers stay in your browser.">
 <meta property="og:url" content="https://ryangiang.com/my-budget">
 <meta property="og:image" content="https://ryangiang.com/og/og-my-budget.jpg">
 <meta property="og:image:width" content="1200">
@@ -22,7 +23,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap" media="print" id="type">
+<script>{const l=document.getElementById('type');l.sheet?l.media='all':l.onload=()=>{l.media='all'}}</script>
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Newsreader:opsz,wght@6..72,400..600&display=swap"></noscript>
 <link rel="manifest" href="/assets/ledger/manifest.json">
 <!--files-->
@@ -51,7 +53,7 @@
       <button type="button" id="status" data-act="refresh"></button>
       <a class="icon" href="#/start" data-nav="start" aria-label="Get started and help"><span data-icon="help"></span></a>
       <button type="button" class="icon" data-act="settings" aria-label="Settings"><span data-icon="gear"></span></button>
-      <button type="button" class="solid add" data-act="add" title="Shortcut: N"><span data-icon="plus"></span>Add</button>
+      <button type="button" class="solid add" data-act="add"><span data-icon="plus"></span>Add</button>
     </div>
   </header>
 </div>

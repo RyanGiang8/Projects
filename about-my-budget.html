@@ -88,16 +88,18 @@ section{padding-top:clamp(84px,10vw,136px)}
 details{border-top:1px solid var(--rule);interpolate-size:allow-keywords}details:last-child{border-bottom:1px solid var(--rule)}summary{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:66px;padding:12px 0;font-size:var(--f8);font-weight:var(--w2);line-height:1.3;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:9px;height:9px;margin:-5px 6px 0 0;border:solid var(--ink2);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .25s}details[open] summary::after{transform:translateY(4px) rotate(225deg)}
 details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:pretty}details::details-content{block-size:0;overflow:clip;transition:block-size .28s cubic-bezier(.22,1,.36,1),content-visibility .28s allow-discrete}details[open]::details-content{block-size:auto}
 .end{padding-bottom:clamp(72px,9vw,112px)}.end .wrap{display:flex;align-items:center;justify-content:space-between;gap:28px 48px;flex-wrap:wrap;padding-top:clamp(56px,7vw,84px);border-top:1px solid var(--rule)}
-.more{margin-top:28px}.more a,.part :is(p,dd) a{font-weight:var(--w3);text-underline-offset:4px;text-decoration-thickness:1px}.more a{display:inline-flex;align-items:center;min-height:44px}.safe .more{margin-top:32px}.who{font-size:var(--f8)}
+.more{margin-top:28px;display:flex;flex-wrap:wrap;gap:0 24px}.more a,.part :is(p,dd) a{font-weight:var(--w3);text-underline-offset:4px;text-decoration-thickness:1px}.more a{display:inline-flex;align-items:center;min-height:44px}.safe .more{margin-top:32px}.who{font-size:var(--f8)}
 
 .wait{opacity:0;transform:translateY(26px)}.wait.in{opacity:1;transform:none;transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
 @media (hover:hover){.bar nav a:hover{color:var(--ink);background:var(--tint)}.go:hover{background:color-mix(in srgb,var(--action) 88%,var(--ink))}.says button:hover{background:var(--tint)}}
 @media (max-width:900px){.head,.do,.do.full,.faq{grid-template-columns:minmax(0,1fr)}.why,.steps{grid-template-columns:minmax(0,1fr)}.why{gap:0}.why li{padding:20px 0}.why li+li{border-top:1px solid var(--rule)}.do{gap:24px;margin-top:40px;padding-top:40px}.do.full .txt{display:block}.do.full p{margin-top:8px}.top .go{margin-top:20px}}
 @media (max-width:760px){.flow-src{width:auto;text-align:left;transform:none;white-space:nowrap;font-size:var(--f3)}.flow-src :is(b,span){display:block}.flow-dest{font-size:var(--f3);gap:8px;letter-spacing:-.005em}.wrap,.bar{width:calc(100% - 28px)}.bar{height:54px;padding:0 5px 0 14px;top:10px;margin-top:10px}.bar nav{display:none}.brand{font-size:var(--f10);gap:10px}.sides{grid-template-columns:minmax(0,1fr)}.demo{padding:20px}.demo input{font-size:var(--f7);padding:0 16px}.pic{border-radius:22px}details p{padding-right:0}}
+.bar{height:auto;min-height:62px;flex-wrap:wrap}.brand{white-space:nowrap}@media (max-width:760px){.bar{height:auto;min-height:54px}.brand{font-size:min(var(--f10),6.4vw)}.bar .go{font-size:min(var(--f5),5vw);padding-inline:min(20px,5vw)}}
+@media (max-width:760px){h1{font-size:min(clamp(2.75rem,1.5rem + 5vw,5.25rem),16.5vw)}h2{overflow-wrap:break-word}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after,*::details-content{transition:none!important;animation:none!important}}
 </style>
-<link rel="modulepreload" href="/assets/ledger/mb-VKYSYZFI.js">
-<script type="module" src="/assets/ledger/mb-KDRPJTQK.js"></script>
+<link rel="modulepreload" href="/assets/ledger/mb-IQUPPKDV.js">
+<script type="module" src="/assets/ledger/mb-FXWYX7W5.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -118,7 +120,7 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
   <section id="why"><div class="wrap">
     <h2>Why use it</h2>
     <ul class="why">
-      <li><h3>It’s all in one place</h3><p>What you spend, what’s due, what you own and the news that affects it. No jumping between a bank app, a spreadsheet and a brokerage.</p></li>
+      <li><h3>It’s all in one place</h3><p>What you spend, what’s due, what you own and the news that affects it.</p></li>
       <li><h3>You never share a bank password</h3><p>Nothing connects to your bank. You type purchases in, or upload a statement you already have.</p></li>
       <li><h3>You can try it right now</h3><p>It opens with sample numbers, so you can look around before you enter anything of your own.</p></li>
     </ul>
@@ -132,18 +134,18 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
     </div>
     <div class="do rise">
       <div class="txt"><h3>Shows what’s left to spend</h3><p>Set a limit for each category, and add your bills and goals. You’ll see what’s left for each day of the month, and what’s due before payday.</p></div>
-      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/plan-m-dark.webp?v=c7146247" width="780" height="1108"><source media="(max-width:760px)" srcset="/assets/ledger/about/plan-m.webp?v=e0a1135a" width="780" height="1108"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/plan-d-dark.webp?v=301dbb62"><img src="/assets/ledger/about/plan-d.webp?v=276bb9ee" width="1457" height="1576" loading="lazy" decoding="async" alt="The Plan page with sample numbers: money left to spend, and a limit for each category"></picture>
+      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/plan-m-dark.webp?v=9d1d68d6" width="780" height="1108"><source media="(max-width:760px)" srcset="/assets/ledger/about/plan-m.webp?v=a816000d" width="780" height="1108"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/plan-d-dark.webp?v=7ac8443e"><img src="/assets/ledger/about/plan-d.webp?v=7d3da611" width="1457" height="1576" loading="lazy" decoding="async" alt="The Plan page with sample numbers: money left to spend, and a limit for each category"></picture>
     </div>
     <div class="do rise">
       <div class="txt"><h3>Follows your investments</h3><p>Keep a TFSA, RRSP, 401(k), Roth IRA or any other account in its own tab, or see them all together. Holdings can be in Canadian or US dollars, with dividends, price alerts and a comparison with the market.</p></div>
-      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/invest-m-dark.webp?v=c4094380" width="780" height="1092"><source media="(max-width:760px)" srcset="/assets/ledger/about/invest-m.webp?v=baf9c490" width="780" height="1092"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/invest-d-dark.webp?v=41dd0892"><img src="/assets/ledger/about/invest-d.webp?v=8bccfeef" width="1457" height="1194" loading="lazy" decoding="async" alt="The Invest page with sample numbers: tabs for each account, the total value, and a one-year chart"></picture>
+      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/invest-m-dark.webp?v=cb55a47f" width="780" height="1148"><source media="(max-width:760px)" srcset="/assets/ledger/about/invest-m.webp?v=a91e6076" width="780" height="1148"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/invest-d-dark.webp?v=9c1a3dba"><img src="/assets/ledger/about/invest-d.webp?v=55a78b61" width="1457" height="1194" loading="lazy" decoding="async" alt="The Invest page with sample numbers: tabs for each account, the total value, and a one-year chart"></picture>
     </div>
     <div class="do full rise">
       <div class="txt"><h3>Lets you look into any stock</h3><p>Open a map of the market, sort companies by what’s moving, or pull up a chart. Keep it simple, or switch to candles with moving averages, support and resistance.</p></div>
-      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/map-m-dark.webp?v=5b3f8e17" width="780" height="1280"><source media="(max-width:760px)" srcset="/assets/ledger/about/map-m.webp?v=2663696a" width="780" height="1280"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/map-d-dark.webp?v=5f59bd4e"><img src="/assets/ledger/about/map-d.webp?v=753c609b" width="2512" height="1492" loading="lazy" decoding="async" alt="A map of large US companies, sized by value and coloured by the day’s change"></picture>
+      <picture class="pic"><source media="(max-width:760px) and (prefers-color-scheme:dark)" srcset="/assets/ledger/about/map-m-dark.webp?v=033cfc26" width="780" height="1280"><source media="(max-width:760px)" srcset="/assets/ledger/about/map-m.webp?v=e73d5028" width="780" height="1280"><source media="(prefers-color-scheme:dark)" srcset="/assets/ledger/about/map-d-dark.webp?v=fa73d3de"><img src="/assets/ledger/about/map-d.webp?v=cbc77fb8" width="2512" height="1492" loading="lazy" decoding="async" alt="A map of large US companies, sized by value and coloured by the day’s change"></picture>
     </div>
     <div class="do full rise">
-      <div class="txt"><h3>Brings the news that matters to you</h3><p>Stories are sorted by what you spend on and what you own: housing, groceries, bills, your stocks, interest rates. Choose Canada, the United States or both. Many stories open with a few key points, and every one links to the newsroom that wrote it.</p></div>
+      <div class="txt"><h3>Sorts the news for you</h3><p>Stories are sorted by what you spend on and what you own: housing, groceries, bills, your stocks, interest rates. Choose Canada, the United States or both. Many stories open with a few key points, and every one links to the newsroom that wrote it.</p></div>
     </div>
   </div></section>
 
@@ -181,12 +183,12 @@ details p{max-width:64ch;padding:0 40px 24px 0;color:var(--ink2);text-wrap:prett
 
   <section id="who"><div class="wrap faq">
     <h2>Who makes it</h2>
-    <div class="who"><p>My Budget is made by Ryan Giang, a commerce student at Carleton University in Ottawa who invests in the markets and builds software.</p><p class="more"><a href="/">More about Ryan</a></p></div>
+    <div class="who"><p>My Budget is made by Ryan Giang, a commerce student at Carleton University in Ottawa who invests in the markets and builds software.</p><p class="more"><a href="/">More about Ryan</a><a href="https://www.linkedin.com/in/ryangiang/" target="_blank" rel="noopener">LinkedIn</a><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Email</a></p></div>
   </div></section>
 
   <section class="end"><div class="wrap"><h2>See where yours goes</h2><a class="go" href="/my-budget">Open My Budget</a></div></section>
 </main>
-<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">ryangiang.com</a></li></ul></nav></div></footer>
+<footer class="foot"><div class="wrap"><p><b>My Budget</b>Your numbers stay in this browser. Prices and headlines come from public feeds and can be delayed.</p><nav aria-label="About My Budget"><ul><li><a href="/about-my-budget">About</a></li><li><a href="/my-budget-how-it-works">How it works</a></li><li><a href="/my-budget-faq">FAQ</a></li></ul><ul><li><a href="/my-budget-security">Security and privacy</a></li><li><a href="/my-budget-how-it-works#backup">Back up your numbers</a></li><li><a href="/my-budget-terms">Terms</a></li></ul><ul><li><a href="mailto:ryangiang288@gmail.com?subject=My%20Budget">Contact</a></li><li><a href="/">Made by Ryan Giang</a></li></ul></nav></div></footer>
 <noscript><style>.threads{display:none}</style></noscript>
 </body>
 </html>
