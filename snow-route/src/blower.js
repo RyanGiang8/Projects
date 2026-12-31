@@ -12,7 +12,7 @@ export class Blower{
   /** where the snow will come down, in metres from the chute */
   reach(d=this.defl){d=Math.round(d*256)/256;const C=this.rc??=new Map();if(!C.has(d)){const e=.349-(.42-.78*d),sp=3+13.5*(.5+.5*d);let x=0,y=2.3,u=Math.cos(e)*sp,v=Math.sin(e)*sp;for(let i=0;i<400&&y>.3;i++){const q=.022*Math.hypot(u,v);u-=u*q*.02;v-=(9.81+v*q)*.02;x+=u*.02;y+=v*.02}C.set(d,x)}return C.get(d)}
   // h: 0 carried, 1 on the ground
-  step(dt){const {tr,snow,map}=this;this.h+=clamp1(this.target-this.h,-dt*1.05,dt*1.05);tr.tool=this.h;this.chute+=clamp1(this.chuteT-this.chute,-dt*1.25,dt*1.25);this.defl+=clamp1(this.deflT-this.defl,-dt*.9,dt*.9);this.spin+=tr.ptoN*dt*56;
+  step(dt){const {tr,snow,map}=this;this.h+=clamp1(this.target-this.h,-dt*1.05,dt*1.05);tr.tool=this.h;this.chute+=clamp1(this.chuteT-this.chute,-dt*2.2,dt*2.2);this.defl+=clamp1(this.deflT-this.defl,-dt*.9,dt*.9);this.spin+=tr.ptoN*dt*56;
     const lift=(1-this.h)*.52,[cx,cz]=tr.pt(0,this.Z),fwd=tr.vs>.04,back=tr.vs<-.04;let got=0;tr.resist=0;
     if(this.h>.35){
       if(fwd||tr.pto&&Math.abs(tr.vs)<.05){got=snow.carve(cx,cz,tr.yaw,this.HW,.24,lift);this.hopper+=got;if(got>0)this.dens+=(snow.weight-this.dens)*Math.min(1,dt*6);
@@ -26,7 +26,7 @@ export class Blower{
           const m=tr.pt(0,this.Z-1.7);snow.relax(m[0],m[1],1.7);tr.resist+=deep*16000}
         tr.resist+=9000+v*120000}
     }
-    const cap=2.7*this.big*Math.max(0,tr.ptoN-.35)/.65*dt,out=tr.ptoN>.4?Math.min(this.hopper,cap):0;this.hopper-=out;this.flow+=(out/dt-this.flow)*Math.min(1,dt*5);tr.ptoLoad=this.flow*this.dens*31000*(1+.3*Math.sin(this.spin*3))+this.hopper*9000;
+    const cap=2.7*this.big*Math.max(0,tr.ptoN-.35)/.65*dt,out=tr.ptoN>.4&&!(this.wait&&this.hopper<.5*this.big)?Math.min(this.hopper,cap):0;this.hopper-=out;this.flow+=(out/dt-this.flow)*Math.min(1,dt*5);tr.ptoLoad=this.flow*this.dens*31000*(1+.3*Math.sin(this.spin*3))+this.hopper*9000;
     // more than it can swallow rides up in front and spills off both ends
     const full=.6*this.big;if(this.hopper>full||(!tr.pto&&this.hopper>.24)){const s=(this.hopper-(tr.pto?full:.24))*Math.min(1,dt*5);if(s>.0008){this.hopper-=s;for(const e of [-1,1]){const [x,z]=tr.pt(e*(this.HW+.16+Math.random()*.12),this.Z+.1+Math.random()*.4);snow.pile(x,z,.3,s/2,.9)}}tr.resist+=this.hopper*9000}
     if(this.h<.3&&this.hopper>.01&&!tr.pto){const [x,z]=tr.pt((Math.random()-.5)*1.6,this.Z);const s=Math.min(this.hopper,dt*.5);this.hopper-=s;snow.pile(x,z,.35,s,.9)}

@@ -15,6 +15,8 @@ export function buildPost(renderer,scene,camera,q,on){
     if(on.dof&&q.dof){c=dof(c,sp.getViewZNode(),P.focus,P.range,P.bokeh)}
     if(on.blur&&q.blur){c=motionBlur(convertToTexture(c),vel.xy.mul(P.blur).clamp(-.035,.035),q.blur)}
   }else c=fxaa?colr:colr;
+  // crisp edges again after the smoothing: lift each pixel away from its neighbours, never past them
+  if(q.sharp){const t=convertToTexture(c),px=vec2(1).div(vec2(t.size?.()??vec2(1280,720))),at=(x,y)=>t.sample(screenUV.add(px.mul(vec2(x,y)))).rgb,m=t.sample(screenUV),a=at(1,0),b=at(-1,0),e=at(0,1),f=at(0,-1),lo=min(m.rgb,min(min(a,b),min(e,f))),hi=max(m.rgb,max(max(a,b),max(e,f)));c=vec4(clamp(m.rgb.add(m.rgb.mul(4).sub(a).sub(b).sub(e).sub(f).mul(q.sharp)),lo.mul(.94),hi.mul(1.06)),m.a)}
   if(q.bloom){const b=bloom(c,1,.55,1.15);nodes.bloom=b;c=c.add(b.mul(P.bloom))}
   // lens and film
   const d=screenUV.sub(.5),v=float(1).sub(dot(d,d).mul(P.vignette).mul(1.7));let f=vec3(c.rgb).mul(v).mul(P.exposure);
@@ -24,7 +26,7 @@ export function buildPost(renderer,scene,camera,q,on){
   pipe.outputNode=vec4(f,1);pipe.nodes=nodes;return pipe}
 const step01=m=>smoothstep(.9,.5,m);
 export const TIERS={
-  low:{scale:.72,shadow:1024,cascades:2,shadowFar:70,ao:false,taa:false,bloom:false,dof:false,blur:0,ssr:false,gi:false,flakes:2500,near:.6},
-  medium:{scale:.72,shadow:1536,cascades:3,shadowFar:120,ao:true,aoScale:.5,aoSamples:8,taa:true,bloom:true,dof:false,blur:6,ssr:false,gi:false,flakes:6000,near:.8},
-  high:{scale:.85,shadow:2048,cascades:3,shadowFar:160,ao:true,aoScale:.5,aoSamples:12,taa:true,bloom:true,dof:true,blur:8,ssr:true,gi:false,flakes:9000,near:1},
-  ultra:{scale:1,shadow:2048,cascades:4,shadowFar:220,ao:true,aoScale:1,aoSamples:16,taa:true,bloom:true,dof:true,blur:12,ssr:true,gi:true,flakes:14000,near:1.4}};
+  low:{scale:.85,shadow:1024,cascades:2,shadowFar:70,ao:false,taa:false,bloom:false,dof:false,blur:0,ssr:false,gi:false,flakes:2500,near:.6},
+  medium:{scale:.88,sharp:.22,shadow:1536,cascades:3,shadowFar:120,ao:true,aoScale:.5,aoSamples:8,taa:true,bloom:true,dof:false,blur:6,ssr:false,gi:false,flakes:6000,near:.8},
+  high:{scale:1,sharp:.22,shadow:2048,cascades:3,shadowFar:160,ao:true,aoScale:.5,aoSamples:12,taa:true,bloom:true,dof:true,blur:8,ssr:true,gi:false,flakes:9000,near:1},
+  ultra:{scale:1,sharp:.22,shadow:2048,cascades:4,shadowFar:220,ao:true,aoScale:1,aoSamples:16,taa:true,bloom:true,dof:true,blur:12,ssr:true,gi:true,flakes:14000,near:1.4}};

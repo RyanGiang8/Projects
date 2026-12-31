@@ -1,6 +1,7 @@
 // Snow that keeps building up, and the city plow that comes by and leaves a ridge across the driveways
 import * as THREE from 'three';
 import {SPECS} from './vehicles.js';
+import {boxBox} from './tractor.js';
 /** adds what has fallen, one 32 m tile at a time: often near the driver, now and then far away */
 export class Fall{
   constructor(map,snow){Object.assign(this,{map,snow,T:256,total:0,i:0,t:0});this.nx=Math.ceil(map.nx/256);this.nz=Math.ceil(map.nz/256);this.last=new Float64Array(this.nx*this.nz)}
@@ -19,10 +20,20 @@ export class CityPlow{
   async begin(){this.busy=true;try{if(!await this.garage.ready('plow')||this.garage.id==='plow')return;const far=this.runs.map((r,i)=>[Math.hypot(r.p[0][0]-this.tr.x,r.p[0][1]-this.tr.z),i]).filter(([d,i])=>d>55&&i!==this.k);if(!far.length){this.wait=8;return}
       // come down the street the driver is working on first
       const pass=i=>Math.min(...this.runs[i].p.map(p=>Math.hypot(p[0]-this.tr.x,p[1]-this.tr.z)));far.sort((a,b)=>pass(a[1])-pass(b[1]));const pick=far[Math.random()<.65?0:Math.random()*far.length|0][1];this.k=pick;const p=this.path=this.runs[pick].p;this.s=0;this.v=5;this.x=p[0][0];this.z=p[0][1];this.yaw=Math.atan2(p[12][0]-p[0][0],p[12][1]-p[0][1]);this.odo=0;this.cut=0;this.on=true;const b=this.rig.bodies.plow;b.g.visible=true;for(const [k,a] of [['blade_swing',-.5],['blade_lift',0],['wing',0]])if(b.n[k])b.n[k].quaternion.copy(b.rest[k].q).multiply(Q.setFromAxisAngle(Y,a))}finally{this.busy=false}}
+  /** how far it can drive before it would come near anything. Looks along its own path at the whole outline of your machine and where that is heading, not one point of it */
+  clear(){const {tr,path:p,solids}=this,you=this.parts().map(b=>{const [x,z]=tr.pt(b.x||0,b.z);return {x,z,yaw:tr.yaw+(b.yaw||0),hw:b.hw,hl:b.hl}}),n=Math.sin(tr.yaw),c=Math.cos(tr.yaw),v=tr.vs;
+    let a=1e9,b=-1e9,w=0;for(const o of tr.S.boxes){a=Math.min(a,o.z-o.hl);b=Math.max(b,o.z+o.hl);w=Math.max(w,o.hw+Math.abs(o.x||0))}
+    a-=2+Math.max(0,-v)*2.5;b+=2+Math.max(0,v)*2.5;const m=(a+b)/2,room={x:tr.x+n*m,z:tr.z+c*m,yaw:tr.yaw,hw:w+.4,hl:(b-a)/2};
+    // machines and cars you left standing on the road count too
+    const left=solids.near(this.x+Math.sin(this.yaw)*12,this.z+Math.cos(this.yaw)*12,16).filter(o=>o.kind==='own'||o.kind==='car');
+    const at=(x,z,yaw,g,back)=>{const s=Math.sin(yaw),k=Math.cos(yaw),z0=back?-2.1:3,z1=7.1+g,q=(z0+z1)/2;return {x:x+s*q-k*.35,z:z+k*q+s*.35,yaw,hw:2.05+g,hl:(z1-z0)/2}};
+    const hit=(o,l)=>l.some(y=>boxBox(o,y)),now=at(this.x,this.z,this.yaw,.5),beside=(tr.x-this.x)*Math.sin(this.yaw)+(tr.z-this.z)*Math.cos(this.yaw)<6,past=beside&&hit(now,[room]);if(hit(now,you))return 0;
+    for(let d=0;d<26;d++){const i=(this.s+d)*2|0;if(i+8>=p.length)break;const e=p[i],f=p[i+8],yaw=d?Math.atan2(f[0]-e[0],f[1]-e[1]):this.yaw,o=at(d?e[0]:this.x,d?e[1]:this.z,yaw,.5);if(hit(o,past?you:[room]))return d;const t={...o,hw:1.75};if(left.length&&hit(t,left))return d}return 99}
   step(dt,allowed){if(!allowed){this.stop();return}if(!this.on){this.wait-=dt;if(this.wait<0&&!this.busy)this.begin();return}
-    const {map,path:p,tr}=this,i=Math.min(p.length-1,(this.s*2|0)+11),t=p[i],dx=tr.x-this.x,dz=tr.z-this.z,c=Math.cos(this.yaw),n=Math.sin(this.yaw),ahead=dx*n+dz*c,side=dx*c-dz*n;
-    // it waits for anyone in its way
-    const block=ahead>0&&ahead<17&&Math.abs(side)<4.2;this.v+=Math.max(-5*dt,Math.min(1.6*dt,(block?0:6)-this.v));const ds=this.v*dt;this.s+=ds;this.odo+=ds;
+    const {map,path:p,tr}=this,i=Math.min(p.length-1,(this.s*2|0)+11),t=p[i],dx=tr.x-this.x,dz=tr.z-this.z,c=Math.cos(this.yaw),n=Math.sin(this.yaw);
+    // it slows down early, stops short of anyone in its way and waits
+    const free=Math.hypot(dx,dz)<60?this.clear():99,go=Math.min(6,Math.sqrt(Math.max(0,free-2.5)*5));this.v=Math.max(0,this.v+Math.max((free<4?-14:-7)*dt,Math.min(1.6*dt,go-this.v)));if(this.v<.05&&go<.1)this.v=0;const ds=this.v*dt;
+    this.held=this.v<.1?(this.held||0)+dt:0;if(this.held>40&&Math.hypot(dx,dz)>50){this.stop();return}this.s+=ds;this.odo+=ds;
     const want=Math.atan2(t[0]-this.x,t[1]-this.z);let e=want-this.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));const st=Math.max(-.6,Math.min(.6,Math.atan(9.2*Math.sin(e)/5.5)));this.yaw+=ds*Math.tan(st)/4.6;this.x+=Math.sin(this.yaw)*ds;this.z+=Math.cos(this.yaw)*ds;this.pose(st);
     this.cut+=ds;if(this.cut>.3){this.plow(this.cut);this.cut=0}this.box=SPECS.plow.boxes.map(b=>({x:this.x+n*b.z,z:this.z+c*b.z,yaw:this.yaw,hw:b.hw,hl:b.hl,top:99,kind:'plow'}));
     if(this.s*2>p.length-14){this.v=0;if(Math.hypot(dx,dz)>50){this.stop()}}}

@@ -52,13 +52,15 @@ export class Tractor{
   /** press tyre tracks into the snow, once a frame */
   tracks(){for(const [i,q] of this.wheels.entries()){if(q.N<200)continue;const [a,b]=this.pt(q.x,q.z);if(Math.abs(this.vs)>.02||Math.abs(this.wy)>.01||q.dep>.2)this.snow.press(a,b,this.yaw+(i<2?this.steer:0),q.w,q.rot*q.R,q.N/20000)}}
   /** solid things. boxes: {x,z,yaw,hw,hl,kind,ref} circles: {x,z,r,kind,ref} */
-  collide(near,parts){let out=null;for(const p of parts){const [px,pz]=this.pt(p.x||0,p.z),B={x:px,z:pz,yaw:this.yaw+(p.yaw||0),hw:p.hw,hl:p.hl};for(const o of near){const r=o.r!==undefined?boxCircle(B,o):boxBox(B,o);if(!r)continue;const [nx,nz,d]=r,f=[Math.sin(this.yaw),Math.cos(this.yaw)],l=[f[1],-f[0]],vx=f[0]*this.vs+l[0]*this.vx,vz=f[1]*this.vs+l[1]*this.vx;
+  collide(near,parts){let out=null;for(const p of parts){const [px,pz]=this.pt(p.x||0,p.z),B={x:px,z:pz,yaw:this.yaw+(p.yaw||0),hw:p.hw,hl:p.hl};for(const o of near)for(const g of o.kind==='car'&&o.hl?rounded(o):[o]){const r=g.r!==undefined?boxCircle(B,g):boxBox(B,g);if(!r)continue;if(o.bend){o.push=[-r[0],-r[1]];continue}const [nx,nz,d]=r,f=[Math.sin(this.yaw),Math.cos(this.yaw)],l=[f[1],-f[0]],vx=f[0]*this.vs+l[0]*this.vx,vz=f[1]*this.vs+l[1]*this.vx;
       if(o.soft){out={o,v:Math.hypot(vx,vz),nx,nz};continue}
       // where they touch decides whether you stop or get spun round
-      const [tx,tz]=o.r!==undefined?[o.x+nx*o.r,o.z+nz*o.r]:touch(B,o,nx,nz),rx=tx-this.x-f[0]*this.cg,rz=tz-this.z-f[1]*this.cg,cx=vx+rz*this.wy,cz=vz-rx*this.wy,vn=cx*nx+cz*nz;this.x+=nx*d;this.z+=nz*d;B.x+=nx*d;B.z+=nz*d;
+      const [tx,tz]=o.r!==undefined?[o.x+nx*o.r,o.z+nz*o.r]:touch(B,g,nx,nz),rx=tx-this.x-f[0]*this.cg,rz=tz-this.z-f[1]*this.cg,cx=vx+rz*this.wy,cz=vz-rx*this.wy,vn=cx*nx+cz*nz;this.x+=nx*d;this.z+=nz*d;B.x+=nx*d;B.z+=nz*d;
       if(vn<0){const q=rz*nx-rx*nz,j=-1.06*vn/(1/this.M+q*q/this.Iz),ux=-nz,uz=nx,vt=cx*ux+cz*uz,qt=rz*ux-rx*uz,jt=clamp(-vt/(1/this.M+qt*qt/this.Iz),-.22*j,.22*j),ax=vx+(nx*j+ux*jt)/this.M,az=vz+(nz*j+uz*jt)/this.M;this.vs=ax*f[0]+az*f[1];this.vx=ax*l[0]+az*l[1];this.wy=clamp(this.wy+(q*j+qt*jt)/this.Iz,-1.6,1.6)}
       if(!out||out.o.soft||-vn>out.v)out={o,v:Math.max(0,-vn),nx,nz}}}return out}
 }
+/** a parked car is narrower at the nose and tail, so its corners are not solid air */
+const rounded=o=>[[0,.42],[.1,.14],[.42,0]].map(([w,l])=>({x:o.x,z:o.z,yaw:o.yaw,hw:o.hw-w,hl:o.hl-l}));
 /** the point where two boxes meet: the corners of one that are inside the other */
 function touch(a,b,nx,nz){let x=0,z=0,n=0;const go=(p,q)=>{const [u,v]=ax(p.yaw),[s,t]=ax(q.yaw);for(const i of [-1,1])for(const k of [-1,1]){const X=p.x+u[0]*i*p.hw+v[0]*k*p.hl,Z=p.z+u[1]*i*p.hw+v[1]*k*p.hl,dx=X-q.x,dz=Z-q.z;if(Math.abs(dx*s[0]+dz*s[1])<q.hw+.02&&Math.abs(dx*t[0]+dz*t[1])<q.hl+.02){x+=X;z+=Z;n++}}};go(a,b);go(b,a);return n?[x/n,z/n]:[a.x-nx*a.hw,a.z-nz*a.hw]}
 const ax=y=>[[Math.cos(y),-Math.sin(y)],[Math.sin(y),Math.cos(y)]];
